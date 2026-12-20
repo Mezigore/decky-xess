@@ -61,8 +61,13 @@ overlay_on() { # the upscaler line (OVERLAY=1)
     return 0
   fi
   export MANGOHUD=1 MANGOHUD_CONFIGFILE="$f"
-  # the game keeps this process id after exec: the updater rewrites the line until the game ends
-  nohup nice -n 19 /usr/bin/python3 "$base/bin/decky-xess-global" overlay "$id" "$$" </dev/null >/dev/null 2>&1 &
+  # The updater rewrites the line until this process id ends: %command% starts with Steam's reaper, which this
+  # script becomes by exec and which waits for every process below it, so the updater runs as a unit of the user's
+  # systemd (outside the game's process tree), never as a child here: it would keep the game "running" for Steam
+  if ! systemd-run --user --quiet --collect --no-block -p Nice=19 --unit="decky-xess-overlay-$id-$$" \
+      /usr/bin/python3 "$base/bin/decky-xess-global" overlay "$id" "$$" </dev/null >/dev/null 2>&1; then
+    say "systemd-run failed: the upscaler line stays at its first text"
+  fi
 }
 
 unchanged() { # <reason>: the game as without the plugin
