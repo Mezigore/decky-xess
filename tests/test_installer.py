@@ -236,3 +236,36 @@ def test_remove_package(tmp_path, tree):
     assert not os.path.exists(paths.pkg_root) and not os.path.exists(paths.wrapper)
     assert not shims.is_shim(os.path.join(tree.proton, shims.PROTON_IGDEXT))
     assert installer.Manifest(paths.manifest).actions == [] and log
+
+
+def test_hook_skips_the_swap_with_anticheat(tree, tmp_path):
+    pkg = pkg_in(tree)
+    with open(os.path.join(pkg, "tools", "proton-hook.py"), "w") as f:
+        f.write("import os\nSETTINGS['xess'] = os.environ.get('XESS')\n")
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    installer.shim_proton(tree.proton, pkg, m)
+    u = os.path.join(tree.proton, "user_settings.py")
+    arena = os.path.join(tree.sdcard, "steamapps", "common", "ExampleArena")
+    for game, expect in ((arena, None), (os.path.join(tree.common, "Cyberpunk 2077"), "latest")):
+        os.environ.update(XESS="latest", STEAM_COMPAT_INSTALL_PATH=game)
+        try:
+            g = {"__file__": u}
+            exec(compile(open(u).read(), u, "exec"), g)
+        finally:
+            os.environ.pop("XESS", None)
+            os.environ.pop("STEAM_COMPAT_INSTALL_PATH", None)
+        assert g["user_settings"]["xess"] == expect
+
+
+def test_old_hook_of_the_plugin_brought_up_to_date(tree):
+    pkg = pkg_in(tree)
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    installer.shim_proton(tree.proton, pkg, m)
+    u = os.path.join(tree.proton, "user_settings.py")
+    with open(u, "w") as f:
+        f.write("# xess-xmx proton hook, older plugin version\n_h = \"%s/tools/proton-hook.py\"\n" % pkg)
+    m.add(dict([a for a in m.actions if a["kind"] == "hook"][0], sha256=installer.sha256_file(u)))
+    installer.shim_proton(tree.proton, pkg, m)
+    assert open(u).read() == installer.hook_text(pkg)
+    installer.undo(m)
+    assert not os.path.exists(u)

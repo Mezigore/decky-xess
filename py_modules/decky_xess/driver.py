@@ -15,6 +15,10 @@ LAYER_MESA = ("26.1", "26.3", "27.0")
 LAYER_DEVEL_NOTE = "a Mesa development build: the layer's 27.0 table follows Mesa main of 2026-12-06"
 
 _MESA = re.compile(rb"Mesa (\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.]+)?(?: \(git-([0-9a-f]{6,40})\))?")
+# distribution builds may only name the version elsewhere: the ELF package note (Fedora's
+# {"type":"rpm","name":"mesa","version":"26.3.2-1.fc45",...}) or the debug link (libvulkan_intel.so-26.3.2-....debug)
+_MESA_FALLBACK = re.compile(rb'"name":"mesa","version":"(\d+)\.(\d+)\.(\d+)()|'
+                            rb'libvulkan_intel\.so-(\d+)\.(\d+)\.(\d+)()[-.]')
 _cache: Dict[tuple, Optional[Dict]] = {}
 
 
@@ -28,6 +32,7 @@ def mesa_version(lib: str) -> Optional[Dict]:
     if key in _cache:
         return _cache[key]
     counts: Dict[tuple, int] = {}
+    fallback: Dict[tuple, int] = {}
     git: Dict[tuple, str] = {}
     size = 4 << 20
     keep = 128   # longer than any match: one that starts in the last 128 bytes is counted with the next chunk
@@ -45,10 +50,18 @@ def mesa_version(lib: str) -> Optional[Dict]:
                     counts[k] = counts.get(k, 0) + 1
                     if m.group(5):
                         git[k] = m.group(5).decode()
+                for m in _MESA_FALLBACK.finditer(buf):
+                    if nxt and m.start() >= len(buf) - keep:
+                        continue
+                    g = [x for x in m.groups() if x is not None]
+                    k = (int(g[0]), int(g[1]), int(g[2]), "")
+                    fallback[k] = fallback.get(k, 0) + 1
                 tail = buf[-keep:]
                 chunk = nxt
     except OSError:
         return None
+    if not counts:
+        counts = fallback
     if not counts:
         _cache[key] = None
         return None

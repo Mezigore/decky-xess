@@ -148,3 +148,11 @@ def test_gpu_ids_and_package_state(tree):
     assert package.find_packages(tree.home) == [pkg]
     nocc = tree.package(os.path.join(tree.root, "other"), compiler=False)
     assert package.state(nocc)["compiler"] is False
+
+
+def test_mesa_version_of_a_distribution_build(tmp_path):
+    p = tmp_path / "libvulkan_intel.so"
+    p.write_bytes(b"\0Mesa 26.I\0%s 26.3.2 build\0" + b'{"type":"rpm","name":"mesa","version":"26.3.2-1.fc45",'
+                  b'"architecture":"x86_64"}\0libvulkan_intel.so-26.3.2-1.fc45.x86_64.debug\0')
+    driver._cache.clear()
+    assert driver.mesa_version(str(p)) == {"version": "26.3.2", "series": "26.3", "devel": False, "git": None}

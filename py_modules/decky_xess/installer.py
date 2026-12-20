@@ -260,6 +260,21 @@ HOOK_TEMPLATE = '''# xess-xmx proton hook, written by decky-xess for {pkg}.
 import os as _os
 user_settings = {{}}
 _hook = {hook}
+# decky-xess: no XeSS library swap (XESS=latest / auto) in a game folder with anti-cheat
+_game = _os.environ.get("STEAM_COMPAT_INSTALL_PATH", "")
+if _os.environ.get("XESS") and _game and _os.path.isdir(_game):
+    _marks = {marks}
+    _found = None
+    for _root, _dirs, _files in _os.walk(_game):
+        if _root[len(_game):].count(_os.sep) >= 4:
+            _dirs[:] = []
+        _found = next((_n for _n in _dirs + _files if _n.lower() in _marks), None)
+        if _found:
+            break
+    if _found:
+        _os.environ.pop("XESS", None)
+        import sys as _sys
+        _sys.stderr.write("decky-xess: anti-cheat (%s) in the game folder: no XeSS library swap\\n" % _found)
 try:
     if _os.path.isfile(_hook):
         with open(_hook) as _f:
@@ -278,7 +293,10 @@ if _os.path.isfile(_own):
 
 
 def hook_text(pkg_dir: str) -> str:
-    return HOOK_TEMPLATE.format(pkg=pkg_dir, hook=json.dumps(os.path.join(pkg_dir, "tools", "proton-hook.py")))
+    from .gamefiles import ANTICHEAT
+    marks = sorted({n for _name, dirs, files in ANTICHEAT for n in dirs | files})
+    return HOOK_TEMPLATE.format(pkg=pkg_dir, hook=json.dumps(os.path.join(pkg_dir, "tools", "proton-hook.py")),
+                                marks=repr(set(marks)) if marks else "set()")
 
 
 def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:
@@ -297,6 +315,14 @@ def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str]
     if os.path.isfile(u) and owner is not None:
         if os.path.realpath(owner) != os.path.realpath(pkg_dir):
             notes.append("%s runs the hook of %s; left as it is" % (u, owner))
+            return notes
+        text = hook_text(pkg_dir)
+        mine = [a for a in m.actions if a["kind"] == "hook" and a["path"] == u]
+        if mine and _same(u, mine[0].get("sha256")):
+            with open(u, encoding="utf-8", errors="replace") as fh:
+                if fh.read() != text:   # the plugin's own hook of an older version: brought up to date
+                    atomic_write(u, text)
+                    m.add(dict(mine[0], sha256=sha256_file(u)))
         return notes
     moved = False
     if os.path.isfile(u):

@@ -513,6 +513,8 @@ function watchRuns() {
       if (!r.expects || r.error) return;
       if (r.status === "xmx") {
         toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: XeSS ran on XMX.` });
+      } else if (r.status === "not_used") {
+        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: ${r.text}` });
       } else {
         toaster.toast({ title: `XeSS did not run on XMX: ${r.name}`, body: r.text ?? r.status, critical: true, duration: 10000 });
       }

@@ -254,6 +254,7 @@ def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
             text = f.read().decode("utf-8", "replace")
     except OSError:
         return {"log": p, "lines": [], "xess": False}
-    pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|error|spoof|optipatcher", ln, re.I)]
+    pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|error|spoof|optipatcher|"
+                                                                r"render resolution", ln, re.I)]
     return {"log": p, "lines": pick[-limit:], "xess": any(re.search(r"xess", ln, re.I) for ln in pick),
-            "mtime": os.path.getmtime(p)}
+            "upscaler": any("Creating new xess upscaler" in ln for ln in pick), "mtime": os.path.getmtime(p)}

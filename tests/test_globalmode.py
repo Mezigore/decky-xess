@@ -44,6 +44,9 @@ def test_session_vars(g):
     assert "VK_DRIVER_FILES" not in v
     assert v["VK_LOADER_LAYERS_ENABLE"] == "VK_LAYER_XESS_xmx" and v["VK_ADD_LAYER_PATH"] == pkg + "/layer"
     assert v["VKD3D_DISABLE_EXTENSIONS"] == globalmode.VKD3D_OFF and v["force_vk_vendor"] == "0"
+    assert v["XESS"] == "latest"
+    assert "XESS" not in globalmode.session_vars(f, {"driver": {"kind": "system"}, "xess_latest": False}, pkg,
+                                                 g["sysicd"], g["icd_dirs"])
     v = globalmode.session_vars(f, {"driver": {"kind": "icd", "icd": g["main"]}}, pkg, g["sysicd"], g["icd_dirs"])
     files = v["VK_DRIVER_FILES"].split(":")
     assert files[0] == g["main"] and files[1].endswith("radeon_icd.x86_64.json") and len(files) == 2
@@ -188,6 +191,12 @@ def test_games_inject_flow(g, tree, tmp_path):
     assert chk["expects"] and any("not active in this session" in p for p in chk["problems"])
     rr = games.run_result(ctx, 1182900, 1.0)
     assert rr["expects"] and rr["status"] == "no_canary"
+    with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "w") as fh:
+        fh.write("[I] Upscalers.Dx12Upscaler: xess\n")
+    assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
+    with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
+        fh.write("[I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n")
+    assert games.run_result(ctx, 1182900, 1.0)["status"] == "no_canary"   # XeSS ran, no XMX: a failure
     with pytest.raises(games.WriteRefused, match="switch the plugin off"):
         games.remove_package(ctx)
     off = games.disable_inject(ctx, 1182900, res["options"])

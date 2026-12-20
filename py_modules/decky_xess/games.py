@@ -312,8 +312,13 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
         return {"appid": appid, "expects": False}
     lr = verify.last_run(appid, rep["compatdata"], ctx.paths, ctx.journal, since=since)
     opti = optiscaler.log_summary(rep["settings"].get("inject_dir") or None)
-    return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": lr["status"],
-            "text": lr["text"], "optiscaler": opti}
+    status, text = lr["status"], lr["text"]
+    if rep["settings"].get("inject") and status == "no_canary" and opti.get("log") and \
+            opti.get("mtime", 0) >= since and not opti.get("upscaler"):
+        # OptiScaler logs each session: no upscaler created means the game's menu had no DLSS/FSR on
+        status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
+    return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": status, "text": text,
+            "optiscaler": opti}
 
 
 def enabled_games(ctx: report.Context) -> List[int]:

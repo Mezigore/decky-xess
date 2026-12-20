@@ -59,7 +59,8 @@ def load_config(f: Files) -> Dict:
         data = {}
     drv = data.get("driver") or {}
     return {"enabled": bool(data.get("enabled")), "pkg": data.get("pkg"),
-            "driver": {"kind": drv.get("kind", "system"), "icd": drv.get("icd")}}
+            "driver": {"kind": drv.get("kind", "system"), "icd": drv.get("icd")},
+            "xess_latest": bool(data.get("xess_latest", True))}
 
 
 def save_config(f: Files, cfg: Dict) -> None:
@@ -124,6 +125,10 @@ def session_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_
     v["VKD3D_DISABLE_EXTENSIONS"] = VKD3D_OFF
     v["force_vk_vendor"] = "0"
     v["INTC_ALT_DRIVER_EXTENSIONS_PATH"] = ALT_EXT
+    if cfg.get("xess_latest", True):
+        # the package's Proton hook gives a game whose XeSS is older than 2.0.2.68 (which Proton keeps off the Intel
+        # GPU, so on DP4a) the XeSS SDK's libraries for the run; the plugin's hook skips games with anti-cheat
+        v["XESS"] = "latest"
     return v
 
 
@@ -351,7 +356,8 @@ def systemctl(runner: Runner, *args: str) -> Tuple[int, str]:
 
 def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runner: Runner = run,
            system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM) -> Dict:
-    cfg = {"enabled": True, "pkg": pkg, "driver": {"kind": choice.get("kind", "system"), "icd": choice.get("icd")}}
+    cfg = {"enabled": True, "pkg": pkg, "driver": {"kind": choice.get("kind", "system"), "icd": choice.get("icd")},
+           "xess_latest": bool(choice.get("xess_latest", True))}
     ok, reason, _v = check(f, cfg, system_icd, sys_drm, runner)
     if not ok:
         raise installer.SetupError("XMX would not work this way: " + reason)
