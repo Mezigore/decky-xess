@@ -262,3 +262,43 @@ def test_proton_experimental_switch_and_undo(g, tree, tmp_path):
     assert off["compat_restore"] == "proton_11" and off["options"] == ""
     games.forget_compat(ctx, 1182900)
     assert state.load_game(g["paths"], 1182900).get("compat") is None
+
+
+def test_uninstalled_game_cleanup(g, tree, tmp_path):
+    from test_optiscaler import make_tools, plague
+    ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
+                         proc=os.path.join(tree.root, "noproc"))
+    specs, fetch, runner = make_tools(tmp_path)
+    games.setup_tools(ctx, fetch=fetch, runner=runner, specs=specs)
+    games.global_enable(ctx, {"kind": "system"}, runner=Systemd())
+    globalmode.run_check(globalmode.Files(g["paths"]), g["sysicd"], g["drm"], Systemd())
+    plague(tree)
+    wrapper = os.path.join(ROOT, "bin", "decky-xess-run")
+    res = games.enable_inject(ctx, 1182900, "", {}, wrapper)
+    games.confirm(ctx, 1182900, res["options"])
+    games.set_overlay(ctx, 1182900, res["options"], True, wrapper)
+    assert games.uninstalled_games(ctx) == []
+    with pytest.raises(games.WriteRefused, match="installed"):
+        games.forget_uninstalled(ctx, 1182900)
+    # Steam uninstalls the game: the manifest goes, the folder stays with the plugin's files and the game's cache
+    os.unlink(os.path.join(tree.steam, "steamapps", "appmanifest_1182900.acf"))
+    folder = os.path.join(tree.common, "APlagueTaleRequiem")
+    with open(os.path.join(folder, "vkd3d-proton.cache"), "w") as f:
+        f.write("cache")
+    left = games.uninstalled_games(ctx)
+    assert [x["appid"] for x in left] == [1182900] and left[0]["folder"] == os.path.realpath(folder)
+    assert left[0]["folder_size"] > 0 and any(p.endswith("dxgi.dll") for p in left[0]["plugin_files"])
+    out = games.forget_uninstalled(ctx, 1182900)          # the plugin's files only
+    assert os.path.isfile(os.path.join(folder, "vkd3d-proton.cache"))
+    assert not os.path.exists(os.path.join(folder, "x64", "dxgi.dll"))
+    assert out["options_reset"] == "" and out["compat_reset"] == ""
+    for p in (state.game_path(g["paths"], 1182900), state.conf_path(g["paths"], 1182900),
+              os.path.join(g["paths"].base, "run", "overlay-1182900.conf")):
+        assert not os.path.exists(p)
+    assert installer.Manifest(g["paths"].manifest).scoped("inject:1182900") == []
+    assert games.uninstalled_games(ctx) == []
+    # with the whole folder: a fresh record of the same game, then the folder goes too
+    state.save_game(g["paths"], dict(state.load_game(g["paths"], 1182900),
+                                     settings=dict(state.DEFAULT_SETTINGS, inject_dir=os.path.join(folder, "x64"))))
+    games.forget_uninstalled(ctx, 1182900, remove_folder=True)
+    assert not os.path.exists(folder) and os.path.isdir(tree.common)

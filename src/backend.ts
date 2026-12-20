@@ -244,3 +244,17 @@ export const globalDisable = callable<[], Result & { log?: string[] }>("global_d
 export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_game_mode");
 export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");
 export const runResult = callable<[appid: number, since: number], RunResult>("run_result");
+
+export interface Uninstalled {
+  appid: number;
+  name: string;
+  folder: string | null;
+  folder_size: number;
+  plugin_files: string[];
+}
+
+export const uninstalledGames = callable<[], Uninstalled[] | Result>("uninstalled_games");
+export const forgetUninstalled = callable<
+  [appid: number, removeFolder: boolean],
+  Result & { log?: string[]; options_reset?: string; compat_reset?: string }
+>("forget_uninstalled");

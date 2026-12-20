@@ -45,6 +45,14 @@ class Plugin:
         decky.logger.info("remember_compat_tool %s: %s", appid, res)
         return res
 
+    async def uninstalled_games(self):
+        return await self._bg(games.uninstalled_games, self.ctx)
+
+    async def forget_uninstalled(self, appid: int, remove_folder: bool = False):
+        res = await self._bg(games.forget_uninstalled, self.ctx, appid, bool(remove_folder))
+        decky.logger.info("forget_uninstalled %s: %s", appid, res)
+        return res
+
     async def forget_compat_tool(self, appid: int):
         return await self._bg(games.forget_compat, self.ctx, appid)
 

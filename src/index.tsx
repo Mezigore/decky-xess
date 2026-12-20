@@ -24,6 +24,7 @@ import {
   enableInject,
   gameReport,
   forgetCompatTool,
+  forgetUninstalled,
   getPluginSettings,
   globalDisable,
   globalEnable,
@@ -37,7 +38,9 @@ import {
   setReadOnly,
   setupPackage,
   setupTools,
+  uninstalledGames,
   updateGameSettings,
+  Uninstalled,
 } from "./backend";
 import { GlobalAdvanced } from "./global";
 import {
@@ -548,6 +551,58 @@ function AdvancedGame(props: {
   );
 }
 
+/** Games the plugin managed that Steam has uninstalled: forget them, clean their old folder, reset Steam's settings. */
+function UninstalledSection(props: { act: Act; busy: string | null; tick: number }) {
+  const { act, busy, tick } = props;
+  const [list, setList] = useState<Uninstalled[]>([]);
+  const [whole, setWhole] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    uninstalledGames().then((x) => setList(Array.isArray(x) ? x : []));
+  }, [tick]);
+  if (!list.length) return null;
+  const mb = (n: number) => `${Math.round(n / 1048576)} MB`;
+  return (
+    <PanelSection title="Uninstalled games">
+      {list.map((u) => (
+        <div key={u.appid}>
+          <Row
+            label={u.name}
+            desc={`${u.plugin_files.length} file(s) of the plugin in its old folder${u.folder ? `; Steam left ${mb(u.folder_size)} there` : ""}.`}
+          />
+          {u.folder && (
+            <PanelSectionRow>
+              <ToggleField
+                label={`Also remove the whole leftover folder (${mb(u.folder_size)})`}
+                checked={!!whole[u.appid]}
+                disabled={!!busy}
+                onChange={(v) => setWhole({ ...whole, [u.appid]: v })}
+              />
+            </PanelSectionRow>
+          )}
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={!!busy}
+              description="Removes the plugin's files and records for this game, empties its launch options and sets Steam's default compatibility tool."
+              onClick={() =>
+                act("Cleaning up…", async () => {
+                  const r = await forgetUninstalled(u.appid, !!whole[u.appid]);
+                  if (r.error) return r.error;
+                  const opts = await writeLaunchOptions(u.appid, r.options_reset ?? "");
+                  const tool = await writeCompatTool(u.appid, r.compat_reset ?? "");
+                  return `${u.name}: cleaned up (${(r.log ?? []).length} item(s)); launch options "${opts ?? "?"}", compatibility tool "${tool ?? "?"}".`;
+                })
+              }
+            >
+              Forget and clean up
+            </ButtonItem>
+          </PanelSectionRow>
+        </div>
+      ))}
+    </PanelSection>
+  );
+}
+
 // kept outside the component: Decky mounts the panel again each time the Quick Access menu opens, and a
 // dropdown's menu opens outside it
 const remembered = { choice: RUNNING, advanced: false };
@@ -577,6 +632,7 @@ function Content() {
   const [spoof, setSpoof] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   const appId = choice === RUNNING ? running : choice;
 
@@ -642,6 +698,7 @@ function Content() {
       setStatus(String(e));
     } finally {
       setBusy(null);
+      setTick((t) => t + 1);
       refresh();
     }
   };
@@ -679,6 +736,7 @@ function Content() {
         status={status}
         act={act}
       />
+      <UninstalledSection act={act} busy={busy} tick={tick} />
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => setAdvanced(!advanced)}>

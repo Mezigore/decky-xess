@@ -414,3 +414,101 @@ def remove_package(ctx: report.Context) -> Dict:
     if globalmode.load_config(globalmode.Files(ctx.paths))["enabled"]:
         raise WriteRefused("switch \"XMX for every game\" off first")
     return {"log": installer.remove_package(ctx.paths, installer.Manifest(ctx.paths.manifest))}
+
+
+# --- games uninstalled since -------------------------------------------------------------------------------------
+
+def _record_ids(ctx: report.Context) -> List[int]:
+    ids = set()
+    for pattern in (os.path.join(ctx.paths.games, "*.json"), os.path.join(ctx.paths.games, "*.conf"),
+                    os.path.join(ctx.paths.runs, "*.run")):
+        for p in glob.glob(pattern):
+            name = os.path.basename(p).split(".")[0]
+            if name.isdigit():
+                ids.add(int(name))
+    for a in installer.Manifest(ctx.paths.manifest).actions:
+        sc = str(a.get("scope", ""))
+        if sc.startswith("inject:") and sc[7:].isdigit():
+            ids.add(int(sc[7:]))
+    return sorted(ids)
+
+
+def _installed(ctx: report.Context, appid: int) -> bool:
+    from . import steam
+    return any(os.path.isfile(os.path.join(lib, "steamapps", "appmanifest_%d.acf" % appid))
+               for lib in steam.library_paths(ctx.steam_root))
+
+
+def _leftover_dir(ctx: report.Context, appid: int) -> Optional[str]:
+    """The game's old folder (a direct child of a library's steamapps/common) from the plugin's records."""
+    from . import steam
+    st = state.load_game(ctx.paths, appid)
+    paths = [st["settings"].get("inject_dir") or ""]
+    paths += [a["path"] for a in installer.Manifest(ctx.paths.manifest).scoped(optiscaler.scope(appid))]
+    for lib in steam.library_paths(ctx.steam_root):
+        common = os.path.realpath(os.path.join(lib, "steamapps", "common"))
+        for p in paths:
+            rp = os.path.realpath(p) if p else ""
+            if rp.startswith(common + os.sep):
+                top = os.path.join(common, rp[len(common) + 1:].split(os.sep)[0])
+                if os.path.isdir(top):
+                    return top
+    return None
+
+
+def _size(path: str) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def uninstalled_games(ctx: report.Context) -> List[Dict]:
+    """Games the plugin has records of whose appmanifest is gone from every library."""
+    out = []
+    if not ctx.steam_root:
+        return out
+    m = installer.Manifest(ctx.paths.manifest)
+    for appid in _record_ids(ctx):
+        if _installed(ctx, appid):
+            continue
+        d = _leftover_dir(ctx, appid)
+        files = [a["path"] for a in m.scoped(optiscaler.scope(appid)) if os.path.exists(a["path"])]
+        out.append({"appid": appid, "folder": d, "folder_size": _size(d) if d else 0,
+                    "name": os.path.basename(d) if d else str(appid), "plugin_files": files})
+    return out
+
+
+def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = False) -> Dict:
+    """For a game no longer installed: the plugin's files in its old folder (per the manifest), optionally the
+    whole leftover folder, and every record of the plugin's. The frontend then resets the game's launch options
+    and compatibility tool in Steam (both to "")."""
+    import shutil
+    require_writes(ctx)
+    appid = int(appid)
+    if _installed(ctx, appid):
+        raise WriteRefused("the game is installed: switch the plugin off in it instead")
+    folder = _leftover_dir(ctx, appid)
+    log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
+    if remove_folder and folder:
+        from . import steam
+        commons = [os.path.realpath(os.path.join(lib, "steamapps", "common"))
+                   for lib in steam.library_paths(ctx.steam_root)]
+        if os.path.dirname(os.path.realpath(folder)) not in commons or os.path.islink(folder):
+            raise WriteRefused("%s is not a game folder of a Steam library; left as it is" % folder)
+        shutil.rmtree(folder)
+        log.append("removed " + folder)
+    from . import overlay
+    for p in (state.game_path(ctx.paths, appid), state.conf_path(ctx.paths, appid), verify.run_path(ctx.paths, appid),
+              overlay.config_path(ctx.paths, appid)):
+        if os.path.exists(p):
+            os.unlink(p)
+            log.append("removed " + p)
+    m = installer.Manifest(ctx.paths.manifest)
+    for a in list(m.scoped(optiscaler.scope(appid))):
+        m.drop(a)
+    return {"appid": appid, "log": log, "options_reset": "", "compat_reset": ""}

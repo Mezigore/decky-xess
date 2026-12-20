@@ -140,6 +140,13 @@ still the one the plugin wrote).
    resolutions ("size n/a"); XMX or DP4a from the layer's self-test answer.
    Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
+7. **A game uninstalled since**: the panel lists it under "Uninstalled games" (the plugin has records
+   of it, its appmanifest is gone from every library). "Forget and clean up" removes the plugin's
+   files from its old folder (per the manifest), optionally the whole folder Steam left behind (its
+   size shown), and every record of the plugin's, then empties the game's launch options and sets
+   Steam's default compatibility tool (`SetAppLaunchOptions(appId, "")`,
+   `SpecifyCompatTool(appId, "")`, both read back).
+
 **No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in
 this start (XMX off in the session, package or compiler missing, Proton's own `igdext64.dll` back
 after an update, OptiScaler's files gone); the panel and a notice say why. After each run of a game
