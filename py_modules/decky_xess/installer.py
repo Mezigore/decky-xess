@@ -373,11 +373,11 @@ def _same(path: str, digest: Optional[str]) -> bool:
     return os.path.isfile(path) and digest is not None and sha256_file(path) == digest
 
 
-def undo(m: Manifest, scope: Optional[str] = None) -> List[str]:
+def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dict], bool]] = None) -> List[str]:
     """Undoes the recorded changes (of one Proton or prefix, or all), newest first. A file changed since (Proton
     put its own back, the user edited it) stays; only a backup made outdated by that goes."""
     log = []
-    for a in reversed(m.scoped(scope)):
+    for a in reversed([x for x in m.scoped(scope) if match is None or match(x)]):
         kind, path = a["kind"], a["path"]
         if kind == "replace":
             backup = a.get("backup") or path + ".stock"

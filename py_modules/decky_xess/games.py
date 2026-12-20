@@ -9,6 +9,7 @@ that the read-only mode (Advanced, off by default) is off."""
 import glob
 import json
 import os
+import re
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, verify
@@ -430,7 +431,13 @@ def _record_ids(ctx: report.Context) -> List[int]:
         sc = str(a.get("scope", ""))
         if sc.startswith("inject:") and sc[7:].isdigit():
             ids.add(int(sc[7:]))
+        m = _PREFIX.search(a.get("path", ""))
+        if m:
+            ids.add(int(m.group(1)))
     return sorted(ids)
+
+
+_PREFIX = re.compile(r"/steamapps/compatdata/(\d+)/")
 
 
 def _installed(ctx: report.Context, appid: int) -> bool:
@@ -511,4 +518,6 @@ def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = Fa
     m = installer.Manifest(ctx.paths.manifest)
     for a in list(m.scoped(optiscaler.scope(appid))):
         m.drop(a)
+    # the shim the global mode put into the game's prefix (Steam usually deletes the prefix with the game)
+    log += installer.undo(m, None, match=lambda a: "/steamapps/compatdata/%d/" % appid in a.get("path", ""))
     return {"appid": appid, "log": log, "options_reset": "", "compat_reset": ""}

@@ -296,6 +296,8 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
               os.path.join(g["paths"].base, "run", "overlay-1182900.conf")):
         assert not os.path.exists(p)
     assert installer.Manifest(g["paths"].manifest).scoped("inject:1182900") == []
+    assert not [a for a in installer.Manifest(g["paths"].manifest).actions if "/compatdata/1182900/" in a["path"]]
+    assert any("/compatdata/1091500/" in a["path"] for a in installer.Manifest(g["paths"].manifest).actions)
     assert games.uninstalled_games(ctx) == []
     # with the whole folder: a fresh record of the same game, then the folder goes too
     state.save_game(g["paths"], dict(state.load_game(g["paths"], 1182900),
