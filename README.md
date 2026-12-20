@@ -17,17 +17,18 @@ from a zip file).
 
 ## Status
 
-Early development; nothing here is released or tried on a device yet.
+Early development; nothing here is released yet. The aim: XeSS on the XMX units in any game, also in
+games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
 
-- **M1, the read-only panel**: for the running game, or one picked from the installed games, it
-  shows the Vulkan driver the game loads and its Mesa version, whether xess-xmx-linux's layer can
-  run XeSS on the XMX units with it (and why not), the game's XeSS, DLSS and FSR libraries with their
-  versions, anti-cheat found in the game folder, the xess-xmx-linux install and the result of the
-  game's last run.
-- **M2, XeSS on XMX per game** (code and tests): set up the pinned xess-xmx-linux release and switch
-  the layer on or off for one game. Every change is behind the panel's "Developer: enable writes"
-  switch, which is off by default.
-- Later: XeSS in place of DLSS or FSR through OptiScaler.
+- **XMX for every game** (global mode): one switch puts xess-xmx-linux's Vulkan layer under every game
+  of Game Mode, on the system's Mesa or a driver you pick.
+- **XeSS in place of DLSS or FSR** per game: OptiScaler as the game's `dxgi.dll`, set to XeSS on XMX.
+- **XMX for one game** through xess-xmx-linux's `xmx-stock.sh`, when the global mode is off.
+- **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS
+  and FSR libraries, anti-cheat, and the result of its last run. After each run a notice says whether
+  XeSS ran on XMX; at a start, what keeps it from XMX.
+
+Every change is behind the panel's "Developer: enable writes" switch, which is off by default.
 
 ## Install
 
@@ -37,38 +38,60 @@ from ZIP file". Releases built by CI will give a URL for "Install plugin from UR
 
 ## What the plugin changes
 
-Nothing until "Developer: enable writes" is on. Then:
+Nothing until "Developer: enable writes" is on. Everything it downloads is pinned by version and
+sha256 and checked before use; everything it changes in Steam's folders is listed in
+`~/.local/share/decky-xess/installed.json` and undone file by file (a file goes back only when it is
+still the one the plugin wrote).
 
-1. **Set up xess-xmx-linux** (once): downloads `xess-xmx-linux-20261219.zip` (33,885,355 bytes,
-   sha256 `e450271f…a8439de`) from the project's GitHub release, unpacks it to
-   `~/.local/share/decky-xess/pkg/`, and runs its `tools/get-igc.sh` (Intel's graphics compiler,
-   about 95 MB) and `tools/get-xess.sh` (Intel's XeSS SDK 3.0.2), which check their own downloads by
-   sha256. It puts the launch wrapper `decky-xess-run` into `~/.local/share/decky-xess/bin/`.
-2. **XeSS on XMX for a game** (its Proton and prefix must exist: start it once first):
-   - the Proton the game ran with: its `igdext64.dll` becomes the package's shim (the original stays
-     as `igdext64.dll.stock`), and `user_settings.py` runs the package's launch hook (a
-     `user_settings.py` of your own becomes `user_settings.user.py` and still runs);
-   - the game's prefix: the shim in the driver store folder `igd_faux.inf_1`, `ControlLib.dll` in
-     `system32`;
-   - `~/.local/share/decky-xess/games/<appid>.conf`: the game's settings for the wrapper;
-   - the launch options: the wrapper in front of `%command%`, and `XMX_STOCK_ICD=` next to a
-     `VK_DRIVER_FILES=` of the game's own (both stay; with `XMX_STOCK_ICD` alone xess-xmx-linux would
-     load the system's Intel driver as well). Everything else in the string stays as it was, byte
-     for byte. Example:
-     `VK_DRIVER_FILES=<icd> XMX_STOCK_ICD=<icd> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
-   The same files are the ones xess-xmx-linux's `install.sh` writes, with its conventions, but only
-   for this one Proton and prefix, without a session environment file or a watcher service.
-   Other games on that Proton get the shim in their prefix too (Proton copies it); without the layer
-   it stays inactive and their XeSS runs as before.
-3. **Switching off** puts the launch options back: exactly as they were when nothing changed them
-   since, else only the plugin's two words come out. The files stay until **Remove xess-xmx-linux**,
-   which undoes them: each file goes back only when it is still the one the plugin wrote (a list in
-   `~/.local/share/decky-xess/installed.json`).
+1. **Set up xess-xmx-linux**: release 20261219 (33,885,355 bytes, sha256 `e450271f…a8439de`) into
+   `~/.local/share/decky-xess/pkg/`; its `tools/get-igc.sh` and `tools/get-xess.sh` fetch Intel's
+   graphics compiler and XeSS SDK 3.0.2, checked by sha256 in those scripts.
+2. **Set up OptiScaler**: OptiScaler 0.9.5 (`Optiscaler_0.9.5-final.20261116.7z`, sha256
+   `77e3ed76…6761662`, unpacked with the system's `7z`) and OptiPatcher v0.42 (`OptiPatcher_v0.42.asi`,
+   sha256 `2a6e033a…ade75f1b`) into `~/.local/share/decky-xess/tools/`.
+3. **XMX for every game**:
+   - the shim `igdext64.dll` in every Proton (the original kept as `igdext64.dll.stock`) and in every
+     prefix's driver store, `ControlLib.dll` in every prefix, and the package's launch hook as each
+     Proton's `user_settings.py` (a `user_settings.py` of your own becomes `user_settings.user.py`);
+   - `~/.config/systemd/user/gamescope-session-plus@.service.d/50-decky-xess.conf`: before each start
+     of Game Mode a check (`decky-xess-global check`) writes the session's environment file
+     (`~/.local/share/decky-xess/run/session.env`): the layer (`VK_ADD_LAYER_PATH`,
+     `VK_LOADER_LAYERS_ENABLE=VK_LAYER_XESS_xmx`), the compiler, the vkd3d-proton extensions the
+     layer needs off, and `VK_DRIVER_FILES` when you picked a driver other than the system's. When
+     the driver, the layer or the GPU would not work, the file stays empty, Game Mode starts as
+     without the plugin, and the panel shows the reason as an error;
+   - `decky-xess-shim.path` and `.service`: put the shim back after a Proton update and into new
+     prefixes.
+   A game's own `VK_DRIVER_FILES` keeps working; the layer goes with that driver when the layer
+   serves its Mesa version.
+4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler or
+   proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
+   (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
+   off, a log), OptiScaler's `libxess.dll` unless the game's own is newer, and
+   `plugins/OptiPatcher.asi` for games in OptiPatcher's list; the launch wrapper in the launch
+   options, which sets `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
+   options stay):
+   `VK_DRIVER_FILES=<icd> intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=<file> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
+5. **XMX for one game**: the shim in that game's Proton and prefix, the wrapper in its launch
+   options with `XMX_STOCK_ICD=` next to a `VK_DRIVER_FILES=` of the game's own.
+
+**No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in
+this start (XMX off in the session, package or compiler missing, Proton's own `igdext64.dll` back
+after an update, OptiScaler's files gone); the panel and a notice say why. After each run of a game
+with XeSS (its own or OptiScaler's), a notice says whether the layer answered XeSS's self-test.
+
+**Switching off**: the panel's switches undo their parts (launch options back exactly as they were
+when nothing changed them since, else only the plugin's words come out); a restart of Game Mode
+applies the global mode's change. Over SSH:
+
+```sh
+~/.local/share/decky-xess/bin/decky-xess-global off      # global mode off, its files undone
+systemctl --user restart gamescope-session-plus@ogui-steam.service
+```
 
 Defaults: frame generation at most 4× (the game's own choice unless set); the newer XeSS libraries
 (`XESS=latest`) only for a game whose XeSS is older than 2.0.2.68 and with no anti-cheat found; the
-game's driver is never switched. When anything is missing at the start (package, compiler, layer,
-the shim in the game's Proton), the wrapper starts the game unchanged and says why on stderr.
+session keeps the system's driver unless you pick another.
 
 ## What the panel reads
 
@@ -93,10 +116,11 @@ the shim in the game's Proton), the wrapper starts the game unchanged and says w
 
 ## Third-party software
 
-Nothing third-party is bundled. xess-xmx-linux (MIT) is downloaded at run time from its GitHub
-release, pinned by version and sha256 (`py_modules/decky_xess/package.py`); its own scripts then
-download Intel's graphics compiler and the XeSS SDK from Intel's GitHub releases, pinned by sha256 in
-those scripts. The launch hook the plugin writes into a Proton (`user_settings.py`) only runs the
+Nothing third-party is bundled. xess-xmx-linux (MIT), OptiScaler (GPL-3.0) and OptiPatcher (MIT)
+are downloaded at run time from their GitHub releases, pinned by version and sha256
+(`py_modules/decky_xess/package.py`, `optiscaler.py`); xess-xmx-linux's own scripts then download
+Intel's graphics compiler and the XeSS SDK from Intel's GitHub releases, pinned by sha256 in those
+scripts. The launch hook the plugin writes into a Proton (`user_settings.py`) only runs the
 package's `tools/proton-hook.py`.
 
 ## Development

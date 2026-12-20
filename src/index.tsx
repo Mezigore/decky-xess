@@ -18,15 +18,18 @@ import {
   Report,
   confirmOptions,
   disableGame,
+  disableInject,
   enableGame,
+  enableInject,
   gameReport,
   getPluginSettings,
+  launchCheck,
   listGames,
-  removePackage,
+  runResult,
   setDevWrites,
-  setupPackage,
   updateGameSettings,
 } from "./backend";
+import { GlobalSection } from "./global";
 import { onAppLifetime, readLaunchOptions, runningAppId, writeLaunchOptions } from "./steam";
 
 const RUNNING = -1;
@@ -161,10 +164,25 @@ function PackageSection({ r }: { r: Report }) {
 function LastRunSection({ r }: { r: Report }) {
   const l = r.last_run;
   if (!l) return null;
-  const extra = [l.hook_last ? `hook log: ${l.hook_last}` : "", ...l.journal].filter(Boolean).join("\n");
+  const opti = r.injection?.log?.lines ?? [];
+  const extra = [l.hook_last ? `hook log: ${l.hook_last}` : "", ...l.journal, ...opti.map((x) => `OptiScaler: ${x}`)]
+    .filter(Boolean)
+    .join("\n");
   return (
     <PanelSection title="Last run">
-      <Row label="Result" value={l.status === "xmx" || l.status === "xmx_other" ? "XMX" : l.status} desc={l.text} />
+      <Row
+        label="Result"
+        value={
+          l.status === "xmx" || l.status === "xmx_other" ? (
+            "XMX"
+          ) : l.status === "never" ? (
+            "no run yet"
+          ) : (
+            <span style={{ color: "#ff6b6b", fontWeight: "bold" }}>NO XMX</span>
+          )
+        }
+        desc={l.text}
+      />
       {extra && <Row label="Logs" desc={<span style={{ whiteSpace: "pre-wrap" }}>{extra}</span>} />}
     </PanelSection>
   );
@@ -177,23 +195,34 @@ const FG_OPTIONS = [
   { data: 4, label: "4×" },
 ];
 
-/** Everything that changes files or launch options; shown only with the developer switch on. */
-function ChangesSection(props: { r: Report | null; running: number | null; onChanged: () => void }) {
-  const { r, running, onChanged } = props;
-  const [dev, setDev] = useState(false);
+async function writeAndConfirm(id: number, res: { options: string; changed: boolean }, removing: boolean) {
+  if (!res.changed && !removing) return null;
+  const back = res.changed ? await writeLaunchOptions(id, res.options) : res.options;
+  const c = await confirmOptions(id, back ?? "");
+  if (c.error) return c.error;
+  if (!c.ok) return `Steam has other launch options than the plugin wrote: ${back ?? "(no answer)"}`;
+  return null;
+}
+
+/** Per game: OptiScaler in place of DLSS/FSR, XMX through the wrapper when the global mode is off, settings. */
+function ChangesSection(props: { r: Report | null; running: number | null; dev: boolean; onChanged: () => void }) {
+  const { r, running, dev, onChanged } = props;
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [fg, setFg] = useState(0);
   const [latest, setLatest] = useState(false);
+  const [exeDir, setExeDir] = useState(0);
+  const [patcher, setPatcher] = useState(false);
 
-  useEffect(() => {
-    getPluginSettings().then((s) => setDev(!!s.dev_writes));
-  }, []);
   useEffect(() => {
     setFg(r?.settings?.fg ?? 0);
     setLatest(!!r?.settings?.xess_latest);
+    setPatcher(r?.settings?.inject ? !!r.settings.optipatcher : !!r?.injection?.optipatcher_listed);
+    setExeDir(0);
     setStatus(null);
-  }, [r?.appid, r?.settings?.fg, r?.settings?.xess_latest]);
+  }, [r?.appid, r?.settings?.fg, r?.settings?.xess_latest, r?.settings?.inject]);
+
+  if (!dev || !r?.found) return null;
 
   const act = async (label: string, fn: () => Promise<string>) => {
     setBusy(label);
@@ -208,140 +237,154 @@ function ChangesSection(props: { r: Report | null; running: number | null; onCha
     }
   };
 
-  const isOn = !!r && r.route === "plugin" && !!r.settings?.xmx;
-  const pkg = r?.package;
-  const canEnable = !!r && r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
+  const id = r.appid;
+  const globalOn = !!r.global?.config.enabled;
+  const xmxOn = !!r.settings?.xmx && r.route === "plugin";
+  const injectOn = !!r.settings?.inject;
+  const inj = r.injection;
+  const ac = r.files?.anticheat ?? [];
+  const pkg = r.package;
+  const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
+  const injectBlock = ac.length
+    ? `Anti-cheat found (${ac.map((a) => a.name).join(", ")}): no injection.`
+    : !inj?.tools.optiscaler
+      ? "Set up OptiScaler above first."
+      : !globalOn && !xmxOn
+        ? "Switch on XMX for every game (or XMX for this game) first: without XMX XeSS would run on DP4a."
+        : r.support?.ok !== true
+          ? r.support?.reason
+          : null;
+
+  const switchInject = (on: boolean) =>
+    act(on ? "Putting OptiScaler in…" : "Taking OptiScaler out…", async () => {
+      const opts = await readLaunchOptions(id, 3000, true);
+      if (opts === null) return "Steam did not give the launch options; nothing changed.";
+      const res = on
+        ? await enableInject(id, opts, { exe_dir: inj?.candidates[exeDir]?.dir, optipatcher: patcher }, id === running)
+        : await disableInject(id, opts, id === running);
+      if (res.error) return res.error;
+      const err = await writeAndConfirm(id, res, !on && res.changed);
+      if (err) return err;
+      return (on ? "OptiScaler is in: choose DLSS (or FSR) in the game's menu; it runs as XeSS on XMX. " : "OptiScaler is out. ") +
+        (res.notes ?? []).join(" ");
+    });
 
   const switchXmx = (on: boolean) =>
     act(on ? "Switching on…" : "Switching off…", async () => {
-      if (!r) return "No game.";
-      const id = r.appid;
       const opts = await readLaunchOptions(id, 3000, true);
       if (opts === null) return "Steam did not give the launch options; nothing changed.";
       const res = on
         ? await enableGame(id, opts, { fg, xess_latest: latest }, id === running)
         : await disableGame(id, opts, id === running);
       if (res.error) return res.error;
-      if (res.changed || !on) {
-        const back = res.changed ? await writeLaunchOptions(id, res.options) : opts;
-        const c = await confirmOptions(id, back ?? "");
-        if (c.error) return c.error;
-        if (!c.ok) return `Steam has other launch options than the plugin wrote: ${back ?? "(no answer)"}`;
-      }
+      const err = await writeAndConfirm(id, res, !on && res.changed);
+      if (err) return err;
       const notes = on && (res as EnableResult).notes?.length ? ` ${(res as EnableResult).notes.join(" ")}` : "";
-      const msg = on ? `XeSS on XMX is on for ${r.name} from its next start.` : `XeSS on XMX is off for ${r.name}.`;
-      toaster.toast({ title: "XeSS (XMX)", body: msg });
-      return msg + notes;
+      return (on ? `XeSS on XMX is on for ${r.name} from its next start.` : `XeSS on XMX is off for ${r.name}.`) + notes;
     });
 
   const saveSettings = (next: { fg: number; xess_latest: boolean }) => {
     setFg(next.fg);
     setLatest(next.xess_latest);
-    if (!r || !isOn) return;
+    if (!xmxOn && !injectOn) return;
     act("Saving…", async () => {
-      const res = await updateGameSettings(r.appid, next, r.launch_options);
+      const res = await updateGameSettings(id, next, r.launch_options);
       return res.error ?? "Saved; the next start uses it.";
     });
   };
 
   return (
-    <PanelSection title="Changes">
+    <PanelSection title="This game">
       <PanelSectionRow>
         <ToggleField
-          label="Developer: enable writes"
-          description="Off by default. Lets the plugin download xess-xmx-linux, put its files into a game's Proton and prefix, and edit the game's launch options."
-          checked={dev}
-          onChange={async (v) => {
-            const s = await setDevWrites(v);
-            setDev(!!s.dev_writes);
-          }}
+          label="XeSS in place of DLSS or FSR"
+          description={
+            injectOn
+              ? `OptiScaler in ${short(inj?.dir ?? r.settings?.inject_dir, r.home)}${r.settings?.optipatcher ? " with OptiPatcher" : ""}.`
+              : injectBlock ?? "OptiScaler as the game's dxgi.dll, set to XeSS, GPU spoofing off, frame generation off."
+          }
+          checked={injectOn}
+          disabled={!!busy || (!injectOn && !!injectBlock)}
+          onChange={switchInject}
         />
       </PanelSectionRow>
-      {dev && r?.found && (
+      {!injectOn && !injectBlock && inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
-            <ToggleField
-              label="XeSS on XMX for this game"
-              description={
-                isOn || canEnable
-                  ? "Through xess-xmx-linux's layer on the driver the game uses; the game's other launch options stay."
-                  : r.route === "manual"
-                    ? "The launch options run xess-xmx-linux's own wrapper; take it out first."
-                    : !pkg?.managed || !pkg?.ready
-                      ? "Set up xess-xmx-linux below first."
-                      : r.support?.reason
-              }
-              checked={isOn}
-              disabled={!!busy || (!isOn && !canEnable)}
-              onChange={switchXmx}
-            />
-          </PanelSectionRow>
-          {isOn && (r.proton_files?.igdext === "stock" || (r.prefix_files && !r.prefix_files.shim)) && (
-            <PanelSectionRow>
-              <ButtonItem
-                layout="below"
-                disabled={!!busy}
-                description="Proton's own igdext64.dll is back (a Proton update?): the game starts without XMX until the shim is in place again."
-                onClick={() => switchXmx(true)}
-              >
-                Put the shim back
-              </ButtonItem>
-            </PanelSectionRow>
-          )}
-          <PanelSectionRow>
             <DropdownItem
-              label="Frame generation"
-              description="At most 4×. The game's menu still switches it on and off."
-              rgOptions={FG_OPTIONS}
-              selectedOption={fg}
+              label="Game folder"
+              description="Where the game's executable is: OptiScaler goes next to it."
+              rgOptions={inj.candidates.map((c, i) => ({ data: i, label: `${c.dir || "."}/${c.exe}` }))}
+              selectedOption={exeDir}
               disabled={!!busy}
-              onChange={(o) => saveSettings({ fg: o.data as number, xess_latest: latest })}
+              onChange={(o) => setExeDir(o.data as number)}
             />
           </PanelSectionRow>
           <PanelSectionRow>
             <ToggleField
-              label="Newer XeSS (SDK 3.0.2) for the run"
-              description={r.xess_latest?.reason}
-              checked={latest}
-              disabled={!!busy || (!latest && !r.xess_latest?.allowed)}
-              onChange={(v) => saveSettings({ fg, xess_latest: v })}
+              label="OptiPatcher"
+              description={
+                inj.optipatcher_listed
+                  ? "This game is in OptiPatcher's list: DLSS appears in its menu without GPU spoofing."
+                  : "Not in the plugin's list of OptiPatcher games."
+              }
+              checked={patcher}
+              disabled={!!busy}
+              onChange={setPatcher}
             />
           </PanelSectionRow>
         </>
       )}
-      {dev && pkg && (
+      {!globalOn && (
         <PanelSectionRow>
-          {pkg.managed ? (
-            <ButtonItem
-              layout="below"
-              disabled={!!busy}
-              description="Undoes the files in Proton and the prefixes, then deletes the package. Switch XeSS on XMX off in every game first."
-              onClick={() =>
-                act("Removing…", async () => {
-                  const res = await removePackage();
-                  return res.error ?? `Removed (${res.log.length} changes undone or deleted).`;
-                })
-              }
-            >
-              Remove xess-xmx-linux
-            </ButtonItem>
-          ) : (
-            <ButtonItem
-              layout="below"
-              disabled={!!busy}
-              description={`Downloads release ${pkg.pinned} from GitHub (34 MB, checked by sha256), then Intel's compiler and the XeSS SDK through the package's own scripts.`}
-              onClick={() =>
-                act("Setting up…", async () => {
-                  const res = await setupPackage();
-                  return res.error ?? `Set up in ${short(res.dir, r?.home)}.`;
-                })
-              }
-            >
-              Set up xess-xmx-linux {pkg.pinned}
-            </ButtonItem>
-          )}
+          <ToggleField
+            label="XMX for this game only"
+            description={
+              xmxOn || canXmx
+                ? "Through xess-xmx-linux's xmx-stock.sh in this game's launch options (when XMX for every game is off)."
+                : r.route === "manual"
+                  ? "The launch options run xess-xmx-linux's own wrapper; take it out first."
+                  : !pkg?.managed || !pkg?.ready
+                    ? "Set up xess-xmx-linux first."
+                    : r.support?.reason
+            }
+            checked={xmxOn}
+            disabled={!!busy || (!xmxOn && !canXmx)}
+            onChange={switchXmx}
+          />
         </PanelSectionRow>
       )}
+      {(xmxOn || injectOn) && (r.proton_files?.igdext === "stock" || (r.prefix_files && !r.prefix_files.shim)) && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={!!busy}
+            description="Proton's own igdext64.dll is back (a Proton update?): XeSS cannot reach XMX until the shim is in place again."
+            onClick={() => (injectOn ? switchInject(true) : switchXmx(true))}
+          >
+            Put the shim back
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      <PanelSectionRow>
+        <DropdownItem
+          label="Frame generation"
+          description="At most 4×. The game's menu still switches it on and off."
+          rgOptions={FG_OPTIONS}
+          selectedOption={fg}
+          disabled={!!busy}
+          onChange={(o) => saveSettings({ fg: o.data as number, xess_latest: latest })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label="Newer XeSS (SDK 3.0.2) for the run"
+          description={r.xess_latest?.reason}
+          checked={latest}
+          disabled={!!busy || (!latest && !r.xess_latest?.allowed)}
+          onChange={(v) => saveSettings({ fg, xess_latest: v })}
+        />
+      </PanelSectionRow>
       {(busy || status) && <Row label={busy ? "Working" : "Result"} desc={busy ?? status} />}
     </PanelSection>
   );
@@ -355,10 +398,12 @@ function Content() {
   const [loading, setLoading] = useState(false);
   const [optionsUnread, setOptionsUnread] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dev, setDev] = useState(false);
 
   const appId = choice === RUNNING ? running : choice;
 
   useEffect(() => {
+    getPluginSettings().then((s) => setDev(!!s.dev_writes));
     listGames().then((g) => {
       if (Array.isArray(g)) setGames(g);
       else setError(g.error);
@@ -421,7 +466,21 @@ function Content() {
           <LastRunSection r={report} />
         </>
       )}
-      <ChangesSection r={report} running={running} onChanged={refresh} />
+      <ChangesSection r={report} running={running} dev={dev} onChanged={refresh} />
+      <GlobalSection dev={dev} onChanged={refresh} />
+      <PanelSection title="Developer">
+        <PanelSectionRow>
+          <ToggleField
+            label="Developer: enable writes"
+            description="Off by default. Lets the plugin download xess-xmx-linux and OptiScaler, change files in Protons, prefixes and game folders, Game Mode's environment, and launch options."
+            checked={dev}
+            onChange={async (v) => {
+              const s = await setDevWrites(v);
+              setDev(!!s.dev_writes);
+            }}
+          />
+        </PanelSectionRow>
+      </PanelSection>
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => refresh()} disabled={loading}>
@@ -433,11 +492,45 @@ function Content() {
   );
 }
 
+/** After each run: whether XeSS ran on XMX; at each start: what keeps it from XMX. Never silent. */
+function watchRuns() {
+  const starts = new Map<number, number>();
+  return onAppLifetime(async (appId, isRunning) => {
+    try {
+      if (isRunning) {
+        starts.set(appId, Date.now() / 1000);
+        const opts = await readLaunchOptions(appId);
+        const c = await launchCheck(appId, opts ?? "");
+        if (c.expects && c.problems.length) {
+          toaster.toast({ title: `No XMX for ${c.name ?? appId}`, body: c.problems.join("; "), critical: true, duration: 8000 });
+        }
+        return;
+      }
+      const since = starts.get(appId);
+      starts.delete(appId);
+      if (!since) return;
+      const r = await runResult(appId, since - 5);
+      if (!r.expects || r.error) return;
+      if (r.status === "xmx") {
+        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: XeSS ran on XMX.` });
+      } else {
+        toaster.toast({ title: `XeSS did not run on XMX: ${r.name}`, body: r.text ?? r.status, critical: true, duration: 10000 });
+      }
+    } catch (e) {
+      console.error("decky-xess", e);
+    }
+  });
+}
+
 export default definePlugin(() => {
+  const runs = watchRuns();
   return {
     name: "XeSS (XMX)",
     titleView: <div className={staticClasses.Title}>XeSS (XMX)</div>,
     content: <Content />,
     icon: <FaMicrochip />,
+    onDismount() {
+      runs.unregister();
+    },
   };
 });

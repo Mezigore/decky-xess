@@ -205,6 +205,46 @@ def _put(src: str, dest: str, mode: int = 0o644) -> None:
     os.replace(tmp, dest)
 
 
+def put_file(src: str, dest: str, scope: str, m: Manifest, backup_suffix: str = ".decky-xess-orig") -> str:
+    """dest becomes a copy of src, recorded: "create" for a new file, "replace" (the old one kept as
+    dest + backup_suffix) for an existing one that differs. Returns what was done."""
+    if os.path.isfile(dest):
+        if sha256_file(dest) == sha256_file(src):
+            return "same"
+        backup = dest + backup_suffix
+        if os.path.exists(backup):
+            raise SetupError("%s exists already; nothing changed" % backup)
+        shutil.copy2(dest, backup)
+        _put(src, dest)
+        m.add({"kind": "replace", "scope": scope, "path": dest, "backup": backup, "sha256": sha256_file(dest)})
+        return "replaced"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    _put(src, dest)
+    m.add({"kind": "create", "scope": scope, "path": dest, "sha256": sha256_file(dest)})
+    return "created"
+
+
+def make_dir(path: str, scope: str, m: Manifest) -> None:
+    if os.path.isdir(path):
+        return
+    os.makedirs(path)
+    m.add({"kind": "mkdir", "scope": scope, "path": path, "mark": None})
+
+
+def put_text(text: str, dest: str, scope: str, m: Manifest) -> None:
+    """A configuration file the plugin writes, which the tool it configures may change later (OptiScaler saves
+    its menu there): removed at undo whatever it holds then. An existing file is not replaced."""
+    if os.path.exists(dest):
+        raise SetupError("%s exists already; nothing changed" % dest)
+    atomic_write(dest, text)
+    m.add({"kind": "create", "scope": scope, "path": dest, "sha256": sha256_file(dest), "owned": True})
+
+
+def note_generated(path: str, scope: str, m: Manifest) -> None:
+    """A file a tool of the plugin's makes later (a log): removed at undo when it exists."""
+    m.add({"kind": "create", "scope": scope, "path": path, "sha256": None, "owned": True})
+
+
 def _replace_with_shim(f: str, shim: str, scope: str, m: Manifest) -> None:
     backup = f + ".stock"
     if not os.path.isfile(backup) or sha256_file(backup) != sha256_file(f):
@@ -241,14 +281,15 @@ def hook_text(pkg_dir: str) -> str:
     return HOOK_TEMPLATE.format(pkg=pkg_dir, hook=json.dumps(os.path.join(pkg_dir, "tools", "proton-hook.py")))
 
 
-def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest) -> List[str]:
+def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:
     """The shim in place of the Proton's own igdext64.dll, and the launch hook. Returns notes."""
+    scope = scope or proton_dir
     notes = []
     shim = os.path.join(pkg_dir, "igdext64.dll")
     f = os.path.join(proton_dir, shims.PROTON_IGDEXT)
     if os.path.isfile(f):
         if not shims.is_shim(f):
-            _replace_with_shim(f, shim, proton_dir, m)
+            _replace_with_shim(f, shim, scope, m)
         elif sha256_file(f) != sha256_file(shim):
             notes.append("%s: a shim of another xess-xmx-linux install is there; left as it is" % f)
     u = os.path.join(proton_dir, "user_settings.py")
@@ -265,12 +306,13 @@ def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest) -> List[str]:
         os.replace(u, own)
         moved = True
     atomic_write(u, hook_text(pkg_dir))
-    m.add({"kind": "hook", "scope": proton_dir, "path": u, "moved_user": moved, "sha256": sha256_file(u)})
+    m.add({"kind": "hook", "scope": scope, "path": u, "moved_user": moved, "sha256": sha256_file(u)})
     return notes
 
 
-def shim_prefix(compatdata: str, pkg_dir: str, m: Manifest) -> List[str]:
+def shim_prefix(compatdata: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:
     """The shim in each driver store folder igd_faux.inf_1 of the prefix, ControlLib.dll in system32."""
+    scope = scope or compatdata
     notes = []
     repos = shims.filerepositories(compatdata)
     if not repos:
@@ -283,19 +325,19 @@ def shim_prefix(compatdata: str, pkg_dir: str, m: Manifest) -> List[str]:
             os.mkdir(d)
             with open(os.path.join(d, FAUX_MARK), "w"):
                 pass
-            m.add({"kind": "mkdir", "scope": compatdata, "path": d, "mark": os.path.join(d, FAUX_MARK)})
+            m.add({"kind": "mkdir", "scope": scope, "path": d, "mark": os.path.join(d, FAUX_MARK)})
             faux = [d]
         for d in faux:
             f = os.path.join(d, "igdext64.dll")
             if not os.path.exists(f):
                 _put(shim, f)
-                m.add({"kind": "create", "scope": compatdata, "path": f, "sha256": sha256_file(f)})
+                m.add({"kind": "create", "scope": scope, "path": f, "sha256": sha256_file(f)})
             elif not shims.is_shim(f):
-                _replace_with_shim(f, shim, compatdata, m)
+                _replace_with_shim(f, shim, scope, m)
     cl = os.path.join(shims.system32(compatdata), "ControlLib.dll")
     if not os.path.exists(cl):
         _put(os.path.join(pkg_dir, "ControlLib.dll"), cl)
-        m.add({"kind": "create", "scope": compatdata, "path": cl, "sha256": sha256_file(cl)})
+        m.add({"kind": "create", "scope": scope, "path": cl, "sha256": sha256_file(cl)})
     elif shims.prefix_state(compatdata)["controllib"] == "other":
         notes.append("%s is not the package's; left as it is" % cl)
     return notes
@@ -323,7 +365,7 @@ def undo(m: Manifest, scope: Optional[str] = None) -> List[str]:
                 os.replace(backup, path)
                 log.append("restored " + path)
         elif kind == "create":
-            if _same(path, a.get("sha256")):
+            if _same(path, a.get("sha256")) or (a.get("owned") and os.path.isfile(path)):
                 os.unlink(path)
                 log.append("removed " + path)
         elif kind == "mkdir":

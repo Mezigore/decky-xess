@@ -4,12 +4,16 @@
 #   [VAR=value ...] ~/.local/share/decky-xess/bin/decky-xess-run %command% [game arguments]
 # It reads the plugin's settings for the game (Steam's SteamAppId) from
 #   ${DECKY_XESS_HOME:-~/.local/share/decky-xess}/games/<app id>.conf   (KEY=value lines, nothing is executed)
-# and, with XeSS on XMX on there, starts the game through xess-xmx-linux's xmx-stock.sh with:
-#   XESS_FG=<2..4>   frame generation multiplier (only when the launch options do not set XESS_FG themselves)
-#   XESS=latest      the XeSS SDK's libraries for the run (only when the launch options do not set XESS)
-#   XMX_STOCK_ICD    when unset, the Intel ICDs of VK_DRIVER_FILES / VK_ICD_FILENAMES: the driver the game would
-#                    load anyway; without it xmx-stock.sh would put the system's Intel driver in front as well
-# Whenever something is missing or not as expected, the game starts unchanged; one line on stderr says why.
+#   XMX=1          XeSS on XMX for this game through xess-xmx-linux's xmx-stock.sh (when the session does not
+#                  load the layer already: the plugin's global mode)
+#   INJECT=1       OptiScaler in INJECT_DIR (the game's dxgi.dll): WINEDLLOVERRIDES gets dxgi=n,b
+#   REQUIRE_XMX=1  when XeSS cannot run on XMX in this start (global mode off or failed its check, package or
+#                  compiler missing, Proton's own igdext64.dll back after an update), the game does not start: exit 1
+#                  and one line on stderr say why, and the plugin shows it. Without it the game starts unchanged.
+#   XESS_FG=<2..4> frame generation multiplier, XESS=latest the XeSS SDK's libraries for the run (only when the
+#                  launch options do not set them themselves)
+# With xmx-stock.sh, an unset XMX_STOCK_ICD becomes the Intel ICDs of VK_DRIVER_FILES / VK_ICD_FILENAMES (the
+# driver the game would load anyway; without it xmx-stock.sh would put the system's Intel driver in front as well).
 # Each start is noted in runs/<app id>.run (time, result), which the plugin's last-run check reads.
 
 say() { echo "decky-xess: $*" >&2; }
@@ -18,10 +22,12 @@ if [ "$#" -eq 0 ]; then
   say "no command to start (use: decky-xess-run %command%)"
   exit 2
 fi
+cmd=("$@")
 
 base="${DECKY_XESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/decky-xess}"
 id="${SteamAppId:-${SteamGameId:-}}"
 pkg=""
+require=0
 
 record() { # <result>
   local f
@@ -34,29 +40,37 @@ record() { # <result>
     printf 'PKG=%s\n' "$pkg"
     printf 'VK_DRIVER_FILES=%s\n' "${VK_DRIVER_FILES:-}"
     printf 'XMX_STOCK_ICD=%s\n' "${XMX_STOCK_ICD:-}"
+    printf 'WINEDLLOVERRIDES=%s\n' "${WINEDLLOVERRIDES:-}"
   } > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f" 2>/dev/null
   return 0
 }
 
-unchanged() { # <reason>
+unchanged() { # <reason>: the game as without the plugin
   say "$1 - the game starts unchanged"
   record "unchanged: $1"
+  exec "${cmd[@]}"
+}
+
+fail() { # <reason>: XeSS cannot run on XMX in this start
+  if [ "$require" = 1 ]; then
+    say "$1 - the game does not start: XeSS would not run on XMX (decky-xess panel for details)"
+    record "refused: $1"
+    exit 1
+  fi
+  unchanged "$1"
 }
 
 case "$id" in
   '' | *[!0-9]*)
     say "no Steam app id (SteamAppId) - the game starts unchanged"
-    exec "$@"
+    exec "${cmd[@]}"
     ;;
 esac
 
 conf="$base/games/$id.conf"
-if [ ! -f "$conf" ]; then
-  unchanged "no settings for app $id"
-  exec "$@"
-fi
+[ -f "$conf" ] || unchanged "no settings for app $id"
 
-xmx=0 fg="" xess=""
+xmx=0 fg="" xess="" inject=0 inject_dir=""
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in '' | '#'*) continue ;; esac
   key=${line%%=*}
@@ -66,51 +80,72 @@ while IFS= read -r line || [ -n "$line" ]; do
     PKG) pkg=$val ;;
     XESS_FG) fg=$val ;;
     XESS) xess=$val ;;
+    INJECT) inject=$val ;;
+    INJECT_DIR) inject_dir=$val ;;
+    REQUIRE_XMX) [ "$val" = 1 ] && require=1 ;;
   esac
 done < "$conf"
 
-if [ "$xmx" != 1 ]; then
-  unchanged "XeSS on XMX is off for app $id"
-  exec "$@"
+if [ "$xmx" != 1 ] && [ "$inject" != 1 ]; then
+  require=0
+  unchanged "nothing switched on for app $id"
 fi
-case "$pkg" in
-  /*) ;;
-  *)
-    unchanged "no package folder in $conf"
-    exec "$@"
-    ;;
-esac
-for f in xmx-stock.sh layer/libVkLayer_xess_xmx.so layer/VkLayer_xess_xmx.json; do
-  if [ ! -f "$pkg/$f" ]; then
-    unchanged "$pkg/$f missing"
-    exec "$@"
-  fi
-done
-if [ ! -x "$pkg/xmx-stock.sh" ]; then
-  unchanged "$pkg/xmx-stock.sh not executable"
-  exec "$@"
-fi
-compiler=0
-for f in "$pkg"/igc/neo/bin/ocloc*; do
-  [ -x "$f" ] && compiler=1 && break
-done
-if [ "$compiler" != 1 ]; then
-  unchanged "no compiler in $pkg/igc (tools/get-igc.sh)"
-  exec "$@"
+
+# where the XMX kernels come from: the session's layer (global mode), else xess-xmx-linux's wrapper for this game
+route=""
+case ",${VK_LOADER_LAYERS_ENABLE:-}," in *,VK_LAYER_XESS_xmx,*) route=session ;; esac
+if [ -z "$route" ]; then
+  [ "$xmx" = 1 ] || fail "XMX is off in this session (the plugin's global mode is off, or its check failed at the start of Game Mode)"
+  route=stock
+  case "$pkg" in /*) ;; *) fail "no package folder in $conf" ;; esac
+  for f in xmx-stock.sh layer/libVkLayer_xess_xmx.so layer/VkLayer_xess_xmx.json; do
+    [ -f "$pkg/$f" ] || fail "$pkg/$f missing"
+  done
+  [ -x "$pkg/xmx-stock.sh" ] || fail "$pkg/xmx-stock.sh not executable"
+  compiler=0
+  for f in "$pkg"/igc/neo/bin/ocloc*; do
+    [ -x "$f" ] && compiler=1 && break
+  done
+  [ "$compiler" = 1 ] || fail "no compiler in $pkg/igc (tools/get-igc.sh)"
 fi
 
 # the Proton of the command: its own igdext64.dll must be the shim, or Proton puts the original into the prefix
-for a in "$@"; do
+for a in "${cmd[@]}"; do
   case "$a" in
     */proton)
       dll="${a%/proton}/files/lib/wine/igdext/x86_64-windows/igdext64.dll"
       if [ -f "$dll" ] && ! grep -aq 'IGDEXT_' "$dll"; then
-        unchanged "${a%/proton}: igdext64.dll is Proton's own (a Proton update?); switch the game on again in the plugin"
-        exec "$@"
+        fail "${a%/proton}: igdext64.dll is Proton's own (a Proton update?); the plugin puts the shim back"
       fi
       ;;
   esac
 done
+
+if [ "$inject" = 1 ]; then
+  for f in dxgi.dll OptiScaler.ini; do
+    [ -f "$inject_dir/$f" ] || fail "OptiScaler's $f missing in $inject_dir (a game update?); switch the injection on again"
+  done
+  export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+fi
+
+case "$fg" in
+  2 | 3 | 4) [ -n "${XESS_FG:-}" ] || export XESS_FG="$fg" ;;
+  '') ;;
+  *) say "XESS_FG=$fg in $conf ignored (2 to 4)" ;;
+esac
+case "$xess" in
+  latest) [ -n "${XESS:-}" ] || export XESS=latest ;;
+  '') ;;
+  *) say "XESS=$xess in $conf ignored (latest)" ;;
+esac
+
+what=""
+[ "$inject" = 1 ] && what="+optiscaler"
+if [ "$route" = session ]; then
+  record "session$what"
+  say "app $id: XMX from the session's layer${XESS_FG:+, XESS_FG=$XESS_FG}${XESS:+, XESS=$XESS}$([ "$inject" = 1 ] && echo ", OptiScaler in $inject_dir")"
+  exec "${cmd[@]}"
+fi
 
 if [ -z "${XMX_STOCK_ICD:-}" ]; then
   list="${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}"
@@ -139,17 +174,6 @@ if [ -z "${XMX_STOCK_ICD:-}" ]; then
   fi
 fi
 
-case "$fg" in
-  2 | 3 | 4) [ -n "${XESS_FG:-}" ] || export XESS_FG="$fg" ;;
-  '') ;;
-  *) say "XESS_FG=$fg in $conf ignored (2 to 4)" ;;
-esac
-case "$xess" in
-  latest) [ -n "${XESS:-}" ] || export XESS=latest ;;
-  '') ;;
-  *) say "XESS=$xess in $conf ignored (latest)" ;;
-esac
-
-record "layer"
+record "layer$what"
 say "app $id through $pkg/xmx-stock.sh${XESS_FG:+, XESS_FG=$XESS_FG}${XESS:+, XESS=$XESS}"
-exec "$pkg/xmx-stock.sh" "$@"
+exec "$pkg/xmx-stock.sh" "${cmd[@]}"

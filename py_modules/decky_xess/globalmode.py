@@ -1,0 +1,397 @@
+"""XeSS on XMX for every game of the Game Mode session, managed by the plugin and fully undoable.
+
+Modelled on xess-xmx-linux's own default install (session environment, the shim in every Proton and prefix, a
+watcher for Proton updates and new prefixes, a check before each session that falls back to a working one), with
+these differences:
+- the variables reach the session through a drop-in for gamescope-session-plus@.service (Bazzite's Game Mode
+  unit): an EnvironmentFile that an ExecStartPre check writes at every start of Game Mode. A check that fails
+  (driver or layer missing, Mesa version or GPU the layer does not serve, vulkaninfo failing with the layer) leaves
+  the file empty, so Game Mode starts as without the plugin, and records why: the panel shows it as an error.
+- the session's Vulkan driver stays the system's unless the user picks one (an ICD of a Mesa built by hand, or one
+  of the package's unpatched Mesa 26.3.2 builds); a game's own VK_DRIVER_FILES keeps working, the layer goes with it.
+- every file changed in Steam's folders is in the plugin's manifest (scope "global") and undone when switched off.
+Nothing of this runs or changes until the user switches it on (developer writes) and Game Mode restarts."""
+
+import glob
+import json
+import os
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import driver, gpu, installer, package, shims, steam
+from .package import Paths
+from .sysutil import atomic_write, clean_env, run
+
+SCOPE = "global"
+SESSION_UNIT = "gamescope-session-plus@.service"
+LAYER = "VK_LAYER_XESS_xmx"
+VKD3D_OFF = "VK_EXT_descriptor_buffer,VK_EXT_descriptor_heap,VK_KHR_present_wait2"
+ALT_EXT = "C:\\windows\\system32\\driverstore\\filerepository\\igd_faux.inf_1"
+ICD_DIRS = ("/usr/share/vulkan/icd.d", "/usr/local/share/vulkan/icd.d", "/etc/vulkan/icd.d")
+PACKAGE_DRIVERS = ("stock-26.3.2", "perf-26.3.2")   # the package's builds without the XMX patches: layer route
+
+Runner = Callable[..., Tuple[int, str]]
+
+
+class Files:
+    def __init__(self, paths: Paths, config_home: Optional[str] = None):
+        cfg = config_home or os.path.join(paths.home, ".config")
+        self.paths = paths
+        self.config = os.path.join(paths.base, "global.json")
+        self.run = os.path.join(paths.base, "run")
+        self.session_env = os.path.join(self.run, "session.env")
+        self.status = os.path.join(self.run, "session-status.json")
+        self.force_fail = os.path.join(self.run, "force-check-fail")
+        self.lib = os.path.join(paths.base, "lib")
+        self.cli = os.path.join(paths.bin, "decky-xess-global")
+        self.units = os.path.join(cfg, "systemd", "user")
+        self.dropin_dir = os.path.join(self.units, SESSION_UNIT + ".d")
+        self.dropin = os.path.join(self.dropin_dir, "50-decky-xess.conf")
+        self.path_unit = os.path.join(self.units, "decky-xess-shim.path")
+        self.service_unit = os.path.join(self.units, "decky-xess-shim.service")
+
+
+def load_config(f: Files) -> Dict:
+    try:
+        with open(f.config, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    drv = data.get("driver") or {}
+    return {"enabled": bool(data.get("enabled")), "pkg": data.get("pkg"),
+            "driver": {"kind": drv.get("kind", "system"), "icd": drv.get("icd")}}
+
+
+def save_config(f: Files, cfg: Dict) -> None:
+    atomic_write(f.config, json.dumps(cfg, indent=2, sort_keys=True) + "\n")
+
+
+# --- the session's driver ---------------------------------------------------------------------------------------
+
+def package_icd(f: Files, pkg: str, build: str) -> str:
+    """An ICD manifest for one of the package's driver builds (lib/mesa-<build>/), kept in the plugin's run/."""
+    path = os.path.join(f.run, "intel_icd.%s.json" % build)
+    lib = os.path.join(pkg, "lib", "mesa-" + build, "libvulkan_intel.so")
+    atomic_write(path, json.dumps({"file_format_version": "1.0.1",
+                                   "ICD": {"library_path": lib, "library_arch": "64", "api_version": "1.4.0"}},
+                                  indent=4) + "\n")
+    return path
+
+
+def driver_choices(home: str, pkg: Optional[str], system_icd: str = driver.SYSTEM_ICD) -> List[Dict]:
+    """What the panel offers: the system's driver, Mesa builds in the home folder, the package's unpatched builds."""
+    out = [{"kind": "system", "icd": None, "label": "System driver", "path": system_icd}]
+    for p in sorted(glob.glob(os.path.join(home, "*", "share", "vulkan", "icd.d", "intel_icd.x86_64.json"))):
+        out.append({"kind": "icd", "icd": p, "label": os.path.basename(p.split("/share/vulkan/")[0]), "path": p})
+    if pkg:
+        for b in PACKAGE_DRIVERS:
+            lib = os.path.join(pkg, "lib", "mesa-" + b, "libvulkan_intel.so")
+            if os.path.isfile(lib):
+                out.append({"kind": "package", "icd": b, "label": "xess-xmx-linux Mesa " + b, "path": lib})
+    for c in out:
+        lib = c["path"] if c["path"].endswith(".so") else (driver.read_icd(c["path"])["library"] or "")
+        m = driver.mesa_version(lib) if lib and os.path.isfile(lib) else None
+        c["mesa"] = m["version"] if m else None
+        c["supported"] = bool(m and m["series"] in driver.LAYER_MESA)
+    return out
+
+
+def intel_icds(f: Files, cfg: Dict, pkg: str, system_icd: str) -> List[str]:
+    kind = cfg["driver"]["kind"]
+    if kind == "icd" and cfg["driver"].get("icd"):
+        return [cfg["driver"]["icd"]]
+    if kind == "package":
+        return [package_icd(f, pkg, cfg["driver"]["icd"])]
+    return [system_icd]
+
+
+def session_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_ICD,
+                 icd_dirs=ICD_DIRS) -> Dict[str, str]:
+    v: Dict[str, str] = {}
+    if cfg["driver"]["kind"] != "system":
+        # the chosen Intel driver in place of the system's; every other GPU's driver stays in the list
+        others = []
+        for d in icd_dirs:
+            for j in sorted(glob.glob(os.path.join(d, "*.json"))):
+                b = os.path.basename(j)
+                if not b.startswith("intel_icd") and "hasvk" not in b:
+                    others.append(j)
+        v["VK_DRIVER_FILES"] = ":".join(intel_icds(f, cfg, pkg, system_icd) + others)
+    v["VK_ADD_LAYER_PATH"] = os.path.join(pkg, "layer")
+    v["VK_LOADER_LAYERS_ENABLE"] = LAYER
+    v["XMX_LAYER_HELPER"] = os.path.join(pkg, "tools", "cm-compile.sh")
+    v["XMX_IGC_DIR"] = os.path.join(pkg, "igc")
+    v["VKD3D_DISABLE_EXTENSIONS"] = VKD3D_OFF
+    v["force_vk_vendor"] = "0"
+    v["INTC_ALT_DRIVER_EXTENSIONS_PATH"] = ALT_EXT
+    return v
+
+
+def env_file_text(v: Dict[str, str], note: str) -> str:
+    lines = ["# decky-xess: %s" % note]
+    for k, val in v.items():
+        if "'" in val or "\n" in val:
+            raise ValueError("%s: a value with a quote or line break" % k)
+        lines.append("%s='%s'" % (k, val))
+    return "\n".join(lines) + "\n"
+
+
+# --- the check before each Game Mode start ---------------------------------------------------------------------
+
+def check(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM,
+          runner: Runner = run, vulkaninfo: bool = True) -> Tuple[bool, str, Dict[str, str]]:
+    """(ok, reason, variables): whether XeSS can run on XMX with this configuration in this session."""
+    pkg = cfg.get("pkg")
+    if os.path.exists(f.force_fail):
+        return False, "check forced to fail (%s)" % f.force_fail, {}
+    st = package.state(pkg)
+    if not st["present"] or st["missing"] or not st["compiler"]:
+        return False, "xess-xmx-linux incomplete in %s (missing: %s)" % (
+            pkg, ", ".join(st["missing"] or ["the compiler"])), {}
+    the_gpu = gpu.intel_gpu(sys_drm)
+    ids = package.read_gpu_ids(os.path.join(pkg, "layer", "gpu-ids.txt"))
+    icds = intel_icds(f, cfg, pkg, system_icd)
+    drv = driver.detect("", {"VK_DRIVER_FILES": ":".join(icds)}, system_icd=system_icd, package_dir=None)
+    sup = driver.layer_support(drv, the_gpu, ids)
+    if sup["ok"] is not True:
+        return False, sup["reason"], {}
+    v = session_vars(f, cfg, pkg, system_icd)
+    if vulkaninfo:
+        env = clean_env(v)
+        rc, out = runner(["vulkaninfo", "--summary"], timeout=30, env=env)
+        if rc == 127:
+            pass   # no vulkaninfo: the file checks above stand
+        elif rc != 0:
+            return False, "vulkaninfo failed with the driver and the layer (exit %d): %s" % (
+                rc, out.strip().splitlines()[-1] if out.strip() else ""), {}
+        elif "deviceName" in out and "Intel" not in out:
+            return False, "vulkaninfo found no Intel GPU with the driver and the layer", {}
+    return True, sup["reason"], v
+
+
+def run_check(f: Files, system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM,
+              runner: Runner = run) -> Dict:
+    """What ExecStartPre runs: the session's environment file and the status. Never fails the session."""
+    cfg = load_config(f)
+    os.makedirs(f.run, exist_ok=True)
+    if not cfg["enabled"]:
+        atomic_write(f.session_env, "# decky-xess: global XMX mode off\n")
+        status = {"ok": None, "enabled": False, "reason": "off", "time": time.time()}
+    else:
+        try:
+            ok, reason, v = check(f, cfg, system_icd, sys_drm, runner)
+        except Exception as e:   # a bug here must not keep Game Mode from starting
+            ok, reason, v = False, "check failed: %s" % e, {}
+        if ok:
+            atomic_write(f.session_env, env_file_text(v, "XeSS on XMX for every game of this session"))
+        else:
+            atomic_write(f.session_env, "# decky-xess: XMX OFF for this session: %s\n" % reason.replace("\n", " "))
+        status = {"ok": ok, "enabled": True, "reason": reason, "time": time.time(), "vars": v}
+    atomic_write(f.status, json.dumps(status, indent=2) + "\n")
+    return status
+
+
+def read_status(f: Files) -> Optional[Dict]:
+    try:
+        with open(f.status, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+# --- the shim everywhere -----------------------------------------------------------------------------------------
+
+def shim_all(steam_root: str, pkg: str, m: installer.Manifest) -> Dict:
+    """The shim and hook in every Proton, the shim in every prefix that is set up (one being made is skipped)."""
+    res = {"protons": 0, "prefixes": 0, "waiting": [], "notes": []}
+    for p in steam.protons(steam_root):
+        try:
+            res["notes"] += installer.shim_proton(p, pkg, m, scope=SCOPE)
+            res["protons"] += 1
+        except (installer.SetupError, OSError) as e:
+            res["notes"].append("%s: %s" % (p, e))
+    for lib in steam.library_paths(steam_root):
+        for cd in sorted(glob.glob(os.path.join(lib, "steamapps", "compatdata", "*"))):
+            if not os.path.isdir(os.path.join(cd, "pfx")):
+                continue
+            if not shims.filerepositories(cd):
+                res["waiting"].append(cd)
+                continue
+            try:
+                res["notes"] += installer.shim_prefix(cd, pkg, m, scope=SCOPE)
+                res["prefixes"] += 1
+            except (installer.SetupError, OSError) as e:
+                res["notes"].append("%s: %s" % (cd, e))
+    return res
+
+
+def reshim(f: Files, steam_root: str, wait: float = 0, sleep=time.sleep) -> Dict:
+    """The watcher's pass: again every 5 s for up to wait seconds while a prefix is still being made."""
+    cfg = load_config(f)
+    if not cfg["enabled"] or not cfg.get("pkg"):
+        return {"skipped": "global mode off"}
+    m = installer.Manifest(f.paths.manifest)
+    deadline = time.time() + wait
+    while True:
+        res = shim_all(steam_root, cfg["pkg"], m)
+        if not res["waiting"] or time.time() >= deadline:
+            return res
+        sleep(5)
+
+
+# --- units and the command the units run -------------------------------------------------------------------------
+
+def cli_text(lib: str) -> str:
+    return '''#!/usr/bin/python3
+# decky-xess-global: the decky-xess plugin's global XMX mode outside Decky (run by its systemd user units).
+#   check            write the Game Mode session's environment file (ExecStartPre of gamescope-session-plus@)
+#   reshim [SECONDS] put the shim into new or updated Protons and new prefixes (decky-xess-shim.service)
+#   status           print the last check's result
+#   off              switch the global mode off (for SSH: then restart Game Mode)
+import os, sys, json
+sys.path.insert(0, %r)
+from decky_xess import globalmode, package, steam
+home = os.path.expanduser("~")
+paths = package.Paths(home, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+f = globalmode.Files(paths)
+cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+if cmd == "check":
+    s = globalmode.run_check(f)
+    print("decky-xess: XMX %%s: %%s" %% ("on" if s.get("ok") else "OFF", s.get("reason")), file=sys.stderr)
+elif cmd == "reshim":
+    root = steam.find_steam_root(home)
+    if root:
+        print(json.dumps(globalmode.reshim(f, root, float(sys.argv[2]) if len(sys.argv) > 2 else 0)))
+elif cmd == "off":
+    print(json.dumps(globalmode.disable(f, steam.find_steam_root(home)), indent=2))
+else:
+    print(json.dumps(globalmode.read_status(f), indent=2))
+''' % lib
+
+
+def _unit_path(p: str) -> str:
+    return p.replace("%", "%%")
+
+
+def install_units(f: Files, steam_root: str, src_lib: str) -> None:
+    # the plugin's Python code where the units can run it without Decky
+    dest = os.path.join(f.lib, "decky_xess")
+    tmp = dest + ".new"
+    import shutil
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(src_lib, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.rmtree(dest, ignore_errors=True)
+    os.replace(tmp, dest)
+    atomic_write(f.cli, cli_text(f.lib), 0o755)
+    cli = _unit_path(f.cli)
+    atomic_write(f.dropin, "\n".join([
+        "# decky-xess: XeSS on XMX for every game of Game Mode. The check writes the environment file at each start",
+        "# (empty when XMX cannot work, so Game Mode starts as without the plugin). Remove this file and run",
+        "# systemctl --user daemon-reload to switch it off, or: %s off" % f.cli,
+        "[Service]",
+        "ExecStartPre=-/usr/bin/python3 \"%s\" check" % cli,
+        "EnvironmentFile=-%s" % _unit_path(f.session_env),
+        "",
+    ]))
+    watch = []
+    for p in steam.protons(steam_root):
+        dll = os.path.join(p, shims.PROTON_IGDEXT)
+        if os.path.isfile(dll):
+            watch.append("PathChanged=" + _unit_path(dll))
+    for lib in steam.library_paths(steam_root):
+        for sub in ("compatdata", "common"):
+            d = os.path.join(lib, "steamapps", sub)
+            if os.path.isdir(d):
+                watch.append("PathModified=" + _unit_path(d))
+    ctd = os.path.join(steam_root, "compatibilitytools.d")
+    if os.path.isdir(ctd):
+        watch.append("PathModified=" + _unit_path(ctd))
+    atomic_write(f.path_unit, "\n".join(
+        ["[Unit]", "Description=decky-xess: the XeSS shim for updated Protons and new prefixes", "[Path]"] + watch +
+        ["TriggerLimitIntervalSec=10", "TriggerLimitBurst=20", "[Install]", "WantedBy=default.target", ""]))
+    atomic_write(f.service_unit, "\n".join([
+        "[Unit]", "Description=decky-xess: put the XeSS shim into Protons and prefixes",
+        "ConditionPathExists=%s" % _unit_path(f.cli), "[Service]", "Type=oneshot",
+        "ExecStart=/usr/bin/python3 \"%s\" reshim 90" % cli, ""]))
+
+
+def remove_units(f: Files) -> List[str]:
+    gone = []
+    for p in (f.dropin, f.path_unit, f.service_unit, f.cli):
+        if os.path.exists(p):
+            os.unlink(p)
+            gone.append(p)
+    try:
+        os.rmdir(f.dropin_dir)
+    except OSError:
+        pass
+    import shutil
+    if os.path.isdir(f.lib):
+        shutil.rmtree(f.lib)
+        gone.append(f.lib)
+    return gone
+
+
+def user_env() -> Dict[str, str]:
+    """systemctl --user from Decky's backend: the user's runtime folder and bus."""
+    uid = os.getuid()
+    extra = {}
+    if not os.environ.get("XDG_RUNTIME_DIR"):
+        extra["XDG_RUNTIME_DIR"] = "/run/user/%d" % uid
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        extra["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/run/user/%d/bus" % uid
+    return clean_env(extra)
+
+
+def systemctl(runner: Runner, *args: str) -> Tuple[int, str]:
+    return runner(["systemctl", "--user"] + list(args), timeout=60, env=user_env())
+
+
+# --- switching on and off -----------------------------------------------------------------------------------------
+
+def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runner: Runner = run,
+           system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM) -> Dict:
+    cfg = {"enabled": True, "pkg": pkg, "driver": {"kind": choice.get("kind", "system"), "icd": choice.get("icd")}}
+    ok, reason, _v = check(f, cfg, system_icd, sys_drm, runner)
+    if not ok:
+        raise installer.SetupError("XMX would not work this way: " + reason)
+    m = installer.Manifest(f.paths.manifest)
+    res = shim_all(steam_root, pkg, m)
+    save_config(f, cfg)
+    install_units(f, steam_root, src_lib)
+    status = run_check(f, system_icd, sys_drm, runner)
+    log = []
+    for args in (("daemon-reload",), ("enable", "--now", "decky-xess-shim.path")):
+        rc, out = systemctl(runner, *args)
+        log.append("systemctl --user %s: %s" % (" ".join(args), "ok" if rc == 0 else out.strip()[-200:]))
+    return {"shim": res, "status": status, "log": log, "restart_needed": True}
+
+
+def disable(f: Files, steam_root: Optional[str], runner: Runner = run) -> Dict:
+    cfg = load_config(f)
+    cfg["enabled"] = False
+    save_config(f, cfg)
+    log = []
+    rc, out = systemctl(runner, "disable", "--now", "decky-xess-shim.path")
+    log.append("systemctl --user disable --now decky-xess-shim.path: %s" % ("ok" if rc == 0 else out.strip()[-200:]))
+    log += ["removed " + p for p in remove_units(f)]
+    rc, out = systemctl(runner, "daemon-reload")
+    log.append("systemctl --user daemon-reload: %s" % ("ok" if rc == 0 else out.strip()[-200:]))
+    os.makedirs(f.run, exist_ok=True)
+    atomic_write(f.session_env, "# decky-xess: global XMX mode off\n")
+    log += installer.undo(installer.Manifest(f.paths.manifest), SCOPE)
+    atomic_write(f.status, json.dumps({"ok": None, "enabled": False, "reason": "off", "time": time.time()}) + "\n")
+    return {"log": log, "restart_needed": True}
+
+
+def restart_game_mode(runner: Runner = run) -> Tuple[int, str]:
+    return systemctl(runner, "restart", "gamescope-session-plus@ogui-steam.service")
+
+
+def status(f: Files, steam_env: Optional[Dict[str, str]]) -> Dict:
+    cfg = load_config(f)
+    st = read_status(f)
+    active = bool(steam_env and LAYER in steam_env.get("VK_LOADER_LAYERS_ENABLE", ""))
+    return {"config": cfg, "check": st, "active": active,
+            "installed": os.path.isfile(f.dropin),
+            "restart_needed": bool(cfg["enabled"]) != active}

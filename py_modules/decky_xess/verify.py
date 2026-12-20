@@ -35,13 +35,16 @@ def _when(t: Optional[float]) -> Optional[str]:
 
 
 def last_run(appid: int, compatdata: Optional[str], paths: Paths,
-             journal: Optional[Callable[[float], List[str]]] = None) -> Dict:
+             journal: Optional[Callable[[float], List[str]]] = None, since: Optional[float] = None) -> Dict:
+    """since: the start of a run the wrapper did not note (a game without it, in the global mode)."""
     rec = read_conf(run_path(paths, appid))
     start: Optional[float] = None
     try:
         start = float(rec["START"]) if rec.get("START") else None
     except ValueError:
         start = None
+    if since and (start is None or since > start + 60):
+        start, rec = since, {}
     kdir = os.path.join(compatdata, "pfx", "drive_c", "igdext_kernels") if compatdata else None
     canary = mtime(os.path.join(kdir, "anv_canary")) if kdir else None
     failed = [n for n in ("compile_failed.txt", "compile_failed_heap.txt")
@@ -55,7 +58,9 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
         "hook_last": _last_line(hook) if hook_t else None, "journal": [],
     }
     result = rec.get("RESULT") or ""
-    if start and result.startswith("unchanged"):
+    if start and result.startswith("refused"):
+        out["status"], out["text"] = "refused", "did not start: " + result.partition(":")[2].strip()
+    elif start and result.startswith("unchanged"):
         out["status"], out["text"] = "unchanged", "started unchanged: " + result.partition(":")[2].strip()
     elif failed:
         out["status"], out["text"] = "compile_failed", "kernels did not compile (%s): XeSS on DP4a" % failed[0]

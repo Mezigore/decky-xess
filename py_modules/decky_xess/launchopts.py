@@ -171,11 +171,12 @@ def quote(s: str) -> str:
     return "'" + s.replace("'", "'\"'\"'") + "'"
 
 
-def apply(options: str, wrapper: str, stock_icd: Optional[str] = None) -> Edit:
+def apply(options: str, wrapper: str, stock_icd: Optional[str] = None, add_stock_icd: bool = True) -> Edit:
     """The options with this plugin's wrapper in front of %command%, and XMX_STOCK_ICD next to a
     VK_DRIVER_FILES (or VK_ICD_FILENAMES) of the game's (both kept: with XMX_STOCK_ICD alone xess-xmx-linux's
     wrapper would add the system's Intel driver to the list as well). stock_icd: the value for XMX_STOCK_ICD when
-    it must differ from the driver variable's (only the Intel ICDs of a longer list); default: the same text."""
+    it must differ from the driver variable's (only the Intel ICDs of a longer list); default: the same text.
+    add_stock_icd=False: the wrapper alone (the session's layer serves the game; xmx-stock.sh is not used)."""
     p = parse(options)
     if p.problems:
         raise EditError("launch options not understood: " + "; ".join(p.problems))
@@ -195,7 +196,7 @@ def apply(options: str, wrapper: str, stock_icd: Optional[str] = None) -> Edit:
                             % os.path.basename(w.value))
     inserts: List[Tuple[int, str]] = []
     added: List[str] = []
-    if STOCK_ICD not in p.assignments:
+    if add_stock_icd and STOCK_ICD not in p.assignments:
         src = next((v for v in DRIVER_VARS if v in p.assignments), None)
         if src:
             w = p.words[p.assignments[src]]

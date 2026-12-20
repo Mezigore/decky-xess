@@ -9,7 +9,8 @@ from .package import Paths
 from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
-DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False}
+DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
+                    "optipatcher": False}
 
 
 def _read_json(path: str) -> Optional[Dict]:
@@ -56,6 +57,11 @@ def check_settings(settings: Dict) -> Dict:
         raise ValueError("frame generation must be one of %s (at most 4x)" % (FG_CHOICES,))
     out["fg"] = fg
     out["xess_latest"] = bool(settings.get("xess_latest", False))
+    out["inject"] = bool(settings.get("inject", False))
+    out["inject_dir"] = str(settings.get("inject_dir") or "")
+    out["optipatcher"] = bool(settings.get("optipatcher", False))
+    if "\n" in out["inject_dir"]:
+        raise ValueError("game folder with a line break")
     return out
 
 
@@ -65,16 +71,20 @@ def save_game(paths: Paths, data: Dict) -> None:
     atomic_write(game_path(paths, data["appid"]), json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
-def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str) -> str:
+def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_xmx: bool = True) -> str:
     """The file decky-xess-run reads at the game's start: one KEY=value per line, nothing to execute."""
-    if "\n" in pkg_dir or "\r" in pkg_dir:
-        raise ValueError("package path with a line break")
+    for v in (pkg_dir, settings.get("inject_dir") or ""):
+        if "\n" in v or "\r" in v:
+            raise ValueError("path with a line break")
     lines = [
         "# decky-xess settings for app %d, written by the plugin and read by decky-xess-run" % int(appid),
         "XMX=%d" % (1 if settings.get("xmx") else 0),
         "PKG=%s" % pkg_dir,
         "XESS_FG=%s" % (settings["fg"] if settings.get("fg") else ""),
         "XESS=%s" % ("latest" if settings.get("xess_latest") else ""),
+        "INJECT=%d" % (1 if settings.get("inject") else 0),
+        "INJECT_DIR=%s" % (settings.get("inject_dir") or ""),
+        "REQUIRE_XMX=%d" % (1 if require_xmx else 0),
     ]
     path = conf_path(paths, appid)
     atomic_write(path, "\n".join(lines) + "\n")

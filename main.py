@@ -82,6 +82,49 @@ class Plugin:
     async def update_game_settings(self, appid: int, settings: dict, launch_options: str):
         return await self._bg(games.update_settings, self.ctx, appid, settings or {}, launch_options or "")
 
+    async def setup_tools(self):
+        res = await self._bg(games.setup_tools, self.ctx)
+        decky.logger.info("setup_tools: %s", res)
+        return res
+
+    async def enable_inject(self, appid: int, launch_options: str, opts: dict, running: bool = False):
+        res = await self._bg(games.enable_inject, self.ctx, appid, launch_options or "", opts or {}, WRAPPER_SRC,
+                             bool(running))
+        decky.logger.info("enable_inject %s: %s", appid, res)
+        return res
+
+    async def disable_inject(self, appid: int, launch_options: str, running: bool = False):
+        res = await self._bg(games.disable_inject, self.ctx, appid, launch_options or "", bool(running))
+        decky.logger.info("disable_inject %s: %s", appid, res)
+        return res
+
+    async def global_status(self):
+        return await self._bg(games.global_status, self.ctx)
+
+    async def global_enable(self, choice: dict):
+        res = await self._bg(games.global_enable, self.ctx, choice or {})
+        decky.logger.info("global_enable %s: %s", choice, res)
+        return res
+
+    async def global_disable(self):
+        res = await self._bg(games.global_disable, self.ctx)
+        decky.logger.info("global_disable: %s", res)
+        return res
+
+    async def restart_game_mode(self):
+        decky.logger.info("restart_game_mode")
+        return await self._bg(games.restart_game_mode, self.ctx)
+
+    # --- before and after a run (the frontend calls these on Steam's app lifetime notifications) ---
+
+    async def launch_check(self, appid: int, launch_options: str):
+        return await self._bg(games.launch_check, self.ctx, appid, launch_options or "")
+
+    async def run_result(self, appid: int, since: float):
+        res = await self._bg(games.run_result, self.ctx, appid, float(since or 0))
+        decky.logger.info("run_result %s: %s", appid, res)
+        return res
+
     # --- Decky's hooks ---
 
     async def _main(self):

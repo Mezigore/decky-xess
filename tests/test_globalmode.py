@@ -1,0 +1,207 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from decky_xess import games, globalmode, installer, report, shims, state, verify
+from decky_xess.package import Paths
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY_MODULES = os.path.join(ROOT, "py_modules", "decky_xess")
+
+
+class Systemd:
+    """Records systemctl calls; answers vulkaninfo like a working Intel driver."""
+
+    def __init__(self, vulkaninfo=(0, "GPU0:\n\tdeviceName = Intel(R) Graphics (PTL)\n")):
+        self.calls = []
+        self.vulkaninfo = vulkaninfo
+
+    def __call__(self, cmd, timeout=0, env=None, cwd=None):
+        self.calls.append((cmd, dict(env or {})))
+        if cmd[0] == "vulkaninfo":
+            return self.vulkaninfo
+        return 0, ""
+
+
+@pytest.fixture
+def g(tree):
+    paths = Paths(tree.home)
+    pkg = tree.package(paths.pkg_root)
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2", where="usr/icd.d")
+    tree.icd("radeon_icd.x86_64.json", "usr/lib64/libvulkan_radeon.so", where="usr/icd.d")
+    main = tree.icd("intel_icd.x86_64.json", "home/mesa-main-c3d4571/lib64/libvulkan_intel.so",
+                    "Mesa 27.0.0-devel (git-c3d4571baa)", where="home/mesa-main-c3d4571/share/vulkan/icd.d")
+    return {"paths": paths, "pkg": pkg, "sysicd": sysicd, "main": main, "drm": tree.sysfs("0xb082"),
+            "f": globalmode.Files(paths), "icd_dirs": (os.path.dirname(sysicd),)}
+
+
+def test_session_vars(g):
+    f, pkg = g["f"], g["pkg"]
+    v = globalmode.session_vars(f, {"driver": {"kind": "system"}}, pkg, g["sysicd"], g["icd_dirs"])
+    assert "VK_DRIVER_FILES" not in v
+    assert v["VK_LOADER_LAYERS_ENABLE"] == "VK_LAYER_XESS_xmx" and v["VK_ADD_LAYER_PATH"] == pkg + "/layer"
+    assert v["VKD3D_DISABLE_EXTENSIONS"] == globalmode.VKD3D_OFF and v["force_vk_vendor"] == "0"
+    v = globalmode.session_vars(f, {"driver": {"kind": "icd", "icd": g["main"]}}, pkg, g["sysicd"], g["icd_dirs"])
+    files = v["VK_DRIVER_FILES"].split(":")
+    assert files[0] == g["main"] and files[1].endswith("radeon_icd.x86_64.json") and len(files) == 2
+    text = globalmode.env_file_text(v, "test")
+    assert "INTC_ALT_DRIVER_EXTENSIONS_PATH='C:\\windows\\system32\\driverstore\\filerepository\\igd_faux.inf_1'" \
+        in text
+    with pytest.raises(ValueError):
+        globalmode.env_file_text({"A": "it's"}, "x")
+
+
+def test_driver_choices(g, tree):
+    os.makedirs(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.2"))
+    with open(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.2", "libvulkan_intel.so"), "wb") as fh:
+        fh.write(b"\0Mesa 26.3.2\0")
+    c = globalmode.driver_choices(os.path.join(tree.root, "home"), g["pkg"], g["sysicd"])
+    assert [x["kind"] for x in c] == ["system", "icd", "package"]
+    assert c[0]["mesa"] == "26.3.2" and c[1]["mesa"] == "27.0.0-devel" and c[1]["label"] == "mesa-main-c3d4571"
+    assert all(x["supported"] for x in c)
+    cfg = {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "package", "icd": "stock-26.3.2"}}
+    ok, reason, v = globalmode.check(g["f"], cfg, g["sysicd"], g["drm"], Systemd())
+    assert ok and "Mesa 26.3.2" in reason and v["VK_DRIVER_FILES"].startswith(os.path.join(g["f"].run, "intel_icd"))
+
+
+def test_check(g, tree):
+    f = g["f"]
+    cfg = {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "icd", "icd": g["main"]}}
+    sd = Systemd()
+    ok, reason, v = globalmode.check(f, cfg, g["sysicd"], g["drm"], sd)
+    assert ok and "27.0.0-devel" in reason
+    vk = [c for c in sd.calls if c[0][0] == "vulkaninfo"][0]
+    assert vk[1]["VK_LOADER_LAYERS_ENABLE"] == "VK_LAYER_XESS_xmx" and vk[1]["VK_DRIVER_FILES"].startswith(g["main"])
+    old = tree.icd("intel_icd.x86_64.json", "old/libvulkan_intel.so", "Mesa 25.3.1", where="old")
+    ok, reason, _ = globalmode.check(f, dict(cfg, driver={"kind": "icd", "icd": old}), g["sysicd"], g["drm"], sd)
+    assert not ok and reason.startswith("XMX not available with Mesa 25.3.1")
+    ok, reason, _ = globalmode.check(f, cfg, g["sysicd"], g["drm"], Systemd((1, "ERROR_INITIALIZATION_FAILED")))
+    assert not ok and "vulkaninfo failed" in reason
+    ok, reason, _ = globalmode.check(f, cfg, g["sysicd"], g["drm"], Systemd((127, "not found")))
+    assert ok   # no vulkaninfo: the file checks stand
+    os.makedirs(f.run, exist_ok=True)
+    open(f.force_fail, "w").close()
+    ok, reason, _ = globalmode.check(f, cfg, g["sysicd"], g["drm"], sd)
+    assert not ok and "forced" in reason
+
+
+def test_run_check_falls_back(g):
+    f = g["f"]
+    globalmode.save_config(f, {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "system", "icd": None}})
+    s = globalmode.run_check(f, g["sysicd"], g["drm"], Systemd())
+    assert s["ok"] is True and "VK_LAYER_XESS_xmx" in open(f.session_env).read()
+    os.unlink(os.path.join(g["pkg"], "layer", "libVkLayer_xess_xmx.so"))
+    s = globalmode.run_check(f, g["sysicd"], g["drm"], Systemd())
+    assert s["ok"] is False and "incomplete" in s["reason"]
+    text = open(f.session_env).read()
+    assert "XMX OFF" in text and "=" not in text.replace("XMX OFF", "")   # no variable: Game Mode as without
+    assert globalmode.read_status(f)["ok"] is False
+
+
+def test_enable_disable(g, tree):
+    f = g["f"]
+    sd = Systemd()
+    res = globalmode.enable(f, tree.steam, g["pkg"], {"kind": "system"}, PY_MODULES, sd, g["sysicd"], g["drm"])
+    assert res["status"]["ok"] and res["shim"]["protons"] == 1 and res["shim"]["prefixes"] == 4
+    drop = open(f.dropin).read()
+    assert "ExecStartPre=-/usr/bin/python3 \"%s\" check" % f.cli in drop
+    assert "EnvironmentFile=-%s" % f.session_env in drop
+    assert f.dropin.endswith("systemd/user/gamescope-session-plus@.service.d/50-decky-xess.conf")
+    unit = open(f.path_unit).read()
+    assert "PathChanged=%s" % os.path.join(tree.proton, shims.PROTON_IGDEXT) in unit
+    assert "PathModified=%s" % os.path.join(tree.sdcard, "steamapps", "compatdata") in unit
+    assert os.access(f.cli, os.X_OK) and os.path.isfile(os.path.join(f.lib, "decky_xess", "globalmode.py"))
+    assert ["systemctl", "--user", "enable", "--now", "decky-xess-shim.path"] in [c[0] for c in sd.calls]
+    assert shims.proton_state(tree.proton, g["pkg"])["igdext"] == "shim"
+    assert all(shims.prefix_state(tree.compatdata(a))["shim"] for a in (1091500, 1182900, 264710))
+    st = globalmode.status(f, {"VK_LOADER_LAYERS_ENABLE": "VK_LAYER_XESS_xmx"})
+    assert st["active"] and st["config"]["enabled"] and not st["restart_needed"]
+
+    out = globalmode.disable(f, tree.steam, sd)
+    assert not os.path.exists(f.dropin) and not os.path.exists(f.path_unit) and not os.path.exists(f.lib)
+    assert shims.proton_state(tree.proton)["igdext"] == "stock" and not shims.prefix_state(tree.compatdata(1091500))["shim"]
+    assert installer.Manifest(f.paths.manifest).scoped("global") == []
+    assert "global XMX mode off" in open(f.session_env).read() and out["restart_needed"]
+    assert globalmode.status(f, {"VK_LOADER_LAYERS_ENABLE": "VK_LAYER_XESS_xmx"})["restart_needed"]
+
+
+def test_enable_refuses_unsupported(g, tree):
+    old = tree.icd("intel_icd.x86_64.json", "old/libvulkan_intel.so", "Mesa 25.3.1", where="old")
+    with pytest.raises(installer.SetupError, match="would not work"):
+        globalmode.enable(g["f"], tree.steam, g["pkg"], {"kind": "icd", "icd": old}, PY_MODULES, Systemd(),
+                          g["sysicd"], g["drm"])
+    assert not os.path.exists(g["f"].dropin) and installer.Manifest(g["paths"].manifest).actions == []
+
+
+def test_reshim_waits_for_a_new_prefix(g, tree):
+    f = g["f"]
+    globalmode.save_config(f, {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "system", "icd": None}})
+    new = tree.compatdata(777)
+    os.makedirs(os.path.join(new, "pfx"))
+    sleeps = []
+
+    def sleep(t):   # Proton makes the prefix's driver store while the watcher waits
+        sleeps.append(t)
+        os.makedirs(os.path.join(shims.system32(new), "driverstore", "filerepository"))
+    res = globalmode.reshim(f, tree.steam, wait=60, sleep=sleep)
+    assert sleeps == [5] and res["waiting"] == [] and shims.prefix_state(new)["shim"]
+
+
+def test_cli_fails_safe(g, tree):
+    f = g["f"]
+    globalmode.save_config(f, {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "system", "icd": None}})
+    globalmode.install_units(f, tree.steam, PY_MODULES)
+    env = {"HOME": tree.home, "PATH": "/usr/bin:/bin"}
+    p = subprocess.run([sys.executable, f.cli, "check"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert p.returncode == 0 and b"decky-xess: XMX" in p.stderr
+    st = json.loads(subprocess.run([sys.executable, f.cli, "status"], env=env, stdout=subprocess.PIPE).stdout)
+    assert st["enabled"] is True and "ok" in st
+
+
+def test_games_inject_flow(g, tree, tmp_path):
+    from test_optiscaler import make_tools, plague
+    paths = g["paths"]
+    ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
+                         proc=os.path.join(tree.root, "noproc"))
+    state.save_plugin_settings(paths, {"dev_writes": True})
+    specs, fetch, runner = make_tools(tmp_path)
+    games.setup_tools(ctx, fetch=fetch, runner=runner, specs=specs)
+    plague(tree)
+    wrapper = os.path.join(ROOT, "bin", "decky-xess-run")
+    opts = ("VK_DRIVER_FILES=%s intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=Z:/q.txt %%command%% "
+            "-FastLaunch" % g["main"])
+    with pytest.raises(games.WriteRefused, match="XMX is not on"):
+        games.enable_inject(ctx, 1182900, opts, {}, wrapper)
+    games.global_enable(ctx, {"kind": "system"}, runner=Systemd())
+    res = games.enable_inject(ctx, 1182900, opts, {}, wrapper)
+    # the wrapper only: no XMX_STOCK_ICD (the session's layer serves the game), the game's options kept
+    assert res["options"] == opts.replace("%command%", paths.wrapper + " %command%")
+    games.confirm(ctx, 1182900, res["options"])
+    conf = state.read_conf(state.conf_path(paths, 1182900))
+    assert conf["INJECT"] == "1" and conf["REQUIRE_XMX"] == "1" and conf["INJECT_DIR"].endswith("x64")
+    r = report.game_report(ctx, 1182900, res["options"])
+    assert r["injection"]["dir"] and r["settings"]["optipatcher"] is True
+    chk = games.launch_check(ctx, 1182900, res["options"])
+    assert chk["expects"] and any("not active in this session" in p for p in chk["problems"])
+    rr = games.run_result(ctx, 1182900, 1.0)
+    assert rr["expects"] and rr["status"] == "no_canary"
+    with pytest.raises(games.WriteRefused, match="switch the plugin off"):
+        games.remove_package(ctx)
+    off = games.disable_inject(ctx, 1182900, res["options"])
+    assert off["options"] == opts
+    games.confirm(ctx, 1182900, opts)
+    assert not os.path.exists(os.path.join(tree.common, "APlagueTaleRequiem", "x64", "dxgi.dll"))
+    with pytest.raises(games.WriteRefused, match="every game\" off"):
+        games.remove_package(ctx)
+    games.global_disable(ctx, runner=Systemd())
+    assert games.remove_package(ctx)["log"]
+
+
+def test_last_run_since(tree):
+    paths = Paths(tree.home)
+    cd = tree.compatdata(1091500)
+    r = verify.last_run(1091500, cd, paths, since=1000.0)
+    assert r["status"] == "no_canary" and r["start"] == 1000.0

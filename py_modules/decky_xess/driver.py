@@ -122,8 +122,18 @@ def detect(launch_options: str, session_env: Dict[str, str], home: str = "", sys
     res["intel_icds"] = [i["json"] for i in intel]
     res["mesa"] = mesa_version(pick["library"]) if pick and pick["library_exists"] else None
     res["package_driver"] = bool(pick and pick["library"] and package_dir and
-                                 os.path.realpath(pick["library"]).startswith(os.path.realpath(package_dir) + os.sep))
+                                 _patched_package_driver(pick["library"], package_dir))
     return res
+
+
+def _patched_package_driver(lib: str, package_dir: str) -> bool:
+    """A driver of xess-xmx-linux that runs the XMX kernels itself (its patched builds, or the forwarding library):
+    not the layer route. Its unpatched builds (lib/mesa-stock-*, lib/mesa-perf-*) are ordinary drivers for it."""
+    rel = os.path.relpath(os.path.realpath(lib), os.path.realpath(package_dir))
+    if rel.startswith(".."):
+        return False
+    parts = rel.split(os.sep)
+    return not (len(parts) >= 3 and parts[0] == "lib" and parts[1].startswith(("mesa-stock-", "mesa-perf-")))
 
 
 def layer_support(drv: Dict, gpu: Optional[Dict], gpu_ids: Optional[Dict[int, str]]) -> Dict:

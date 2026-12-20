@@ -3,7 +3,8 @@
 import os
 from typing import Callable, Dict, List, Optional
 
-from . import driver, gamefiles, gpu, launchopts, package, pe, session, shims, state, steam, verify
+from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optiscaler, package, pe, session, shims, state, \
+    steam, verify
 
 XESS_LATEST_BELOW = "2.0.2.68"   # xess-xmx-linux swaps in the SDK's XeSS for a game's older than this
 
@@ -122,4 +123,16 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["settings"] = st["settings"]
     rep["state_options"] = st.get("options")
     rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal)
+    rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess)
+    m = installer.Manifest(ctx.paths.manifest)
+    injected = optiscaler.injected_dir(m, appid)
+    rep["injection"] = {
+        "tools": optiscaler.tools_state(ctx.paths),
+        "candidates": optiscaler.exe_candidates(g["install_path"])[:6],
+        "dir": injected,
+        "optipatcher_listed": appid in optiscaler.OPTIPATCHER_GAMES,
+        "other": optiscaler.foreign(injected, [a["path"] for a in m.scoped(optiscaler.scope(appid))])
+        if injected else [],
+        "log": optiscaler.log_summary(injected),
+    }
     return rep

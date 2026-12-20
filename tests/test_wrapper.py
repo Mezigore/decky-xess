@@ -41,10 +41,10 @@ def run(tree, args, appid="1091500", **env):
     return p.returncode, text, p.stderr.decode()
 
 
-def conf(paths, pkg, **settings):
+def conf(paths, pkg, require=False, **settings):
     s = dict(state.DEFAULT_SETTINGS, xmx=True)
     s.update(settings)
-    state.write_conf(paths, 1091500, s, pkg)
+    state.write_conf(paths, 1091500, s, pkg, require_xmx=require)
 
 
 def result(paths):
@@ -92,10 +92,11 @@ def test_off_and_bad_values(setup):
     assert "XESS_FG=9" in err and "XESS=auto" in err
 
 
+@pytest.mark.parametrize("require", [False, True])
 @pytest.mark.parametrize("missing", ["layer/libVkLayer_xess_xmx.so", "igc", "xmx-stock.sh"])
-def test_missing_parts(setup, missing):
+def test_missing_parts(setup, missing, require):
     tree, paths, pkg, game = setup
-    conf(paths, pkg)
+    conf(paths, pkg, require)
     p = os.path.join(pkg, missing)
     if os.path.isdir(p):
         import shutil
@@ -103,15 +104,18 @@ def test_missing_parts(setup, missing):
     else:
         os.unlink(p)
     rc, out, err = run(tree, [game])
-    assert out == "GAME \n" and result(paths).startswith("unchanged:")
+    if require:
+        assert rc == 1 and out == "" and result(paths).startswith("refused:") and "does not start" in err
+    else:
+        assert out == "GAME \n" and result(paths).startswith("unchanged:")
 
 
 def test_proton_without_the_shim(setup):
     tree, paths, pkg, game = setup
-    conf(paths, pkg)
+    conf(paths, pkg, require=True)
     proton = os.path.join(tree.proton, "proton")
     rc, out, err = run(tree, [game, proton, "waitforexitandrun", "game.exe"])
-    assert out.startswith("GAME ") and "Proton's own" in err
+    assert rc == 1 and out == "" and "Proton's own" in err
     with open(os.path.join(tree.proton, shims.PROTON_IGDEXT), "wb") as f:
         f.write(b"MZ IGDEXT_ shim")
     rc, out, err = run(tree, [game, proton, "waitforexitandrun", "game.exe"])
@@ -140,3 +144,27 @@ def test_no_command(setup):
     tree = setup[0]
     rc, out, err = run(tree, [])
     assert rc == 2 and "no command" in err
+
+
+def test_global_mode_and_injection(setup, tree):
+    tree, paths, pkg, game = setup
+    gdir = os.path.join(tree.root, "gamedir")
+    os.makedirs(gdir)
+    conf(paths, pkg, require=True, xmx=False, inject=True, inject_dir=gdir)
+    # no layer in the session, no XMX for the game: refused, the game does not start
+    rc, out, err = run(tree, [game])
+    assert rc == 1 and "XMX is off in this session" in err and result(paths).startswith("refused:")
+    # the session's layer (global mode) but OptiScaler's files gone: refused
+    layer = {"VK_LOADER_LAYERS_ENABLE": "OTHER,VK_LAYER_XESS_xmx"}
+    rc, out, err = run(tree, [game], **layer)
+    assert rc == 1 and "dxgi.dll missing" in err
+    for f in ("dxgi.dll", "OptiScaler.ini"):
+        open(os.path.join(gdir, f), "w").close()
+    rc, out, err = run(tree, [game, "-x"], WINEDLLOVERRIDES="foo=b", **layer)
+    assert rc == 0 and out == "GAME -x\n" and result(paths) == "session+optiscaler"
+    rec = state.read_conf(os.path.join(paths.runs, "1091500.run"))
+    assert rec["WINEDLLOVERRIDES"] == "dxgi=n,b;foo=b"
+    # XMX per game without the session's layer: through xmx-stock.sh, with the override
+    conf(paths, pkg, require=True, xmx=True, inject=True, inject_dir=gdir)
+    rc, out, err = run(tree, [game])
+    assert out.startswith("XMX ") and result(paths) == "layer+optiscaler"

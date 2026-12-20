@@ -1,16 +1,19 @@
-"""Switching XeSS on XMX on and off for one game, and setting the package up or removing it.
+"""Switching things on and off: per game (XeSS on XMX through the launch wrapper, OptiScaler in place of DLSS or
+FSR), for every game (the global XMX mode), and the downloads.
 
-Only the frontend can write Steam's launch options (SteamClient.Apps.SetAppLaunchOptions). So a switch has two
-steps: enable()/disable() do the file work, keep what they did in the game's state and return the new string;
-the frontend writes it, reads it back and passes that to confirm(). Every write here needs the developer switch
-("enable writes"), which is off by default."""
+Only the frontend can write Steam's launch options (SteamClient.Apps.SetAppLaunchOptions). So a switch that
+changes them has two steps: the functions here do the file work, keep what they did in the game's state and
+return the new string; the frontend writes it, reads it back and passes that to confirm(). Every write here needs
+the developer switch ("enable writes"), which is off by default."""
 
 import glob
 import json
 import os
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from . import installer, launchopts, report, state
+from . import globalmode, installer, launchopts, optiscaler, report, session, state, verify
+
+PY_MODULES = os.path.dirname(os.path.abspath(__file__))
 
 
 class WriteRefused(RuntimeError):
@@ -27,46 +30,29 @@ def _intel_first64(icds: List[Dict]) -> List[str]:
     return [i["json"] for i in intel if str(i["arch"]) == "64"] + [i["json"] for i in intel if str(i["arch"]) != "64"]
 
 
-def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict, wrapper_src: str,
-           running: bool = False) -> Dict:
+def _game(ctx: report.Context, appid: int, launch_options: str, running: bool) -> Dict:
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
     rep = report.game_report(ctx, appid, launch_options)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
-    if rep["support"]["ok"] is not True:
-        raise WriteRefused("XeSS on XMX is not available: " + rep["support"]["reason"])
-    pkg = rep["package"]
-    if not (pkg["managed"] and pkg["ready"]):
-        raise WriteRefused("set up xess-xmx-linux in the plugin first")
-    s = state.check_settings(dict(settings, xmx=True))
-    if s["xess_latest"] and not rep["xess_latest"]["allowed"]:
-        raise WriteRefused("no newer XeSS for this game: " + rep["xess_latest"]["reason"])
-    proton_dir = (rep.get("proton") or {}).get("dir")
-    if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
-        raise WriteRefused("start the game once with Proton first")
+    return rep
 
-    # XMX_STOCK_ICD gets the same text as the game's driver variable, or only its Intel ICDs when it lists more
+
+def _wrapper_on(ctx: report.Context, st: Dict, launch_options: str, rep: Dict, add_stock_icd: bool) -> Dict:
+    """The wrapper in the launch options (pending until confirm()); nothing to write when it is there already."""
     stock_icd = None
     env = launchopts.environment(launch_options, ctx.home)
     var = next((v for v in launchopts.DRIVER_VARS if env.get(v)), None)
-    if var:
+    if add_stock_icd and var:
         intel = _intel_first64(rep["driver"]["icd_info"])
         if intel and [p for p in env[var].split(":") if p] != intel:
             stock_icd = ":".join(intel)
     try:
-        edit = launchopts.apply(launch_options, ctx.paths.wrapper, stock_icd)
+        edit = launchopts.apply(launch_options, ctx.paths.wrapper, stock_icd, add_stock_icd)
     except launchopts.EditError as e:
         raise WriteRefused(str(e))
-
-    m = installer.Manifest(ctx.paths.manifest)
-    installer.install_wrapper(wrapper_src, ctx.paths)
-    notes = installer.shim_proton(proton_dir, pkg["dir"], m)
-    notes += installer.shim_prefix(rep["compatdata"], pkg["dir"], m)
-    state.write_conf(ctx.paths, appid, s, pkg["dir"])
-
-    st = state.load_game(ctx.paths, appid)
     if edit.changed:
         st["options"] = {"original": launch_options, "applied": None, "pending": edit.options,
                          "added": edit.added, "had_command": edit.had_command, "removing": None}
@@ -74,9 +60,58 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
         # the wrapper was there already (put in by hand): undo can only take the plugin's words out
         st["options"] = {"original": None, "applied": launch_options, "pending": None, "added": None,
                          "had_command": True, "removing": None}
+    return {"options": edit.options, "changed": edit.changed}
+
+
+def _wrapper_off(ctx: report.Context, st: Dict, launch_options: str) -> Dict:
+    o = st.get("options") or {}
+    try:
+        new = launchopts.restore(launch_options, o.get("applied"), o.get("original"), o.get("added"),
+                                 o.get("had_command", True))
+    except launchopts.EditError as e:
+        raise WriteRefused(str(e))
+    o.update(pending=None, removing=new)
+    st["options"] = o
+    return {"options": new, "changed": new != launch_options}
+
+
+def _pkg_dir(ctx: report.Context) -> str:
+    return ctx.paths.pkg_dir()
+
+
+def _write_conf(ctx: report.Context, appid: int, s: Dict) -> None:
+    state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=True)
+
+
+# --- XeSS on XMX for one game (xmx-stock.sh), when the global mode is not used ----------------------------------
+
+def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict, wrapper_src: str,
+           running: bool = False) -> Dict:
+    rep = _game(ctx, appid, launch_options, running)
+    if rep["support"]["ok"] is not True:
+        raise WriteRefused("XeSS on XMX is not available: " + rep["support"]["reason"])
+    pkg = rep["package"]
+    if not (pkg["managed"] and pkg["ready"]):
+        raise WriteRefused("set up xess-xmx-linux in the plugin first")
+    st = state.load_game(ctx.paths, appid)
+    merged = dict(st["settings"])
+    merged.update(settings)
+    merged["xmx"] = True
+    s = state.check_settings(merged)
+    if s["xess_latest"] and not rep["xess_latest"]["allowed"]:
+        raise WriteRefused("no newer XeSS for this game: " + rep["xess_latest"]["reason"])
+    proton_dir = (rep.get("proton") or {}).get("dir")
+    if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
+        raise WriteRefused("start the game once with Proton first")
+    res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=True)
+    m = installer.Manifest(ctx.paths.manifest)
+    installer.install_wrapper(wrapper_src, ctx.paths)
+    notes = installer.shim_proton(proton_dir, pkg["dir"], m)
+    notes += installer.shim_prefix(rep["compatdata"], pkg["dir"], m)
+    _write_conf(ctx, appid, s)
     st["settings"] = s
     state.save_game(ctx.paths, st)
-    return {"options": edit.options, "changed": edit.changed, "notes": notes}
+    return dict(res, notes=notes)
 
 
 def disable(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
@@ -84,20 +119,16 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
     if running:
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
-    o = st.get("options") or {}
-    try:
-        new = launchopts.restore(launch_options, o.get("applied"), o.get("original"), o.get("added"),
-                                 o.get("had_command", True))
-    except launchopts.EditError as e:
-        raise WriteRefused(str(e))
     st["settings"]["xmx"] = False
+    if st["settings"]["inject"]:
+        _write_conf(ctx, appid, st["settings"])
+        state.save_game(ctx.paths, st)
+        return {"options": launch_options, "changed": False}
     # XMX=0 first: should the launch options keep the wrapper, it starts the game unchanged
-    conf = state.read_conf(state.conf_path(ctx.paths, appid))
-    state.write_conf(ctx.paths, appid, st["settings"], conf.get("PKG", ""))
-    o.update(pending=None, removing=new)
-    st["options"] = o
+    state.write_conf(ctx.paths, appid, st["settings"], _pkg_dir(ctx), require_xmx=False)
+    res = _wrapper_off(ctx, st, launch_options)
     state.save_game(ctx.paths, st)
-    return {"options": new, "changed": new != launch_options}
+    return res
 
 
 def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
@@ -117,20 +148,172 @@ def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
 
 
 def update_settings(ctx: report.Context, appid: int, settings: Dict, launch_options: str) -> Dict:
-    """Frame generation and the newer XeSS of a game that has XMX on: only the wrapper's file changes."""
+    """Frame generation and the newer XeSS: only the wrapper's file changes."""
     require_writes(ctx)
     st = state.load_game(ctx.paths, appid)
-    s = state.check_settings(dict(settings, xmx=st["settings"]["xmx"]))
+    s = state.check_settings(dict(st["settings"], fg=settings.get("fg", st["settings"]["fg"]),
+                                  xess_latest=settings.get("xess_latest", st["settings"]["xess_latest"])))
     if s["xess_latest"]:
         rep = report.game_report(ctx, appid, launch_options)
         if not rep.get("found") or not rep["xess_latest"]["allowed"]:
             raise WriteRefused("no newer XeSS for this game: " + (rep.get("xess_latest") or {}).get("reason", ""))
     st["settings"] = s
-    conf = state.read_conf(state.conf_path(ctx.paths, appid))
-    if conf:
-        state.write_conf(ctx.paths, appid, s, conf.get("PKG", ""))
+    if os.path.isfile(state.conf_path(ctx.paths, appid)):
+        _write_conf(ctx, appid, s)
     state.save_game(ctx.paths, st)
     return s
+
+
+# --- XeSS in place of DLSS or FSR: OptiScaler ---------------------------------------------------------------------
+
+def xmx_available(ctx: report.Context, st: Dict) -> Optional[str]:
+    """None when this game's XeSS will have XMX (global mode on and checked, or XMX per game); else why not."""
+    f = globalmode.Files(ctx.paths)
+    cfg = globalmode.load_config(f)
+    if cfg["enabled"]:
+        chk = globalmode.read_status(f) or {}
+        return None if chk.get("ok") else "the global XMX mode failed its check: %s" % chk.get("reason")
+    if st["settings"].get("xmx"):
+        return None
+    return "XMX is not on: switch on \"XMX for every game\" (or XMX for this game) first"
+
+
+def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
+                  running: bool = False) -> Dict:
+    rep = _game(ctx, appid, launch_options, running)
+    if rep["files"]["anticheat"]:
+        raise WriteRefused("anti-cheat found (%s): no DLL injection in this game"
+                           % ", ".join(a["name"] for a in rep["files"]["anticheat"]))
+    st = state.load_game(ctx.paths, appid)
+    why = xmx_available(ctx, st)
+    if why:
+        raise WriteRefused(why)
+    if rep["support"]["ok"] is not True:
+        raise WriteRefused("XeSS on XMX is not available with this game's driver: " + rep["support"]["reason"])
+    cands = optiscaler.exe_candidates(rep["install_path"])
+    exe_dir = opts.get("exe_dir")
+    if exe_dir is None:
+        if not cands:
+            raise WriteRefused("no game executable found in %s" % rep["install_path"])
+        exe_dir = cands[0]["dir"]
+    optipatcher = bool(opts.get("optipatcher", int(appid) in optiscaler.OPTIPATCHER_GAMES))
+    m = installer.Manifest(ctx.paths.manifest)
+    try:
+        res = optiscaler.inject(ctx.paths, appid, rep["install_path"], exe_dir, rep["files"]["anticheat"],
+                                optipatcher, m)
+    except installer.SetupError as e:
+        raise WriteRefused(str(e))
+    s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher))
+    installer.install_wrapper(wrapper_src, ctx.paths)
+    out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
+    _write_conf(ctx, appid, s)
+    st["settings"] = s
+    state.save_game(ctx.paths, st)
+    return dict(out, notes=["OptiScaler %s in %s: %s" % (optiscaler.OPTISCALER["version"], res["dir"],
+                                                         ", ".join(res["files"]))])
+
+
+def disable_inject(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
+    require_writes(ctx)
+    if running:
+        raise WriteRefused("close the game first")
+    st = state.load_game(ctx.paths, appid)
+    log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
+    st["settings"].update(inject=False, inject_dir="", optipatcher=False)
+    if st["settings"]["xmx"]:
+        _write_conf(ctx, appid, st["settings"])
+        state.save_game(ctx.paths, st)
+        return {"options": launch_options, "changed": False, "notes": log}
+    state.write_conf(ctx.paths, appid, st["settings"], _pkg_dir(ctx), require_xmx=False)
+    res = _wrapper_off(ctx, st, launch_options)
+    state.save_game(ctx.paths, st)
+    return dict(res, notes=log)
+
+
+def setup_tools(ctx: report.Context, **kw) -> Dict:
+    require_writes(ctx)
+    return optiscaler.fetch_tools(ctx.paths, **kw)
+
+
+# --- XMX for every game: the global mode ---------------------------------------------------------------------------
+
+def global_enable(ctx: report.Context, choice: Dict, runner=None) -> Dict:
+    require_writes(ctx)
+    pkg = _pkg_dir(ctx)
+    if not report.package.state(pkg)["ready"]:
+        raise WriteRefused("set up xess-xmx-linux in the plugin first")
+    if not ctx.steam_root:
+        raise WriteRefused("Steam folder not found")
+    kw = {"runner": runner} if runner else {}
+    try:
+        return globalmode.enable(globalmode.Files(ctx.paths), ctx.steam_root, pkg, choice, PY_MODULES,
+                                 system_icd=ctx.system_icd, sys_drm=ctx.sys_drm, **kw)
+    except installer.SetupError as e:
+        raise WriteRefused(str(e))
+
+
+def global_disable(ctx: report.Context, runner=None) -> Dict:
+    require_writes(ctx)
+    kw = {"runner": runner} if runner else {}
+    return globalmode.disable(globalmode.Files(ctx.paths), ctx.steam_root, **kw)
+
+
+def global_status(ctx: report.Context) -> Dict:
+    f = globalmode.Files(ctx.paths)
+    env, _src = session.session_env(ctx.home, ctx.proc)
+    st = globalmode.status(f, env)
+    st["choices"] = globalmode.driver_choices(ctx.home, _pkg_dir(ctx) if report.package.state(_pkg_dir(ctx))["present"]
+                                              else None, ctx.system_icd)
+    st["tools"] = optiscaler.tools_state(ctx.paths)
+    st["package"] = report.package.state(_pkg_dir(ctx))
+    return st
+
+
+def restart_game_mode(ctx: report.Context, runner=None) -> Dict:
+    require_writes(ctx)
+    rc, out = globalmode.restart_game_mode(**({"runner": runner} if runner else {}))
+    return {"ok": rc == 0, "out": out.strip()[-300:]}
+
+
+# --- before and after a run ----------------------------------------------------------------------------------------
+
+def expects_xmx(rep: Dict) -> bool:
+    """Whether XeSS should run on XMX in this game: it has XeSS, or OptiScaler injects it."""
+    return bool(rep["settings"].get("inject")) or any(d["name"].lower() in ("libxess.dll", "libxess_dx11.dll")
+                                                      for d in rep["files"]["dlls"])
+
+
+def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
+    """At a game's start: what keeps XeSS from running on XMX in this run (the panel and a notice show it)."""
+    rep = report.game_report(ctx, appid, launch_options, True)
+    problems = []
+    if not rep.get("found"):
+        return {"appid": appid, "expects": False, "problems": []}
+    g = rep["global"]
+    expects = expects_xmx(rep)
+    if expects:
+        if g["config"]["enabled"] and not g["active"]:
+            problems.append("XMX for every game is on but not active in this session (%s)"
+                            % ((g.get("check") or {}).get("reason") or "restart Game Mode"))
+        if not g["active"] and not rep["settings"]["xmx"]:
+            problems.append("XMX is off: this game's XeSS runs on DP4a")
+        if rep["support"]["ok"] is False:
+            problems.append(rep["support"]["reason"])
+        pf = rep.get("proton_files")
+        if pf and pf["igdext"] == "stock":
+            problems.append("%s has its own igdext64.dll back (an update?)" % pf["name"])
+    return {"appid": appid, "name": rep.get("name"), "expects": expects, "problems": problems}
+
+
+def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
+    """After a run: did XeSS run on XMX (the layer's self-test answered after the start)?"""
+    rep = report.game_report(ctx, appid, "", False)
+    if not rep.get("found"):
+        return {"appid": appid, "expects": False}
+    lr = verify.last_run(appid, rep["compatdata"], ctx.paths, ctx.journal, since=since)
+    opti = optiscaler.log_summary(rep["settings"].get("inject_dir") or None)
+    return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": lr["status"],
+            "text": lr["text"], "optiscaler": opti}
 
 
 def enabled_games(ctx: report.Context) -> List[int]:
@@ -138,10 +321,12 @@ def enabled_games(ctx: report.Context) -> List[int]:
     for p in glob.glob(os.path.join(ctx.paths.games, "*.json")):
         try:
             with open(p, encoding="utf-8") as f:
-                o = (json.load(f) or {}).get("options") or {}
+                data = json.load(f) or {}
         except (OSError, ValueError):
             continue
-        if any(o.get(k) is not None for k in ("applied", "pending", "removing")):
+        o = data.get("options") or {}
+        s = data.get("settings") or {}
+        if any(o.get(k) is not None for k in ("applied", "pending", "removing")) or s.get("inject"):
             out.append(int(os.path.basename(p)[:-5]))
     return sorted(out)
 
@@ -155,5 +340,7 @@ def remove_package(ctx: report.Context) -> Dict:
     require_writes(ctx)
     busy = enabled_games(ctx)
     if busy:
-        raise WriteRefused("switch XeSS on XMX off in these games first: %s" % ", ".join(map(str, busy)))
+        raise WriteRefused("switch the plugin off in these games first: %s" % ", ".join(map(str, busy)))
+    if globalmode.load_config(globalmode.Files(ctx.paths))["enabled"]:
+        raise WriteRefused("switch \"XMX for every game\" off first")
     return {"log": installer.remove_package(ctx.paths, installer.Manifest(ctx.paths.manifest))}

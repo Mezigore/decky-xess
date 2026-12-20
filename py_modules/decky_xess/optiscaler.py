@@ -1,0 +1,259 @@
+"""XeSS in place of a game's DLSS, FSR or old XeSS: OptiScaler as the game's dxgi.dll, set to XeSS on XMX.
+
+OptiScaler (GPL-3.0) and OptiPatcher (MIT) are downloaded from their GitHub releases at run time, pinned by
+version and sha256, never bundled. In the game folder: OptiScaler.dll as dxgi.dll, an OptiScaler.ini with
+Dx12Upscaler=xess, GPU spoofing off ([Spoofing] Dxgi=false: with OptiScaler's default NVIDIA spoofing XeSS sees
+an NVIDIA GPU and falls back to DP4a, per xess-xmx-linux's README), frame generation off and a log; libxess.dll
+from OptiScaler's archive unless the game's own is newer; OptiPatcher in plugins/ for the games it lists (DLSS
+inputs without spoofing). Wine loads the proxy with WINEDLLOVERRIDES=dxgi=n,b (the launch wrapper sets it).
+Every file goes into the manifest, so undo removes exactly what was added and puts back what was replaced."""
+
+import os
+import re
+import shutil
+from typing import Dict, List, Optional
+
+from . import installer, pe
+from .package import Paths
+from .sysutil import run
+
+OPTISCALER = {
+    "name": "OptiScaler",
+    "version": "0.9.5",
+    "url": "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z",
+    "sha256": "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
+    "size": 70418897,
+    "top": "OptiScaler-0.9.5",
+}
+OPTIPATCHER = {
+    "name": "OptiPatcher",
+    "version": "v0.42",
+    "url": "https://github.com/optiscaler/OptiPatcher/releases/download/v0.42/OptiPatcher_v0.42.asi",
+    "sha256": "2a6e033aeda72d63281889480b2380da830530cf6e1e448e2056d451ade75f1b",
+    "size": 107520,
+    "top": "OptiPatcher-v0.42",
+}
+# games of OptiPatcher's GameSupport.md (DLSS exposed without spoofing) that the plugin knows by Steam app id
+OPTIPATCHER_GAMES = {1182900: "A Plague Tale: Requiem"}
+
+# file names OptiScaler (or another tool) loads as from a game folder; one already there means another tool
+PROXY_NAMES = ("dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "d3d12.dll", "wininet.dll", "winhttp.dll",
+               "optiscaler.asi")
+OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll")
+
+INI_SETTINGS = [
+    ("Upscalers", "Dx12Upscaler", "xess"),
+    ("FrameGen", "Enabled", "false"),
+    ("FrameGen", "FGInput", "nofg"),
+    ("FrameGen", "FGOutput", "nofg"),
+    ("Spoofing", "Dxgi", "false"),
+    ("Log", "LogToFile", "true"),
+    ("Log", "LogLevel", "2"),
+]
+
+_SKIP_EXE = re.compile(r"unins|setup|redist|dxsetup|crash|report|launcher|easyanticheat|start_protected|"
+                       r"beservice|battleye|dotnet|prereq|helper|cefprocess|webhelper|vc_?redist", re.I)
+
+
+def scope(appid: int) -> str:
+    return "inject:%d" % int(appid)
+
+
+def tool_dirs(paths: Paths) -> Dict[str, str]:
+    return {"optiscaler": os.path.join(paths.base, "tools", OPTISCALER["top"]),
+            "optipatcher": os.path.join(paths.base, "tools", OPTIPATCHER["top"], "OptiPatcher.asi")}
+
+
+def tools_state(paths: Paths) -> Dict:
+    d = tool_dirs(paths)
+    opti = d["optiscaler"]
+    ok = all(os.path.isfile(os.path.join(opti, f)) for f in ("OptiScaler.dll", "OptiScaler.ini", "libxess.dll"))
+    return {"optiscaler": opti if ok else None, "optiscaler_version": OPTISCALER["version"],
+            "optipatcher": d["optipatcher"] if os.path.isfile(d["optipatcher"]) else None,
+            "optipatcher_version": OPTIPATCHER["version"],
+            "libxess": pe.file_version(os.path.join(opti, "libxess.dll")) if ok else None}
+
+
+def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None) -> Dict:
+    """OptiScaler's archive (7-Zip; unpacked with the system's 7z) and OptiPatcher, both checked by sha256."""
+    opti_spec, patcher_spec = specs or (OPTISCALER, OPTIPATCHER)
+    d = tool_dirs(paths)
+    if not tools_state(paths)["optiscaler"]:
+        archive = installer.download(opti_spec, paths.downloads, fetch)
+        staging = d["optiscaler"] + ".staging"
+        shutil.rmtree(staging, ignore_errors=True)
+        os.makedirs(staging)
+        rc, out = runner(["7z", "x", "-y", "-bd", "-o" + staging, archive], timeout=600)
+        if rc != 0 or not os.path.isfile(os.path.join(staging, "OptiScaler.dll")):
+            shutil.rmtree(staging, ignore_errors=True)
+            raise installer.SetupError("unpacking OptiScaler failed (7z exit %d): %s" % (rc, out.strip()[-300:]))
+        for root, dirs, files in os.walk(staging):
+            for name in dirs + files:
+                p = os.path.join(root, name)
+                if os.path.islink(p) or not os.path.realpath(p).startswith(os.path.realpath(staging) + os.sep):
+                    shutil.rmtree(staging, ignore_errors=True)
+                    raise installer.SetupError("unexpected entry in OptiScaler's archive: %s" % name)
+        shutil.rmtree(d["optiscaler"], ignore_errors=True)
+        os.replace(staging, d["optiscaler"])
+    if not tools_state(paths)["optipatcher"]:
+        asi = installer.download(patcher_spec, paths.downloads, fetch)
+        os.makedirs(os.path.dirname(d["optipatcher"]), exist_ok=True)
+        shutil.copyfile(asi, d["optipatcher"])
+    return tools_state(paths)
+
+
+def exe_candidates(install_path: str, max_depth: int = 6) -> List[Dict]:
+    """Folders with the game's executable, the likeliest first: Unreal's *-Win64-Shipping.exe, then by size."""
+    out = []
+    base_depth = install_path.rstrip(os.sep).count(os.sep)
+    for root, dirs, files in os.walk(install_path):
+        if root.count(os.sep) - base_depth >= max_depth:
+            dirs[:] = []
+        for f in files:
+            if not f.lower().endswith(".exe") or _SKIP_EXE.search(f):
+                continue
+            p = os.path.join(root, f)
+            try:
+                size = os.path.getsize(p)
+            except OSError:
+                continue
+            rel = os.path.relpath(root, install_path)
+            out.append({"dir": "" if rel == "." else rel, "exe": f, "size": size,
+                        "shipping": f.lower().endswith("-win64-shipping.exe")})
+    out.sort(key=lambda c: (not c["shipping"], -c["size"], c["dir"]))
+    return out
+
+
+def set_ini(text: str, section: str, key: str, value: str) -> str:
+    """key=value in [section] of an ini text, every other line as it was."""
+    lines = text.splitlines(True)
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.strip().lower() == "[%s]" % section.lower():
+            start = i
+            break
+    if start is None:
+        sep = "" if not text or text.endswith("\n") else "\n"
+        return text + sep + "[%s]\n%s=%s\n" % (section, key, value)
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if lines[j].lstrip().startswith("["):
+            end = j
+            break
+    for j in range(start + 1, end):
+        k = lines[j].split("=", 1)[0].strip()
+        if "=" in lines[j] and not lines[j].lstrip().startswith(";") and k.lower() == key.lower():
+            nl = "\r\n" if lines[j].endswith("\r\n") else "\n"
+            lines[j] = "%s=%s%s" % (k, value, nl)
+            return "".join(lines)
+    lines.insert(start + 1, "%s=%s\n" % (key, value))
+    return "".join(lines)
+
+
+def ini_value(text: str, section: str, key: str) -> Optional[str]:
+    cur = None
+    for ln in text.splitlines():
+        s = ln.strip()
+        if s.startswith("["):
+            cur = s.strip("[]").lower()
+        elif cur == section.lower() and "=" in s and not s.startswith(";"):
+            k, v = s.split("=", 1)
+            if k.strip().lower() == key.lower():
+                return v.strip()
+    return None
+
+
+def ini_for(template: str, optipatcher: bool) -> str:
+    text = template
+    for section, key, value in INI_SETTINGS:
+        text = set_ini(text, section, key, value)
+    return set_ini(text, "Plugins", "LoadAsiPlugins", "true" if optipatcher else "false")
+
+
+def foreign(game_dir: str, ours: List[str]) -> List[str]:
+    """Files of another proxy-DLL tool (or another OptiScaler) in the game folder."""
+    found = []
+    try:
+        names = os.listdir(game_dir)
+    except OSError:
+        return found
+    for n in names:
+        p = os.path.join(game_dir, n)
+        if n.lower() in PROXY_NAMES + OTHER_MARKERS and p not in ours:
+            found.append(n)
+    return sorted(found)
+
+
+def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat: List[Dict],
+           optipatcher: bool, m: installer.Manifest) -> Dict:
+    sc = scope(appid)
+    if anticheat:
+        raise installer.SetupError("anti-cheat found (%s): no DLL injection in this game"
+                                   % ", ".join(a["name"] for a in anticheat))
+    d = os.path.realpath(os.path.join(install_path, exe_dir))
+    if not d.startswith(os.path.realpath(install_path)) or not os.path.isdir(d):
+        raise installer.SetupError("game folder %r not found" % exe_dir)
+    tools = tools_state(paths)
+    if not tools["optiscaler"]:
+        raise installer.SetupError("set up OptiScaler in the plugin first")
+    if optipatcher and not tools["optipatcher"]:
+        raise installer.SetupError("OptiPatcher missing: set up OptiScaler in the plugin again")
+    ours = [a["path"] for a in m.scoped(sc)]
+    other = foreign(d, ours)
+    if other:
+        raise installer.SetupError("the game folder has %s already (another OptiScaler or proxy DLL tool); "
+                                   "nothing changed" % ", ".join(other))
+    src = tools["optiscaler"]
+    done = []
+    installer.put_file(os.path.join(src, "OptiScaler.dll"), os.path.join(d, "dxgi.dll"), sc, m)
+    done.append("dxgi.dll")
+    with open(os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
+        ini = ini_for(f.read(), optipatcher)
+    ini_path = os.path.join(d, "OptiScaler.ini")
+    if not any(a["path"] == ini_path for a in m.scoped(sc)):
+        installer.put_text(ini, ini_path, sc, m)
+    done.append("OptiScaler.ini")
+    lib = os.path.join(d, "libxess.dll")
+    mine = pe.file_version(os.path.join(src, "libxess.dll"))
+    theirs = pe.file_version(lib) if os.path.isfile(lib) else None
+    if theirs is None or pe.older_than(theirs, mine or "0") is True:
+        installer.put_file(os.path.join(src, "libxess.dll"), lib, sc, m)
+        done.append("libxess.dll %s" % mine)
+    else:
+        done.append("the game's libxess.dll %s kept" % theirs)
+    installer.note_generated(os.path.join(d, "OptiScaler.log"), sc, m)
+    if optipatcher:
+        installer.make_dir(os.path.join(d, "plugins"), sc, m)
+        installer.put_file(tools["optipatcher"], os.path.join(d, "plugins", "OptiPatcher.asi"), sc, m)
+        done.append("plugins/OptiPatcher.asi")
+    return {"dir": d, "files": done}
+
+
+def uninject(m: installer.Manifest, appid: int) -> List[str]:
+    return installer.undo(m, scope(appid))
+
+
+def injected_dir(m: installer.Manifest, appid: int) -> Optional[str]:
+    for a in m.scoped(scope(appid)):
+        if os.path.basename(a["path"]).lower() == "dxgi.dll":
+            return os.path.dirname(a["path"])
+    return None
+
+
+def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
+    """What OptiScaler's log says about the upscaler: its lines naming XeSS, the upscaler, errors."""
+    if not game_dir:
+        return {"log": None, "lines": [], "xess": False}
+    p = os.path.join(game_dir, "OptiScaler.log")
+    if not os.path.isfile(p):
+        return {"log": None, "lines": [], "xess": False}
+    try:
+        with open(p, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (512 << 10)))
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return {"log": p, "lines": [], "xess": False}
+    pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|error|spoof|optipatcher", ln, re.I)]
+    return {"log": p, "lines": pick[-limit:], "xess": any(re.search(r"xess", ln, re.I) for ln in pick),
+            "mtime": os.path.getmtime(p)}

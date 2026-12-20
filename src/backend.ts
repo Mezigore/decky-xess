@@ -33,7 +33,7 @@ export interface IcdInfo {
 }
 
 export interface LastRun {
-  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged";
+  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused";
   text: string;
   start_text: string | null;
   canary_text: string | null;
@@ -46,6 +46,9 @@ export interface GameSettings {
   xmx: boolean;
   fg: number;
   xess_latest: boolean;
+  inject: boolean;
+  inject_dir: string;
+  optipatcher: boolean;
 }
 
 export interface Report {
@@ -94,6 +97,8 @@ export interface Report {
   prefix_files?: { ready: boolean; shim: boolean; controllib: "package" | "other" | "none" } | null;
   settings?: GameSettings;
   last_run?: LastRun;
+  global?: GlobalState;
+  injection?: Injection;
 }
 
 export interface PluginSettings {
@@ -150,3 +155,76 @@ export const updateGameSettings = callable<
   [appid: number, settings: Partial<GameSettings>, launchOptions: string],
   GameSettings & Result
 >("update_game_settings");
+
+export interface Tools {
+  optiscaler: string | null;
+  optiscaler_version: string;
+  optipatcher: string | null;
+  optipatcher_version: string;
+  libxess: string | null;
+}
+
+export interface DriverChoice {
+  kind: "system" | "icd" | "package";
+  icd: string | null;
+  label: string;
+  path: string;
+  mesa: string | null;
+  supported: boolean;
+}
+
+export interface GlobalState {
+  config: { enabled: boolean; pkg: string | null; driver: { kind: string; icd: string | null } };
+  check: { ok: boolean | null; reason: string; time: number } | null;
+  active: boolean;
+  installed: boolean;
+  restart_needed: boolean;
+}
+
+export interface GlobalStatus extends GlobalState, Result {
+  choices: DriverChoice[];
+  tools: Tools;
+  package: { present: boolean; ready: boolean; version: string | null; dir: string | null };
+}
+
+export interface Injection {
+  tools: Tools;
+  candidates: { dir: string; exe: string; size: number; shipping: boolean }[];
+  dir: string | null;
+  optipatcher_listed: boolean;
+  other: string[];
+  log: { log: string | null; lines: string[]; xess: boolean };
+}
+
+export interface LaunchCheck extends Result {
+  appid: number;
+  name?: string;
+  expects: boolean;
+  problems: string[];
+}
+
+export interface RunResult extends Result {
+  appid: number;
+  name?: string;
+  expects: boolean;
+  status?: string;
+  text?: string;
+  optiscaler?: { log: string | null; lines: string[]; xess: boolean };
+}
+
+export const setupTools = callable<[], Tools & Result>("setup_tools");
+export const enableInject = callable<
+  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean }, running: boolean],
+  EnableResult
+>("enable_inject");
+export const disableInject = callable<[appid: number, launchOptions: string, running: boolean], EnableResult>(
+  "disable_inject",
+);
+export const globalStatus = callable<[], GlobalStatus>("global_status");
+export const globalEnable = callable<[choice: { kind: string; icd: string | null }], Result & { restart_needed?: boolean }>(
+  "global_enable",
+);
+export const globalDisable = callable<[], Result & { log?: string[] }>("global_disable");
+export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_game_mode");
+export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");
+export const runResult = callable<[appid: number, since: number], RunResult>("run_result");

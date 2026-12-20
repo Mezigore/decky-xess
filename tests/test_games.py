@@ -42,7 +42,8 @@ def test_enable_confirm_disable(ctx, tree):
     assert shims.proton_state(tree.proton, ctx.paths.pkg_dir())["igdext"] == "shim"
     assert shims.prefix_state(tree.compatdata(1091500))["shim"]
     c = state.read_conf(state.conf_path(ctx.paths, 1091500))
-    assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest"}
+    assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest", "INJECT": "0",
+                 "INJECT_DIR": "", "REQUIRE_XMX": "1"}
     assert games.enabled_games(ctx) == [1091500]
 
     assert games.confirm(ctx, 1091500, orig)["ok"] is False      # Steam did not take it
@@ -101,7 +102,7 @@ def test_update_settings(ctx):
     res = games.enable(ctx, 1091500, "", {}, WRAPPER)
     games.confirm(ctx, 1091500, res["options"])
     s = games.update_settings(ctx, 1091500, {"fg": 2, "xess_latest": True}, res["options"])
-    assert s == {"xmx": True, "fg": 2, "xess_latest": True}
+    assert s == dict(state.DEFAULT_SETTINGS, xmx=True, fg=2, xess_latest=True)
     assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XESS_FG"] == "2"
     with pytest.raises(games.WriteRefused):
         games.update_settings(ctx, 9000001, {"xess_latest": True}, "")
