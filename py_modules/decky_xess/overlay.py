@@ -1,10 +1,14 @@
 """The upscaler line in the bottom-right corner of a game: which upscaler runs, on what, at what resolution.
 
-How it is shown: MangoHud in the game (its Vulkan layer, MANGOHUD=1, with the plugin's own MANGOHUD_CONFIGFILE)
-with one element, exec, which MangoHud runs again at each hardware sampling (update_hw_info -> update_exec,
-MangoHud 0.8.4) and which prints a file the plugin's updater keeps current. With legacy_layout=0 MangoHud draws
-only the listed elements. Steam's own performance overlay (gamescope's mangoapp, its own config file) is not
-touched: both can be on at once.
+How it is shown: MangoHud in the game (its Vulkan layer, MANGOHUD=1) with a config of the plugin's for that game,
+run/overlay-<appid>.conf: legacy_layout=0 (only the listed elements), position=bottom-right, one custom_text
+element, drawn left-aligned (hud_elements.cpp, MangoHud 0.8.4), and the window's width for that text. The updater
+rewrites the file when the line changes; MangoHud reloads its config file when it changes (notify.cpp, inotify
+IN_MODIFY / IN_DELETE_SELF). Its exec element is not used: in the vertical layout it right-aligns its output to a
+column of four characters (right_aligned_text, ralign_width), which cuts a longer line off; the horizontal layout
+spans the screen's width and starts on the left. Steam's own performance overlay (gamescope's mangoapp, its own
+config file) is not touched: both can be on at once. The text keeps to Latin-1 ("->", not an arrow), the glyphs
+of ImGui's default range.
 
 Where the facts come from:
 - a game with OptiScaler: OptiScaler's log, whose IFeature::SetInitParameters line names the render and display
@@ -29,16 +33,27 @@ from .sysutil import atomic_write, mtime
 
 QUALITY = {0: "Performance", 1: "Balanced", 2: "Quality", 3: "Ultra Performance", 4: "Ultra Quality", 5: "DLAA"}
 
-MANGOHUD_CONFIG = """# decky-xess: the upscaler line (MangoHud in the game, only for games with the plugin's overlay on)
-legacy_layout=0
-position=bottom-right
-font_size=16
-background_alpha=0.35
-round_corners=4
-table_columns=1
-toggle_hud=Shift_R+F12
-exec=cat "$DECKY_XESS_OVERLAY" 2>/dev/null
-"""
+FONT_SIZE = 16
+
+
+def mangohud_config(text: str) -> str:
+    text = text.replace("\n", " ").strip() or "decky-xess"
+    width = int(len(text) * FONT_SIZE * 0.47) + 24
+    return "\n".join([
+        "# decky-xess: the upscaler line of one game (MangoHud in the game, rewritten while the game runs)",
+        "legacy_layout=0",
+        "position=bottom-right",
+        "font_size=%d" % FONT_SIZE,
+        "no_small_font",
+        "background_alpha=0.35",
+        "round_corners=4",
+        "table_columns=1",
+        "toggle_hud=Shift_R+F12",
+        "width=%d" % width,
+        "custom_text=%s" % text,
+        "",
+    ])
+
 
 _CREATE = "Creating new xess upscaler"
 _INIT = re.compile(r"Render Resolution: (\d+)x(\d+), Display Resolution (\d+)x(\d+), Quality: (\d+)")
@@ -47,17 +62,13 @@ _RELEASE = re.compile(r"ReleaseFeature|Feature released|Destroying feature", re.
 _SWAP = re.compile(r"XESS=latest: \S*libxess\.dll ([\d.]+) -> ([\d.]+)")
 
 
-def config_path(paths: Paths) -> str:
-    return os.path.join(paths.base, "run", "overlay.conf")
+def config_path(paths: Paths, appid: int) -> str:
+    return os.path.join(paths.base, "run", "overlay-%d.conf" % int(appid))
 
 
-def status_path(paths: Paths, appid: int) -> str:
-    return os.path.join(paths.base, "run", "overlay-%d.txt" % int(appid))
-
-
-def install(paths: Paths) -> str:
-    p = config_path(paths)
-    atomic_write(p, MANGOHUD_CONFIG)
+def install(paths: Paths, appid: int) -> str:
+    p = config_path(paths, appid)
+    atomic_write(p, mangohud_config("decky-xess: starting"))
     return p
 
 
@@ -108,12 +119,12 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
             info = parse_optiscaler(f.read())
         if not info:
             return "no upscaler running (OptiScaler)"
-        head = "%s\u2192XeSS %s" % (input_name(dlls or []), info.get("version", ""))
+        head = "%s -> XeSS %s" % (input_name(dlls or []), info.get("version", ""))
         parts = ["%s (%s)" % (head.strip(), _mode(start, canary, t, now))]
         if info.get("quality"):
             parts.append(info["quality"])
         if info.get("render"):
-            parts.append("%d\u00d7%d \u2192 %d\u00d7%d" % (info["render"] + info["display"]))
+            parts.append("%d\u00d7%d -> %d\u00d7%d" % (info["render"] + info["display"]))
         return " \u00b7 ".join(parts)
     libs = [d for d in (dlls or []) if d["name"].lower() == "libxess.dll"]
     if not libs:
@@ -137,7 +148,7 @@ def run_updater(paths: Paths, appid: int, pid: int, steam_root: Optional[str], i
     conf = read_conf(conf_path(paths, appid))
     game = steam.find_game(steam_root, appid) if steam_root else None
     dlls = gamefiles.scan(game["install_path"], versions=True)["dlls"] if game else []
-    out = status_path(paths, appid)
+    out = config_path(paths, appid)
     last = None
     while time.time() - start < limit:
         try:
@@ -146,7 +157,7 @@ def run_updater(paths: Paths, appid: int, pid: int, steam_root: Optional[str], i
         except OSError:
             text = "decky-xess: no status"
         if text != last:
-            atomic_write(out, text + "\n")
+            atomic_write(out, mangohud_config(text))
             last = text
         if not os.path.exists("/proc/%d" % pid):
             break

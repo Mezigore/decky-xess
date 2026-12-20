@@ -99,10 +99,10 @@ still the one the plugin wrote).
    options with `XMX_STOCK_ICD=` next to a `VK_DRIVER_FILES=` of the game's own.
 
 6. **Upscaler overlay** for a game: the launch wrapper in its launch options; at the game's start it
-   loads MangoHud in the game (`MANGOHUD=1`) with the plugin's own config
-   (`~/.local/share/decky-xess/run/overlay.conf`: `legacy_layout=0`, `position=bottom-right`, one
-   `exec` line, which MangoHud runs again at each sampling) and starts an updater that keeps
-   `run/overlay-<appid>.txt` current while the game runs. Steam's performance overlay (mangoapp, its
+   loads MangoHud in the game (`MANGOHUD=1`) with the plugin's own config for that game
+   (`~/.local/share/decky-xess/run/overlay-<appid>.conf`: `legacy_layout=0`,
+   `position=bottom-right`, one `custom_text` line) and starts an updater that rewrites it while the
+   game runs (MangoHud reloads a changed config file). Steam's performance overlay (mangoapp, its
    own config) is left alone; Shift+F12 hides the line. Its sources: for a game with OptiScaler,
    OptiScaler's log (render and display resolution, quality, XeSS version; its own FPS overlay shows
    no resolution); for a game with its own XeSS, the XeSS version only, as nothing reports its

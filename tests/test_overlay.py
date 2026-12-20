@@ -39,10 +39,10 @@ def test_line_optiscaler(tmp_path):
     (gdir / "OptiScaler.log").write_text(LOG)
     t = os.path.getmtime(str(gdir / "OptiScaler.log"))
     dp4a = overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS, now=t + 20)
-    assert dp4a == "DLSS\u2192XeSS 2.0.2 (DP4a) \u00b7 Quality \u00b7 1280\u00d7800 \u2192 1920\u00d71200"
+    assert dp4a == "DLSS -> XeSS 2.0.2 (DP4a) \u00b7 Quality \u00b7 1280\u00d7800 -> 1920\u00d71200"
     (kdir / "anv_canary").write_text("x")
     xmx = overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS)
-    assert xmx.startswith("DLSS\u2192XeSS 2.0.2 (XMX)")
+    assert xmx.startswith("DLSS -> XeSS 2.0.2 (XMX)")
 
 
 def test_line_own_xess(tree):
@@ -74,11 +74,12 @@ def test_set_overlay_and_updater(tree):
     assert res["options"] == opts.replace("%command%", ctx.paths.wrapper + " %command%")
     games.confirm(ctx, 1091500, res["options"])
     assert state.read_conf(state.conf_path(ctx.paths, 1091500))["OVERLAY"] == "1"
-    assert open(overlay.config_path(ctx.paths)).read() == overlay.MANGOHUD_CONFIG
+    assert "custom_text=decky-xess: starting" in open(overlay.config_path(ctx.paths, 1091500)).read()
     assert os.access(os.path.join(ctx.paths.bin, "decky-xess-global"), os.X_OK)
     overlay.run_updater(ctx.paths, 1091500, 99999999, tree.steam, interval=0)
-    assert open(overlay.status_path(ctx.paths, 1091500)).read() == \
-        "XeSS 2.0.1.41 (DP4a or not started) \u00b7 render size not reported\n"
+    conf = open(overlay.config_path(ctx.paths, 1091500)).read()
+    assert "custom_text=XeSS 2.0.1.41 (DP4a or not started) \u00b7 render size not reported\n" in conf
+    assert "position=bottom-right" in conf and "legacy_layout=0" in conf
     rep = report.game_report(ctx, 1091500, res["options"])
     assert rep["settings"]["overlay"] and rep["summary"]["state"] == "blocked"
     off = games.set_overlay(ctx, 1091500, res["options"], False, WRAPPER)

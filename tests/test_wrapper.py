@@ -174,19 +174,17 @@ def test_overlay_only(setup):
     tree, paths, pkg, game = setup
     conf(paths, pkg, xmx=False, overlay=True)
     os.makedirs(os.path.join(paths.base, "run"), exist_ok=True)
-    open(os.path.join(paths.base, "run", "overlay.conf"), "w").close()
+    open(os.path.join(paths.base, "run", "overlay-1091500.conf"), "w").close()
     cli = os.path.join(paths.bin, "decky-xess-global")
     os.makedirs(paths.bin, exist_ok=True)
     with open(cli, "w") as f:
         f.write("#!/bin/sh\n")
     os.chmod(cli, 0o755)
-    show = ('#!/bin/bash\necho "GAME $MANGOHUD $MANGOHUD_CONFIGFILE $DECKY_XESS_OVERLAY" > "$OUT"\n')
+    show = ('#!/bin/bash\necho "GAME $MANGOHUD $MANGOHUD_CONFIGFILE" > "$OUT"\n')
     with open(game, "w") as f:
         f.write(show)
     rc, out, err = run(tree, [game])
     assert rc == 0 and result(paths) == "overlay"
-    assert out.split() == ["GAME", "1", os.path.join(paths.base, "run", "overlay.conf"),
-                           os.path.join(paths.base, "run", "overlay-1091500.txt")]
-    assert open(os.path.join(paths.base, "run", "overlay-1091500.txt")).read() == "decky-xess: starting\n"
+    assert out.split() == ["GAME", "1", os.path.join(paths.base, "run", "overlay-1091500.conf")]
     rc, out, err = run(tree, [game], MANGOHUD_CONFIG="no_display")
     assert out.split() == ["GAME"] and "MANGOHUD_CONFIG is set" in err

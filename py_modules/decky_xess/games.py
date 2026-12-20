@@ -97,7 +97,7 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
             raise WriteRefused(rep.get("error") or "game not found")
         installer.install_wrapper(wrapper_src, ctx.paths)
         globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-        overlay.install(ctx.paths)
+        overlay.install(ctx.paths, appid)
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
         _write_conf(ctx, appid, s)
     elif s["xmx"] or s["inject"]:

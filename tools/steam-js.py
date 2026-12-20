@@ -79,6 +79,7 @@ def _recv(s: socket.socket) -> str:
 def evaluate(expr: str, target: str = "SharedJSContext", port: int = 8080):
     with urllib.request.urlopen("http://127.0.0.1:%d/json" % port, timeout=10) as r:
         tabs = json.load(r)
+    target = os.environ.get("STEAM_JS_TARGET", target)
     tab = next(t for t in tabs if t.get("title") == target)
     s = _connect(tab["webSocketDebuggerUrl"])
     try:
