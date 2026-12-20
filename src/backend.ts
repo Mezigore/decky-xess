@@ -50,6 +50,7 @@ export interface GameSettings {
   inject_dir: string;
   optipatcher: boolean;
   overlay: boolean;
+  spoof: boolean;
 }
 
 export interface Report {
@@ -195,6 +196,7 @@ export interface GlobalStatus extends GlobalState, Result {
 export interface Injection {
   tools: Tools;
   candidates: { dir: string; exe: string; size: number; shipping: boolean }[];
+  plan: { exe: string; api: string; profile: boolean; note: string | null; fakenvapi: boolean; spoof: boolean } | null;
   dir: string | null;
   optipatcher_listed: boolean;
   other: string[];
@@ -219,7 +221,7 @@ export interface RunResult extends Result {
 
 export const setupTools = callable<[], Tools & Result>("setup_tools");
 export const enableInject = callable<
-  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean }, running: boolean],
+  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean }, running: boolean],
   EnableResult
 >("enable_inject");
 export const disableInject = callable<[appid: number, launchOptions: string, running: boolean], EnableResult>(

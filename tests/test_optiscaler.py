@@ -186,3 +186,48 @@ def test_bad_archive(tree, tmp_path):
     with pytest.raises(installer.SetupError, match="unpacking OptiScaler failed"):
         optiscaler.fetch_tools(paths, fetch=fetch, runner=lambda *a, **k: (2, "ERROR: Data Error"), specs=specs)
     assert not os.path.exists(optiscaler.tool_dirs(paths)["optiscaler"])
+
+
+def test_plan_from_profile_and_exe(tmp_path):
+    gow = tmp_path / "GoW.exe"
+    gow.write_bytes(b"MZ" + b"\0" * 100 + b"D3D11CreateDevice\0")
+    p = optiscaler.plan_for(str(gow), 1593500)
+    assert p["profile"] and p["dx11"] and p["fakenvapi"] and not p["spoof"]
+    assert optiscaler.plan_for(str(gow), 1593500, spoof=True)["spoof"] is True
+    other = tmp_path / "Other.exe"
+    other.write_bytes(b"MZ" + b"x" * (4 << 20) + b"NVSDK_NGX_D3D11_Init\0NVAPI64.DLL\0")   # across a chunk
+    p = optiscaler.plan_for(str(other))
+    assert p["dx11"] and p["fakenvapi"] and not p["profile"] and not p["spoof"]
+    sl = tmp_path / "Sl.exe"
+    sl.write_bytes(b"MZ NVSDK_NGX_D3D12_Init nvapi64.dll sl.interposer.dll D3D12CreateDevice")
+    p = optiscaler.plan_for(str(sl))
+    assert p["api"] == "dx12" and not p["fakenvapi"]
+
+
+def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    src = optiscaler.tool_dirs(paths)["optiscaler"]
+    (open(os.path.join(src, "fakenvapi.dll"), "wb")).write(b"MZ fakenvapi")
+    (open(os.path.join(src, "fakenvapi.ini"), "w")).write("[fakenvapi]\nenable_logs=1\nenable_trace_logs=0\n")
+    bridge = tmp_path / "libxess_dx11.dll"
+    bridge.write_bytes(build_pe("2.0.2.68"))
+    d = plague(tree)
+    gdir = os.path.join(d, "x64")
+    before = sorted(os.listdir(gdir))
+    m = installer.Manifest(paths.manifest)
+    plan = {"dx11": True, "fakenvapi": True, "spoof": False}
+    with pytest.raises(installer.SetupError, match="D3D11 bridge"):
+        optiscaler.inject(paths, 1593500, d, "x64", [], False, m, plan, None)
+    optiscaler.inject(paths, 1593500, d, "x64", [], False, m, plan, str(bridge))
+    ini = open(os.path.join(gdir, "OptiScaler.ini")).read()
+    assert optiscaler.ini_value(ini, "Upscalers", "Dx11Upscaler") == "xess"
+    assert optiscaler.ini_value(ini, "Spoofing", "Dxgi") == "false"
+    for f in ("fakenvapi.dll", "fakenvapi.ini", "libxess_dx11.dll"):
+        assert os.path.isfile(os.path.join(gdir, f))
+    with open(os.path.join(gdir, "fakenvapi.ini"), "a") as f:   # trace logs switched on by hand
+        f.write("enable_trace_logs=1\n")
+    open(os.path.join(gdir, "fakenvapi.log"), "w").close()
+    optiscaler.uninject(m, 1593500)
+    assert sorted(os.listdir(gdir)) == before
+    spoof = optiscaler.ini_for(INI, False, spoof=True)
+    assert optiscaler.ini_value(spoof, "Spoofing", "Dxgi") == "true"

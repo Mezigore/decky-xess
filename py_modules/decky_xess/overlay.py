@@ -38,11 +38,15 @@ FONT_SIZE = 16
 
 def mangohud_config(text: str) -> str:
     text = text.replace("\n", " ").strip() or "decky-xess"
-    width = int(len(text) * FONT_SIZE * 0.47) + 24
+    # generous: the box is right-anchored and the text left-aligned in it, so a box too narrow for the text would
+    # push it past the screen's right edge (seen in Cyberpunk 2077); a little empty room on the right is harmless
+    width = int(len(text) * FONT_SIZE * 0.62) + 32
     return "\n".join([
         "# decky-xess: the upscaler line of one game (MangoHud in the game, rewritten while the game runs)",
         "legacy_layout=0",
         "position=bottom-right",
+        "offset_x=-12",
+        "offset_y=-8",
         "font_size=%d" % FONT_SIZE,
         "no_small_font",
         "background_alpha=0.35",
@@ -137,7 +141,7 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
         if swaps:
             version = swaps[-1][1]
     mode = "XMX" if canary and canary >= start - 2 else "DP4a or not started"
-    return "XeSS %s (%s) \u00b7 render size not reported" % (version or "", mode)
+    return "XeSS %s (%s) \u00b7 size n/a" % (version or "", mode)
 
 
 def run_updater(paths: Paths, appid: int, pid: int, steam_root: Optional[str], interval: float = 1.0,

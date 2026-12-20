@@ -50,7 +50,7 @@ Mesa 26.3.2 as the session driver and a Mesa main build (27.0-devel, `c3d4571`) 
   options back byte for byte and removed every file.
 - Upscaler overlay (same day): in A Plague Tale: Requiem the line read
   `DLSS -> XeSS 2.0.2 (XMX) · Quality · 1280×800 -> 1920×1200`, in Cyberpunk 2077
-  `XeSS 2.0.2.68 (XMX) · render size not reported`; Cyberpunk's benchmark gave 81.0 fps with the
+  `XeSS 2.0.2.68 (XMX) · size n/a`; Cyberpunk's benchmark gave 81.0 fps with the
   line on (81.1 without).
 - Cyberpunk 2077 under the global mode, nothing XeSS-related in its launch options: its XeSS
   2.0.1.41 swapped for 2.0.2.68 for the run, XeSS on XMX, built-in benchmark 81.1 fps (1 % low 66.8).
@@ -95,8 +95,14 @@ still the one the plugin wrote).
    proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
    (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
    off, a log), OptiScaler's `libxess.dll` unless the game's own is newer, and
-   `plugins/OptiPatcher.asi` for games in OptiPatcher's list; the launch wrapper in the launch
-   options, which sets `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
+   `plugins/OptiPatcher.asi` for games in OptiPatcher's list; `fakenvapi.dll` and `fakenvapi.ini`
+   from OptiScaler's archive when the game asks NVAPI for DLSS (OptiScaler 0.9.5 answers the game's
+   `nvapi64.dll` with it); for a DirectX 11 game `Dx11Upscaler=xess` and xess-xmx-linux's D3D11 bridge
+   as `libxess_dx11.dll`. What a game gets comes from a short list of known games (God of War: fakenvapi,
+   DX11, no spoofing) or from its executable (`NVSDK_NGX_D3D11/D3D12_Init`, `sl.interposer.dll`,
+   `nvapi64.dll`). GPU spoofing (`[Spoofing] Dxgi=true`) only when switched on in Advanced, for games
+   that hide DLSS from Intel GPUs. The launch wrapper in the launch options sets
+   `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
    options stay):
    `VK_DRIVER_FILES=<icd> intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=<file> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
 5. **XMX for one game**: the shim in that game's Proton and prefix, the wrapper in its launch
@@ -110,7 +116,7 @@ still the one the plugin wrote).
    own config) is left alone; Shift+F12 hides the line. Its sources: for a game with OptiScaler,
    OptiScaler's log (render and display resolution, quality, XeSS version; its own FPS overlay shows
    no resolution); for a game with its own XeSS, the XeSS version only, as nothing reports its
-   resolutions ("render size not reported"); XMX or DP4a from the layer's self-test answer.
+   resolutions ("size n/a"); XMX or DP4a from the layer's self-test answer.
    Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
 **No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in

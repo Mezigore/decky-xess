@@ -225,13 +225,17 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
             raise WriteRefused("no game executable found in %s" % rep["install_path"])
         exe_dir = cands[0]["dir"]
     optipatcher = bool(opts.get("optipatcher", int(appid) in optiscaler.OPTIPATCHER_GAMES))
+    exe = next((os.path.join(rep["install_path"], c["dir"], c["exe"]) for c in cands if c["dir"] == exe_dir), "")
+    plan = optiscaler.plan_for(exe, int(appid), opts.get("spoof"))
+    bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
     m = installer.Manifest(ctx.paths.manifest)
     try:
         res = optiscaler.inject(ctx.paths, appid, rep["install_path"], exe_dir, rep["files"]["anticheat"],
-                                optipatcher, m)
+                                optipatcher, m, plan, bridge)
     except installer.SetupError as e:
         raise WriteRefused(str(e))
-    s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher))
+    s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
+                                  spoof=plan["spoof"]))
     installer.install_wrapper(wrapper_src, ctx.paths)
     out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
     _write_conf(ctx, appid, s)
@@ -247,7 +251,7 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
-    st["settings"].update(inject=False, inject_dir="", optipatcher=False)
+    st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
     if st["settings"]["xmx"] or st["settings"]["overlay"]:
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
@@ -343,8 +347,13 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     status, text = lr["status"], lr["text"]
     if rep["settings"].get("inject") and status == "no_canary" and opti.get("log") and \
             opti.get("mtime", 0) >= since and not opti.get("upscaler"):
-        # OptiScaler logs each session: no upscaler created means the game's menu had no DLSS/FSR on
-        status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
+        # OptiScaler logs each session: no upscaler created means the game's menu had no DLSS/FSR on, or the game
+        # never loaded DLSS (no NVSDK_NGX_*_Init): it hides DLSS on this GPU
+        if not opti.get("ngx_init"):
+            status, text = "dlss_hidden", ("the game did not load DLSS: it hides DLSS on this GPU (vendor lock); "
+                                           "GPU spoofing in Advanced may show it")
+        else:
+            status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
     return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": status, "text": text,
             "optiscaler": opti}
 

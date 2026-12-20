@@ -129,6 +129,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["injection"] = {
         "tools": optiscaler.tools_state(ctx.paths),
         "candidates": optiscaler.exe_candidates(g["install_path"])[:6],
+        "plan": _plan(g["install_path"], appid),
         "dir": injected,
         "optipatcher_listed": appid in optiscaler.OPTIPATCHER_GAMES,
         "other": optiscaler.foreign(injected, [a["path"] for a in m.scoped(optiscaler.scope(appid))])
@@ -140,6 +141,15 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["has_xess"] = "xess" in fams
     rep["summary"] = summary(rep)
     return rep
+
+
+def _plan(install_path: str, appid: int) -> Optional[Dict]:
+    c = optiscaler.exe_candidates(install_path)[:1]
+    if not c:
+        return None
+    p = optiscaler.plan_for(os.path.join(install_path, c[0]["dir"], c[0]["exe"]), appid)
+    p.pop("found", None)
+    return p
 
 
 def summary(rep: Dict) -> Dict:

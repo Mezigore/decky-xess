@@ -222,11 +222,12 @@ function MainSection(props: {
   running: number | null;
   exeDir: number;
   patcher: boolean;
+  spoof: boolean;
   busy: string | null;
   status: string | null;
   act: Act;
 }) {
-  const { r, g, choice, running, exeDir, patcher, busy, status, act } = props;
+  const { r, g, choice, running, exeDir, patcher, spoof, busy, status, act } = props;
   const sum = r?.found ? r.summary : null;
   const color =
     sum?.state === "active" || sum?.state === "ready" ? "#6bd66b" : sum?.state === "none" ? undefined : "#ff6b6b";
@@ -266,7 +267,7 @@ function MainSection(props: {
       const opts = await readLaunchOptions(id, 3000, true);
       if (opts === null) return "Steam did not give the launch options; nothing changed.";
       const res = on
-        ? await enableInject(id, opts, { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher }, id === running)
+        ? await enableInject(id, opts, { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher, spoof }, id === running)
         : await disableInject(id, opts, id === running);
       if (res.error) return res.error;
       const err = await writeAndConfirm(id, res, !on && res.changed);
@@ -364,10 +365,12 @@ function AdvancedGame(props: {
   setExeDir: (i: number) => void;
   patcher: boolean;
   setPatcher: (v: boolean) => void;
+  spoof: boolean;
+  setSpoof: (v: boolean) => void;
   busy: string | null;
   act: Act;
 }) {
-  const { r, running, exeDir, setExeDir, patcher, setPatcher, busy, act } = props;
+  const { r, running, exeDir, setExeDir, patcher, setPatcher, spoof, setSpoof, busy, act } = props;
   const [fg, setFg] = useState(r.settings?.fg ?? 0);
   const [latest, setLatest] = useState(!!r.settings?.xess_latest);
   useEffect(() => {
@@ -433,7 +436,26 @@ function AdvancedGame(props: {
               onChange={setPatcher}
             />
           </PanelSectionRow>
+          <PanelSectionRow>
+            <ToggleField
+              label="GPU spoofing (Dxgi=true)"
+              description={
+                (inj.plan?.note ? inj.plan.note + ". " : "") +
+                "Only for games that hide DLSS from Intel GPUs; foliage flicker was reported in Horizon Zero Dawn. Off by default."
+              }
+              checked={spoof}
+              disabled={!!busy}
+              onChange={setSpoof}
+            />
+          </PanelSectionRow>
         </>
+      )}
+      {inj?.plan && (
+        <Row
+          label="OptiScaler plan"
+          desc={`${inj.plan.exe}: ${inj.plan.api.toUpperCase()}${inj.plan.fakenvapi ? ", fakenvapi" : ""}${
+            inj.plan.api === "dx11" ? ", xess-xmx-linux's D3D11 bridge" : ""}${inj.plan.profile ? " (known game)" : ""}`}
+        />
       )}
       {!globalOn && (
         <PanelSectionRow>
@@ -503,6 +525,7 @@ function Content() {
   const [driver, setDriver] = useState(0);
   const [exeDir, setExeDir] = useState(0);
   const [patcher, setPatcher] = useState(false);
+  const [spoof, setSpoof] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -556,6 +579,7 @@ function Content() {
   useEffect(() => {
     setExeDir(0);
     setPatcher(!!report?.injection?.optipatcher_listed);
+    setSpoof(report?.settings?.inject ? !!report.settings.spoof : !!report?.injection?.plan?.spoof);
     setStatus(null);
   }, [report?.appid]);
 
@@ -600,6 +624,7 @@ function Content() {
         running={running}
         exeDir={exeDir}
         patcher={patcher}
+        spoof={spoof}
         busy={busy}
         status={status}
         act={act}
@@ -621,6 +646,8 @@ function Content() {
               setExeDir={setExeDir}
               patcher={patcher}
               setPatcher={setPatcher}
+              spoof={spoof}
+              setSpoof={setSpoof}
               busy={busy}
               act={act}
             />

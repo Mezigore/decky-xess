@@ -10,7 +10,7 @@ from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
 DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
-                    "optipatcher": False, "overlay": False}
+                    "optipatcher": False, "overlay": False, "spoof": False}
 
 
 def _read_json(path: str) -> Optional[Dict]:
@@ -62,6 +62,7 @@ def check_settings(settings: Dict) -> Dict:
     out["inject_dir"] = str(settings.get("inject_dir") or "")
     out["optipatcher"] = bool(settings.get("optipatcher", False))
     out["overlay"] = bool(settings.get("overlay", False))
+    out["spoof"] = bool(settings.get("spoof", False))
     if "\n" in out["inject_dir"]:
         raise ValueError("game folder with a line break")
     return out

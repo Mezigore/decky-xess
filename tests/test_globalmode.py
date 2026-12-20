@@ -194,6 +194,9 @@ def test_games_inject_flow(g, tree, tmp_path):
     assert rr["expects"] and rr["status"] == "no_canary"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "w") as fh:
         fh.write("[I] Upscalers.Dx12Upscaler: xess\n")
+    assert games.run_result(ctx, 1182900, 1.0)["status"] == "dlss_hidden"
+    with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
+        fh.write("[I] NVSDK_NGX_D3D12_Init_Ext AppId: 1\n")
     assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
         fh.write("[I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n")

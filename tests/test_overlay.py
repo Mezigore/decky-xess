@@ -51,7 +51,7 @@ def test_line_own_xess(tree):
     dlls = [{"family": "xess", "name": "libxess.dll", "version": "2.0.1.41"}]
     cd = tree.compatdata(1091500)
     assert overlay.line(1091500, start, {}, None, cd, paths.cache, dlls) == \
-        "XeSS 2.0.1.41 (DP4a or not started) \u00b7 render size not reported"
+        "XeSS 2.0.1.41 (DP4a or not started) \u00b7 size n/a"
     os.makedirs(paths.cache)
     with open(os.path.join(paths.cache, "hook-1091500.log"), "w") as f:
         f.write("XESS=latest: bin/x64/libxess.dll 2.0.1.41 -> 2.0.2.68\n")
@@ -59,7 +59,7 @@ def test_line_own_xess(tree):
     os.makedirs(kdir)
     open(os.path.join(kdir, "anv_canary"), "w").close()
     assert overlay.line(1091500, start, {}, None, cd, paths.cache, dlls) == \
-        "XeSS 2.0.2.68 (XMX) \u00b7 render size not reported"
+        "XeSS 2.0.2.68 (XMX) \u00b7 size n/a"
     assert overlay.line(1, start, {}, None, cd, paths.cache, []) == "no XeSS in this game"
 
 
@@ -78,7 +78,7 @@ def test_set_overlay_and_updater(tree):
     assert os.access(os.path.join(ctx.paths.bin, "decky-xess-global"), os.X_OK)
     overlay.run_updater(ctx.paths, 1091500, 99999999, tree.steam, interval=0)
     conf = open(overlay.config_path(ctx.paths, 1091500)).read()
-    assert "custom_text=XeSS 2.0.1.41 (DP4a or not started) \u00b7 render size not reported\n" in conf
+    assert "custom_text=XeSS 2.0.1.41 (DP4a or not started) \u00b7 size n/a\n" in conf
     assert "position=bottom-right" in conf and "legacy_layout=0" in conf
     rep = report.game_report(ctx, 1091500, res["options"])
     assert rep["settings"]["overlay"] and rep["summary"]["state"] == "blocked"

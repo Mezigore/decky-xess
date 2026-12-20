@@ -39,7 +39,7 @@ OPTIPATCHER_GAMES = {1182900: "A Plague Tale: Requiem"}
 # file names OptiScaler (or another tool) loads as from a game folder; one already there means another tool
 PROXY_NAMES = ("dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "d3d12.dll", "wininet.dll", "winhttp.dll",
                "optiscaler.asi")
-OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll")
+OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll", "fakenvapi.dll")
 
 INI_SETTINGS = [
     ("Upscalers", "Dx12Upscaler", "xess"),
@@ -163,11 +163,96 @@ def ini_value(text: str, section: str, key: str) -> Optional[str]:
     return None
 
 
-def ini_for(template: str, optipatcher: bool) -> str:
+def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = False) -> str:
     text = template
     for section, key, value in INI_SETTINGS:
         text = set_ini(text, section, key, value)
+    if dx11:
+        # native DX11 XeSS through xess-xmx-linux's D3D11 -> D3D12 bridge (the game folder's libxess_dx11.dll);
+        # Intel's own libxess_dx11.dll does nothing under Proton (xess-xmx-linux docs/games.md)
+        text = set_ini(text, "Upscalers", "Dx11Upscaler", "xess")
+    if spoof:
+        text = set_ini(text, "Spoofing", "Dxgi", "true")
     return set_ini(text, "Plugins", "LoadAsiPlugins", "true" if optipatcher else "false")
+
+
+# What a game needs, by its executable's lower-case name. fakenvapi: OptiScaler 0.9.5 answers the game's nvapi64.dll
+# with the fakenvapi.dll next to it (games ask NVAPI whether DLSS is there); spoof: GPU spoofing ([Spoofing]
+# Dxgi=true) shows DLSS in games that hide it from other vendors (never by default; foliage flicker was reported
+# for Horizon Zero Dawn on AMD and Intel, OptiScaler issue #38).
+PROFILES = {
+    "gow.exe": {"fakenvapi": True, "spoof": False, "api": "dx11",
+                "note": "God of War: fakenvapi for the DLSS inputs, no spoofing (OptiScaler's wiki)"},
+    "horizonzerodawn.exe": {"fakenvapi": True, "spoof": False, "api": "dx12",
+                            "note": "Horizon Zero Dawn: hides DLSS from other vendors (vendor lock)"},
+}
+
+_NEEDLES = {
+    "ngx_d3d11": b"NVSDK_NGX_D3D11_Init",
+    "ngx_d3d12": b"NVSDK_NGX_D3D12_Init",
+    "streamline": b"sl.interposer.dll",
+    "nvapi": b"nvapi64.dll",
+    "d3d11": b"D3D11CreateDevice",
+    "d3d12": b"D3D12CreateDevice",
+}
+
+
+_scan_cache: Dict[tuple, Dict[str, bool]] = {}
+
+
+def scan_exe(path: str, limit: int = 512 << 20) -> Dict[str, bool]:
+    """Which of _NEEDLES the executable holds (its imports and strings), in one pass; kept per file version."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_size, st.st_mtime)
+    except OSError:
+        key = None
+    if key in _scan_cache:
+        return dict(_scan_cache[key])
+    found = {k: False for k in _NEEDLES}
+    keep = max(len(n) for n in _NEEDLES.values())
+    try:
+        with open(path, "rb") as f:
+            tail, read = b"", 0
+            while read < limit:
+                chunk = f.read(4 << 20)
+                if not chunk:
+                    break
+                read += len(chunk)
+                buf = tail + chunk
+                low = buf.lower()
+                for k, n in _NEEDLES.items():
+                    if not found[k] and (n in buf or (k == "nvapi" and n in low)):
+                        found[k] = True
+                tail = buf[-keep:]
+    except OSError:
+        pass
+    if key:
+        _scan_cache[key] = dict(found)
+    return found
+
+
+def plan_for(exe: str, appid: Optional[int] = None, spoof: Optional[bool] = None) -> Dict:
+    """What injection a game gets: its profile, else what its executable shows."""
+    name = os.path.basename(exe).lower()
+    found = scan_exe(exe) if os.path.isfile(exe) else {k: False for k in _NEEDLES}
+    prof = PROFILES.get(name, {})
+    if prof.get("api"):
+        api = prof["api"]
+    elif found["ngx_d3d11"] and not found["ngx_d3d12"]:
+        api = "dx11"
+    elif found["ngx_d3d12"] or found["d3d12"]:
+        api = "dx12"
+    else:
+        api = "dx11" if found["d3d11"] else "dx12"
+    plan = {
+        "exe": name, "api": api, "found": found, "profile": bool(prof), "note": prof.get("note"),
+        "fakenvapi": prof.get("fakenvapi", found["nvapi"] and not found["streamline"]),
+        "spoof": bool(prof.get("spoof", False) if spoof is None else spoof),
+        "optipatcher": appid in OPTIPATCHER_GAMES if appid is not None else False,
+    }
+    plan["dx11"] = api == "dx11"
+    return plan
 
 
 def foreign(game_dir: str, ours: List[str]) -> List[str]:
@@ -185,7 +270,10 @@ def foreign(game_dir: str, ours: List[str]) -> List[str]:
 
 
 def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat: List[Dict],
-           optipatcher: bool, m: installer.Manifest) -> Dict:
+           optipatcher: bool, m: installer.Manifest, plan: Optional[Dict] = None,
+           bridge: Optional[str] = None) -> Dict:
+    """plan: plan_for()'s fakenvapi, dx11 and spoof; bridge: xess-xmx-linux's dx11bridge/libxess_dx11.dll."""
+    plan = plan or {}
     sc = scope(appid)
     if anticheat:
         raise installer.SetupError("anti-cheat found (%s): no DLL injection in this game"
@@ -198,6 +286,8 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
         raise installer.SetupError("set up OptiScaler in the plugin first")
     if optipatcher and not tools["optipatcher"]:
         raise installer.SetupError("OptiPatcher missing: set up OptiScaler in the plugin again")
+    if plan.get("dx11") and not (bridge and os.path.isfile(bridge)):
+        raise installer.SetupError("a DirectX 11 game needs xess-xmx-linux's D3D11 bridge: set up xess-xmx-linux")
     ours = [a["path"] for a in m.scoped(sc)]
     other = foreign(d, ours)
     if other:
@@ -208,11 +298,12 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     installer.put_file(os.path.join(src, "OptiScaler.dll"), os.path.join(d, "dxgi.dll"), sc, m)
     done.append("dxgi.dll")
     with open(os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
-        ini = ini_for(f.read(), optipatcher)
+        ini = ini_for(f.read(), optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")))
     ini_path = os.path.join(d, "OptiScaler.ini")
     if not any(a["path"] == ini_path for a in m.scoped(sc)):
         installer.put_text(ini, ini_path, sc, m)
-    done.append("OptiScaler.ini")
+    done.append("OptiScaler.ini" + (" (Dx11Upscaler=xess)" if plan.get("dx11") else "") +
+                (" (GPU spoofing on)" if plan.get("spoof") else ""))
     lib = os.path.join(d, "libxess.dll")
     mine = pe.file_version(os.path.join(src, "libxess.dll"))
     theirs = pe.file_version(lib) if os.path.isfile(lib) else None
@@ -221,6 +312,17 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
         done.append("libxess.dll %s" % mine)
     else:
         done.append("the game's libxess.dll %s kept" % theirs)
+    if plan.get("dx11"):
+        installer.put_file(bridge, os.path.join(d, "libxess_dx11.dll"), sc, m)
+        done.append("libxess_dx11.dll (xess-xmx-linux's D3D11 bridge)")
+    if plan.get("fakenvapi"):
+        installer.put_file(os.path.join(src, "fakenvapi.dll"), os.path.join(d, "fakenvapi.dll"), sc, m)
+        fini = os.path.join(d, "fakenvapi.ini")
+        if not any(a["path"] == fini for a in m.scoped(sc)):
+            with open(os.path.join(src, "fakenvapi.ini"), encoding="utf-8", errors="replace") as f:
+                installer.put_text(f.read(), fini, sc, m)
+        installer.note_generated(os.path.join(d, "fakenvapi.log"), sc, m)
+        done.append("fakenvapi.dll, fakenvapi.ini")
     installer.note_generated(os.path.join(d, "OptiScaler.log"), sc, m)
     if optipatcher:
         installer.make_dir(os.path.join(d, "plugins"), sc, m)
@@ -257,4 +359,5 @@ def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
     pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|error|spoof|optipatcher|"
                                                                 r"render resolution", ln, re.I)]
     return {"log": p, "lines": pick[-limit:], "xess": any(re.search(r"xess", ln, re.I) for ln in pick),
-            "upscaler": any("Creating new xess upscaler" in ln for ln in pick), "mtime": os.path.getmtime(p)}
+            "upscaler": any("Creating new xess upscaler" in ln for ln in pick),
+            "ngx_init": bool(re.search(r"NVSDK_NGX_(D3D1[12]|VULKAN)_Init", text)), "mtime": os.path.getmtime(p)}
