@@ -84,3 +84,8 @@ def test_set_overlay_and_updater(tree):
     assert rep["settings"]["overlay"] and rep["summary"]["state"] == "blocked"
     off = games.set_overlay(ctx, 1091500, res["options"], False, WRAPPER)
     assert off["options"] == opts
+
+
+def test_version_logged_before_the_feature():
+    log = "[I] XeSSProxy::Version XeSS Version: v2.0.2\n" + LOG.replace("[17:54:25.974684] [I] XeSSProxy::Version XeSS Version: v2.0.2\n", "")
+    assert overlay.parse_optiscaler(log)["version"] == "2.0.2"

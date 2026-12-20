@@ -93,6 +93,11 @@ def parse_optiscaler(text: str) -> Optional[Dict]:
         m = _VERSION.search(ln)
         if m and "version" not in out:
             out["version"] = m.group(1)
+    if "version" not in out:
+        # OptiScaler's DX11 path logs the XeSS version once, before the feature (God of War, 2026-12-20)
+        versions = [m.group(1) for m in (_VERSION.search(ln) for ln in lines[:last]) if m]
+        if versions:
+            out["version"] = versions[-1]
     return out
 
 

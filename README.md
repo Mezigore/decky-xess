@@ -71,6 +71,12 @@ DLSS-only games, 2026-12-20 (OptiScaler 0.9.5, fakenvapi 1.4.1.0 from its archiv
   XeSS in place of DLSS/FSR is switched off.
 - Horizon Zero Dawn (DX12, Proton 11.0): with fakenvapi alone the game never initialised DLSS; with
   `Dxgi=true` it offered DLSS and XeSS started, on DP4a for the same Proton reason.
+- Both switched to Proton Experimental with the plugin's switch (same day, 22:2x UTC): XeSS on XMX
+  in both (the shim's `InitExtensions` trace from `libxess.dll`, the layer's self-test answered).
+  God of War, DLSS Quality as XeSS through the D3D11 bridge: 48.4 fps (1 % low 46.6; 47.9–48.1 on
+  DP4a, 42.2 native), image clean. Horizon Zero Dawn with spoofing, DLSS Quality as XeSS: 47.9 fps
+  (48.0 on DP4a; the benchmark is CPU-bound), palms and bushes unchanged between consecutive frames
+  apart from camera motion.
 
 ## Install
 
