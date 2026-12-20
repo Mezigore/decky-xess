@@ -36,8 +36,17 @@ class Plugin:
     async def list_games(self):
         return await self._bg(report.list_games, self.ctx)
 
-    async def game_report(self, appid: int, launch_options: str, running: bool = False):
-        return await self._bg(report.game_report, self.ctx, appid, launch_options or "", bool(running))
+    async def game_report(self, appid: int, launch_options: str, running: bool = False, compat_tool: str = None):
+        return await self._bg(report.game_report, self.ctx, appid, launch_options or "", bool(running),
+                              compat_tool or None)
+
+    async def remember_compat_tool(self, appid: int, previous: str, current: str):
+        res = await self._bg(games.remember_compat, self.ctx, appid, previous or "", current or "")
+        decky.logger.info("remember_compat_tool %s: %s", appid, res)
+        return res
+
+    async def forget_compat_tool(self, appid: int):
+        return await self._bg(games.forget_compat, self.ctx, appid)
 
     async def get_plugin_settings(self):
         return await self._bg(state.load_plugin_settings, self.ctx.paths)

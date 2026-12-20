@@ -113,7 +113,14 @@ export interface PluginSettings {
 }
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
-export const gameReport = callable<[appid: number, launchOptions: string, running: boolean], Report>("game_report");
+export const gameReport = callable<
+  [appid: number, launchOptions: string, running: boolean, compatTool: string | null],
+  Report
+>("game_report");
+export const rememberCompatTool = callable<[appid: number, previous: string, current: string], Result>(
+  "remember_compat_tool",
+);
+export const forgetCompatTool = callable<[appid: number], Result>("forget_compat_tool");
 export const getPluginSettings = callable<[], PluginSettings>("get_plugin_settings");
 export const setReadOnly = callable<[on: boolean], PluginSettings>("set_read_only");
 export const setOverlay = callable<[appid: number, launchOptions: string, on: boolean], EnableResult>("set_overlay");
@@ -126,6 +133,7 @@ export interface EnableResult extends Result {
   options: string;
   changed: boolean;
   notes: string[];
+  compat_restore?: string;
 }
 
 export interface DisableResult extends Result {
@@ -222,7 +230,7 @@ export interface RunResult extends Result {
 
 export const setupTools = callable<[], Tools & Result>("setup_tools");
 export const enableInject = callable<
-  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean }, running: boolean],
+  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean; compat_tool?: string | null }, running: boolean],
   EnableResult
 >("enable_inject");
 export const disableInject = callable<[appid: number, launchOptions: string, running: boolean], EnableResult>(

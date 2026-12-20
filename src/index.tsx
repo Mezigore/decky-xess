@@ -23,12 +23,14 @@ import {
   enableGame,
   enableInject,
   gameReport,
+  forgetCompatTool,
   getPluginSettings,
   globalDisable,
   globalEnable,
   globalStatus,
   launchCheck,
   listGames,
+  rememberCompatTool,
   restartGameMode,
   runResult,
   setOverlay,
@@ -38,7 +40,14 @@ import {
   updateGameSettings,
 } from "./backend";
 import { GlobalAdvanced } from "./global";
-import { onAppLifetime, readLaunchOptions, runningAppId, writeLaunchOptions } from "./steam";
+import {
+  onAppLifetime,
+  readCompatTool,
+  readLaunchOptions,
+  runningAppId,
+  writeCompatTool,
+  writeLaunchOptions,
+} from "./steam";
 
 const RUNNING = -1;
 
@@ -268,13 +277,39 @@ function MainSection(props: {
       }
       const opts = await readLaunchOptions(id, 3000, true);
       if (opts === null) return "Steam did not give the launch options; nothing changed.";
+      const tool = await readCompatTool(id);
       const res = on
-        ? await enableInject(id, opts, { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher, spoof }, id === running)
+        ? await enableInject(
+            id,
+            opts,
+            { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher, spoof, compat_tool: tool },
+            id === running,
+          )
         : await disableInject(id, opts, id === running);
       if (res.error) return res.error;
       const err = await writeAndConfirm(id, res, !on && res.changed);
       if (err) return err;
+      if (!on && res.compat_restore !== undefined) {
+        // the plugin set Proton Experimental for this game: the tool it had before comes back
+        const back = await writeCompatTool(id, res.compat_restore);
+        if (back !== res.compat_restore) return `Off, but Steam kept the tool "${back}" (wanted "${res.compat_restore}").`;
+        await forgetCompatTool(id);
+        return `Off; its compatibility tool is back to ${res.compat_restore || "Steam's default"}.`;
+      }
       return on ? "On: choose DLSS (or FSR) in the game's menu; it runs as XeSS." : "Off.";
+    });
+
+  const useExperimental = () =>
+    act("Switching to Proton Experimental…", async () => {
+      if (!r) return "No game.";
+      const id = r.appid;
+      const prev = await readCompatTool(id);
+      if (prev === null) return "Steam did not give the game's compatibility tool; nothing changed.";
+      const rem = await rememberCompatTool(id, prev, "proton_experimental");
+      if (rem.error) return rem.error;
+      const back = await writeCompatTool(id, "proton_experimental");
+      if (back !== "proton_experimental") return `Steam kept the tool "${back}".`;
+      return "Proton Experimental set (Steam may prepare the game once at its next start). Now switch on XeSS in place of DLSS/FSR.";
     });
 
   const switchOverlay = (on: boolean) =>
@@ -341,6 +376,18 @@ function MainSection(props: {
             disabled={!!busy || (!injectOn && !!injectWhy)}
             onChange={switchInject}
           />
+        </PanelSectionRow>
+      )}
+      {r?.found && r.proton_hides_intel && !injectOn && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={!!busy}
+            description="This game's Proton hides the Intel GPU from XeSS. The tool it has now comes back when XeSS in place of DLSS/FSR is switched off."
+            onClick={useExperimental}
+          >
+            Use Proton Experimental for this game
+          </ButtonItem>
         </PanelSectionRow>
       )}
       {r?.found && (
@@ -565,7 +612,8 @@ function Content() {
     try {
       const opts = await readLaunchOptions(appId);
       setOptionsUnread(opts === null);
-      const r = await gameReport(appId, opts ?? "", appId === running);
+      const tool = await readCompatTool(appId);
+      const r = await gameReport(appId, opts ?? "", appId === running, tool);
       if (r.error) setError(r.error);
       setReport(r);
     } catch (e) {

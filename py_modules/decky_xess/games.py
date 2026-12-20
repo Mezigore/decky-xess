@@ -30,11 +30,12 @@ def _intel_first64(icds: List[Dict]) -> List[str]:
     return [i["json"] for i in intel if str(i["arch"]) == "64"] + [i["json"] for i in intel if str(i["arch"]) != "64"]
 
 
-def _game(ctx: report.Context, appid: int, launch_options: str, running: bool) -> Dict:
+def _game(ctx: report.Context, appid: int, launch_options: str, running: bool,
+          compat_tool: Optional[str] = None) -> Dict:
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
-    rep = report.game_report(ctx, appid, launch_options)
+    rep = report.game_report(ctx, appid, launch_options, False, compat_tool)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
     return rep
@@ -208,7 +209,7 @@ def xmx_available(ctx: report.Context, st: Dict) -> Optional[str]:
 
 def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
                   running: bool = False) -> Dict:
-    rep = _game(ctx, appid, launch_options, running)
+    rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"))
     if rep["files"]["anticheat"]:
         raise WriteRefused("anti-cheat found (%s): no DLL injection in this game"
                            % ", ".join(a["name"] for a in rep["files"]["anticheat"]))
@@ -247,21 +248,43 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
                                                          ", ".join(res["files"]))])
 
 
+def remember_compat(ctx: report.Context, appid: int, previous: str, current: str) -> Dict:
+    """The compatibility tool the game had before the plugin set another (Steam's internal names; "" is Steam's
+    default). Kept until the injection is switched off, when the frontend puts it back."""
+    require_writes(ctx)
+    st = state.load_game(ctx.paths, appid)
+    if not st.get("compat"):
+        st["compat"] = {"previous": previous or "", "set": current}
+    else:
+        st["compat"]["set"] = current
+    state.save_game(ctx.paths, st)
+    return st["compat"]
+
+
+def forget_compat(ctx: report.Context, appid: int) -> Dict:
+    st = state.load_game(ctx.paths, appid)
+    st["compat"] = None
+    state.save_game(ctx.paths, st)
+    return {"ok": True}
+
+
 def disable_inject(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
+    compat = st.get("compat")
     log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
     st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
+    restore = {"compat_restore": compat["previous"]} if compat else {}
     if st["settings"]["xmx"] or st["settings"]["overlay"]:
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
-        return {"options": launch_options, "changed": False, "notes": log}
+        return dict({"options": launch_options, "changed": False, "notes": log}, **restore)
     state.write_conf(ctx.paths, appid, st["settings"], _pkg_dir(ctx), require_xmx=False)
     res = _wrapper_off(ctx, st, launch_options)
     state.save_game(ctx.paths, st)
-    return dict(res, notes=log)
+    return dict(res, notes=log, **restore)
 
 
 def setup_tools(ctx: report.Context, **kw) -> Dict:

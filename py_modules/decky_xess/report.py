@@ -74,7 +74,10 @@ def xess_latest_check(files: Dict) -> Dict:
     return {"allowed": True, "reason": "the game's XeSS %s is older than %s" % (v, XESS_LATEST_BELOW), "version": v}
 
 
-def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False) -> Dict:
+def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
+                compat_tool: Optional[str] = None) -> Dict:
+    """compat_tool: the compatibility tool Steam has set for the game now (the frontend reads it); it decides the
+    Proton checks before the game has run with it (config_info names the Proton of the last run)."""
     appid = int(appid)
     launch_options = launch_options or ""
     rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
@@ -118,6 +121,11 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["options_problems"] = p.problems
 
     pdir = (g["proton"] or {}).get("dir")
+    sel = steam.tool_dir(ctx.steam_root, compat_tool) if compat_tool else None
+    rep["compat_tool"] = compat_tool
+    if sel:
+        pdir = sel
+        rep["proton"]["selected"] = {"tool": compat_tool, "dir": sel, "name": os.path.basename(sel)}
     rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
     rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None

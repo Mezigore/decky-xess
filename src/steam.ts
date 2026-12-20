@@ -50,3 +50,29 @@ export async function writeLaunchOptions(appId: number, options: string): Promis
   await new Promise((r) => setTimeout(r, 500));
   return readLaunchOptions(appId, 3000, true);
 }
+
+/** The compatibility tool Steam has set for a game (internal name, "" for Steam's default); null when Steam does not answer. */
+export function readCompatTool(appId: number, timeoutMs = 3000): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    let reg: Unregisterable | undefined;
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      reg?.unregister();
+      resolve(v);
+    };
+    reg = SteamClient.Apps.RegisterForAppDetails(appId, (details) => {
+      if (details && typeof details.strCompatToolName === "string") finish(details.strCompatToolName);
+    });
+    if (done) reg.unregister();
+    setTimeout(() => finish(null), timeoutMs);
+  });
+}
+
+/** Sets a game's compatibility tool with Steam's own call and reads it back. */
+export async function writeCompatTool(appId: number, toolName: string): Promise<string | null> {
+  SteamClient.Apps.SpecifyCompatTool(appId, toolName);
+  await new Promise((r) => setTimeout(r, 800));
+  return readCompatTool(appId);
+}

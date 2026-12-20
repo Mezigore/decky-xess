@@ -160,3 +160,28 @@ def protons(steam_root: str) -> List[str]:
     for p in sorted(glob.glob(os.path.join(steam_root, "compatibilitytools.d", "*", "proton"))):
         out.append(os.path.dirname(p))
     return out
+
+
+def tool_dir(steam_root: str, name: str) -> Optional[str]:
+    """The folder of a compatibility tool by Steam's internal name: proton_experimental, proton_<N> (Valve's
+    "Proton <N>.x"), or a tool in compatibilitytools.d that declares the name in its compatibilitytool.vdf."""
+    if not name:
+        return None
+    if name == "proton_experimental":
+        want = ["Proton - Experimental"]
+    elif re.fullmatch(r"proton_(\d+)", name):
+        n = name.split("_")[1]
+        want = ["Proton %s.0" % n, "Proton %s" % n]
+    else:
+        want = []
+    for p in protons(steam_root):
+        if os.path.basename(p) in want:
+            return p
+    for vdf_path in glob.glob(os.path.join(steam_root, "compatibilitytools.d", "*", "compatibilitytool.vdf")):
+        tools = vdf.get(vdf.load_file(vdf_path), "compatibilitytools", "compat_tools")
+        if isinstance(tools, dict) and name in tools:
+            return os.path.dirname(vdf_path)
+    if re.fullmatch(r"proton_(\d+)", name):
+        n = name.split("_")[1]
+        return next((p for p in protons(steam_root) if os.path.basename(p).startswith("Proton %s" % n)), None)
+    return None

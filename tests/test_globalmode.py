@@ -218,3 +218,47 @@ def test_last_run_since(tree):
     cd = tree.compatdata(1091500)
     r = verify.last_run(1091500, cd, paths, since=1000.0)
     assert r["status"] == "no_canary" and r["start"] == 1000.0
+
+
+def test_proton_experimental_switch_and_undo(g, tree, tmp_path):
+    from decky_xess import shims, steam
+    from test_optiscaler import make_tools, plague
+    # a Proton 11.0 whose DXVK hides the Intel GPU, the game's last run on it
+    p11 = os.path.join(tree.common, "Proton 11.0")
+    d = os.path.join(p11, os.path.dirname(shims.DXVK_DXGI))
+    os.makedirs(d)
+    with open(os.path.join(d, "dxgi.dll"), "wb") as f:
+        f.write(b"MZ Detected XeSS usage, hiding Intel GPU Vendor")
+    open(os.path.join(p11, "proton"), "w").close()
+    with open(os.path.join(tree.compatdata(1182900), "config_info"), "w") as f:
+        f.write("11.0-100\n%s/files/share/fonts/\n" % p11)
+    ctools = os.path.join(tree.steam, "compatibilitytools.d", "GE-Proton10-1")
+    os.makedirs(ctools)
+    with open(os.path.join(ctools, "compatibilitytool.vdf"), "w") as f:
+        f.write('"compatibilitytools" { "compat_tools" { "GE-Proton10-1" { "install_path" "." } } }')
+    assert steam.tool_dir(tree.steam, "proton_experimental") == tree.proton
+    assert steam.tool_dir(tree.steam, "proton_11") == p11
+    assert steam.tool_dir(tree.steam, "GE-Proton10-1") == ctools
+    assert steam.tool_dir(tree.steam, "proton_99") is None and steam.tool_dir(tree.steam, "") is None
+
+    ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
+                         proc=os.path.join(tree.root, "noproc"))
+    specs, fetch, runner = make_tools(tmp_path)
+    games.setup_tools(ctx, fetch=fetch, runner=runner, specs=specs)
+    games.global_enable(ctx, {"kind": "system"}, runner=Systemd())
+    globalmode.run_check(globalmode.Files(g["paths"]), g["sysicd"], g["drm"], Systemd())
+    plague(tree)
+    wrapper = os.path.join(ROOT, "bin", "decky-xess-run")
+    assert report.game_report(ctx, 1182900, "")["proton_hides_intel"] is True
+    with pytest.raises(games.WriteRefused, match="Proton Experimental"):
+        games.enable_inject(ctx, 1182900, "", {}, wrapper)
+    # the frontend remembers Proton 11.0, sets Proton Experimental, and passes the tool it reads back
+    games.remember_compat(ctx, 1182900, "proton_11", "proton_experimental")
+    rep = report.game_report(ctx, 1182900, "", False, "proton_experimental")
+    assert rep["proton_hides_intel"] is False and rep["proton"]["selected"]["name"] == "Proton - Experimental"
+    res = games.enable_inject(ctx, 1182900, "", {"compat_tool": "proton_experimental"}, wrapper)
+    games.confirm(ctx, 1182900, res["options"])
+    off = games.disable_inject(ctx, 1182900, res["options"])
+    assert off["compat_restore"] == "proton_11" and off["options"] == ""
+    games.forget_compat(ctx, 1182900)
+    assert state.load_game(g["paths"], 1182900).get("compat") is None

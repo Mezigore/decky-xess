@@ -65,7 +65,10 @@ DLSS-only games, 2026-12-20 (OptiScaler 0.9.5, fakenvapi 1.4.1.0 from its archiv
 - God of War (DX11, Proton 11.0): with fakenvapi the game offered DLSS and its DLSS Quality ran as
   XeSS through xess-xmx-linux's D3D11 bridge (1280×800 to 1920×1200, 48 fps against 42.2 native),
   but on DP4a: Proton 11.0's DXVK reports the Intel GPU as AMD whenever a `libxess` module is loaded.
-  The plugin now detects such a Proton and refuses XeSS there instead of running it on DP4a.
+  The plugin now detects such a Proton and refuses XeSS there instead of running it on DP4a; one tap
+  (`SteamClient.Apps.SpecifyCompatTool(appId, "proton_experimental")`, read back from the game's
+  `strCompatToolName`) switches the game to Proton Experimental, and the tool it had comes back when
+  XeSS in place of DLSS/FSR is switched off.
 - Horizon Zero Dawn (DX12, Proton 11.0): with fakenvapi alone the game never initialised DLSS; with
   `Dxgi=true` it offered DLSS and XeSS started, on DP4a for the same Proton reason.
 
