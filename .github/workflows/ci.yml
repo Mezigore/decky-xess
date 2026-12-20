@@ -34,12 +34,11 @@ jobs:
     strategy:
       matrix:
         python: ["3.9", "3.12"]
+    # the official Python images: the runner's own Python builds no longer include 3.9
+    container: python:${{ matrix.python }}-slim
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install pytest
+      - run: python -m pip install --quiet pytest
       - run: python -m pytest -q
 
   shellcheck:
