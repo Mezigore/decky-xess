@@ -142,3 +142,19 @@ def test_hook_log(tree):
         f.write("start: XESS=latest\nswapped libxess.dll\n\n")
     r = verify.last_run(1091500, None, paths)
     assert r["hook_last"] == "swapped libxess.dll" and r["status"] == "never"
+
+
+def test_summary_names_a_proton_that_hides_intel(tree):
+    from decky_xess import shims
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    d = os.path.join(tree.proton, os.path.dirname(shims.DXVK_DXGI))
+    os.makedirs(d)
+    with open(os.path.join(d, "dxgi.dll"), "wb") as f:
+        f.write(b"MZ Detected XeSS usage, hiding Intel GPU Vendor")
+    ctx = ctx_for(tree, sysicd)
+    pkg = tree.package(ctx.paths.pkg_root)
+    report.globalmode.save_config(report.globalmode.Files(ctx.paths), {"enabled": True, "pkg": pkg,
+                                                                      "driver": {"kind": "system"}})
+    rep = report.game_report(ctx, 1182900, "")   # DLSS only
+    assert rep["proton_hides_intel"] is True
+    assert rep["summary"]["text"] in (report.PROTON_HIDES, "Restart Game Mode to switch XMX on")

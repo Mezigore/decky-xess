@@ -238,6 +238,8 @@ function MainSection(props: {
     ? null
     : ac.length
       ? `Not with anti-cheat (${ac.map((a) => a.name).join(", ")}).`
+      : r.proton_hides_intel
+        ? "This game's Proton hides the Intel GPU from XeSS: use Proton Experimental."
       : !r.has_dlss_fsr
         ? r.has_xess
           ? "The game has XeSS of its own."

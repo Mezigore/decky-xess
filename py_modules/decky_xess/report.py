@@ -167,7 +167,7 @@ def summary(rep: Dict) -> Dict:
         return {"state": "blocked", "text": "XMX is off: XeSS runs on DP4a"}
     if sup.get("ok") is False:
         return {"state": "blocked", "text": sup["reason"]}
-    if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject")):
+    if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject") or rep["has_dlss_fsr"]):
         return {"state": "blocked", "text": PROTON_HIDES}
     if not rep["has_xess"] and not s.get("inject"):
         return {"state": "none", "text": "This game has no XeSS" +

@@ -102,6 +102,7 @@ export interface Report {
   global?: GlobalState;
   injection?: Injection;
   has_dlss_fsr?: boolean;
+  proton_hides_intel?: boolean;
   has_xess?: boolean;
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string };
 }
