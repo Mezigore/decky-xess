@@ -1,0 +1,142 @@
+"""bin/decky-xess-run with a stand-in for xmx-stock.sh that only reports what it was given."""
+
+import os
+import subprocess
+
+import pytest
+
+from decky_xess import shims, state
+from decky_xess.package import Paths
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WRAPPER = os.path.join(ROOT, "bin", "decky-xess-run")
+REPORT = ('#!/bin/bash\n{ echo "XMX $*"; env | grep -E "^(XESS|XESS_FG|XMX_STOCK_ICD|VK_DRIVER_FILES)=" | sort; } '
+          '> "$OUT"\n')
+GAME = '#!/bin/bash\necho "GAME $*" > "$OUT"\n'
+
+
+@pytest.fixture
+def setup(tree):
+    paths = Paths(tree.home)
+    pkg = tree.package(paths.pkg_root)
+    with open(os.path.join(pkg, "xmx-stock.sh"), "w") as f:
+        f.write(REPORT)
+    game = os.path.join(tree.root, "game.sh")
+    with open(game, "w") as f:
+        f.write(GAME)
+    os.chmod(game, 0o755)
+    return tree, paths, pkg, game
+
+
+def run(tree, args, appid="1091500", **env):
+    out = os.path.join(tree.root, "out.txt")
+    if os.path.exists(out):
+        os.unlink(out)
+    e = {"PATH": "/usr/bin:/bin", "HOME": tree.home, "OUT": out}
+    if appid:
+        e["SteamAppId"] = appid
+    e.update(env)
+    p = subprocess.run(["bash", WRAPPER] + args, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+    text = open(out).read() if os.path.exists(out) else ""
+    return p.returncode, text, p.stderr.decode()
+
+
+def conf(paths, pkg, **settings):
+    s = dict(state.DEFAULT_SETTINGS, xmx=True)
+    s.update(settings)
+    state.write_conf(paths, 1091500, s, pkg)
+
+
+def result(paths):
+    return state.read_conf(os.path.join(paths.runs, "1091500.run")).get("RESULT")
+
+
+def test_no_app_id(setup):
+    tree, paths, pkg, game = setup
+    rc, out, err = run(tree, [game, "-a"], appid="")
+    assert out == "GAME -a\n" and "no Steam app id" in err
+    assert not os.path.exists(paths.runs)
+
+
+def test_no_settings(setup):
+    tree, paths, pkg, game = setup
+    rc, out, err = run(tree, [game, "x y"])
+    assert out == "GAME x y\n" and result(paths) == "unchanged: no settings for app 1091500"
+
+
+def test_through_xmx_stock(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, fg=3, xess_latest=True)
+    rc, out, err = run(tree, [game, "--launcher-skip", "two words"])
+    assert rc == 0
+    assert out.splitlines() == ["XMX %s --launcher-skip two words" % game, "XESS=latest", "XESS_FG=3"]
+    assert result(paths) == "layer"
+    assert "through %s/xmx-stock.sh, XESS_FG=3, XESS=latest" % pkg in err
+
+
+def test_launch_options_win(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, fg=4, xess_latest=True)
+    rc, out, err = run(tree, [game], XESS_FG="5", XESS="dp4a")
+    assert "XESS_FG=5" in out and "XESS=dp4a" in out
+
+
+def test_off_and_bad_values(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, xmx=False)
+    assert run(tree, [game])[1] == "GAME \n"
+    with open(state.conf_path(paths, 1091500), "w") as f:
+        f.write("XMX=1\nPKG=%s\nXESS_FG=9\nXESS=auto\nOTHER=$(touch /tmp/x)\n" % pkg)
+    rc, out, err = run(tree, [game])
+    assert out.splitlines() == ["XMX %s" % game]
+    assert "XESS_FG=9" in err and "XESS=auto" in err
+
+
+@pytest.mark.parametrize("missing", ["layer/libVkLayer_xess_xmx.so", "igc", "xmx-stock.sh"])
+def test_missing_parts(setup, missing):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg)
+    p = os.path.join(pkg, missing)
+    if os.path.isdir(p):
+        import shutil
+        shutil.rmtree(p)
+    else:
+        os.unlink(p)
+    rc, out, err = run(tree, [game])
+    assert out == "GAME \n" and result(paths).startswith("unchanged:")
+
+
+def test_proton_without_the_shim(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg)
+    proton = os.path.join(tree.proton, "proton")
+    rc, out, err = run(tree, [game, proton, "waitforexitandrun", "game.exe"])
+    assert out.startswith("GAME ") and "Proton's own" in err
+    with open(os.path.join(tree.proton, shims.PROTON_IGDEXT), "wb") as f:
+        f.write(b"MZ IGDEXT_ shim")
+    rc, out, err = run(tree, [game, proton, "waitforexitandrun", "game.exe"])
+    assert out.startswith("XMX ")
+
+
+def test_stock_icd_from_the_driver_list(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg)
+    rad = tree.icd("radeon_icd.x86_64.json", "lib/libvulkan_radeon.so")
+    i32 = tree.icd("intel_icd.i686.json", "lib32/libvulkan_intel.so", arch="32")
+    i64 = tree.icd("intel_icd.x86_64.json", "lib64/libvulkan_intel.so")
+    custom = tree.icd("my_main.json", "main/libvulkan_intel.so", where="main")
+    has = tree.icd("intel_hasvk_icd.x86_64.json", "lib64/libvulkan_intel_hasvk.so")
+    rc, out, err = run(tree, [game], VK_DRIVER_FILES=":".join([rad, i32, has, i64]))
+    assert "XMX_STOCK_ICD=%s:%s" % (i64, i32) in out.splitlines()
+    rc, out, err = run(tree, [game], VK_DRIVER_FILES=custom)
+    assert "XMX_STOCK_ICD=%s" % custom in out.splitlines()
+    rc, out, err = run(tree, [game], VK_DRIVER_FILES=i64, XMX_STOCK_ICD="/given.json")
+    assert "XMX_STOCK_ICD=/given.json" in out.splitlines()
+    rc, out, err = run(tree, [game])
+    assert not any(ln.startswith("XMX_STOCK_ICD=") for ln in out.splitlines())
+
+
+def test_no_command(setup):
+    tree = setup[0]
+    rc, out, err = run(tree, [])
+    assert rc == 2 and "no command" in err

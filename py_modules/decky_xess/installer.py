@@ -1,0 +1,360 @@
+"""Setting up xess-xmx-linux the plugin's way, and undoing it.
+
+The package: the pinned release archive (checked against its sha256), unpacked under the plugin's folder; its
+own tools/get-igc.sh and tools/get-xess.sh fetch the compiler and the XeSS SDK (pinned by sha256 in them).
+Steam's folders: only the Proton and the prefix of a game the user switches on, in the places and with the
+file conventions of the package's install.sh (originals kept as <file>.stock, a driver store folder made here
+marked with .made-by-xess-xmx), so its uninstall.sh would undo them too. Every change goes into a manifest
+(installed.json) with the digest of what was written; undo puts back only files that are still as written."""
+
+import json
+import os
+import shutil
+import ssl
+import stat
+import time
+import urllib.request
+import zipfile
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import shims
+from .package import FAUX_MARK, PACKAGE, Paths, state as package_state
+from .sysutil import atomic_write, run, sha256_file
+
+Runner = Callable[..., Tuple[int, str]]
+Fetcher = Callable[[str, str, int], None]
+
+
+class SetupError(RuntimeError):
+    pass
+
+
+# --- download and unpack ---------------------------------------------------------------------------------------
+
+def _ssl_context() -> ssl.SSLContext:
+    try:
+        import certifi  # Decky Loader ships it; a plain Python may not
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+def http_fetch(url: str, path: str, max_size: int) -> None:
+    """url to path, at most max_size bytes; curl when Python's TLS setup cannot verify the server."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "decky-xess"})
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as r, open(path, "wb") as f:
+            n = 0
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                n += len(chunk)
+                if n > max_size:
+                    raise SetupError("download larger than expected (%d bytes)" % max_size)
+                f.write(chunk)
+        return
+    except SetupError:
+        raise
+    except Exception as e:
+        first = e
+    rc, out = run(["curl", "-fsSL", "--retry", "2", "--max-filesize", str(max_size), "-o", path, url], timeout=900)
+    if rc != 0:
+        raise SetupError("download failed: %s; curl: %s" % (first, out.strip()[-300:]))
+
+
+def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None) -> str:
+    """The release archive in dest_dir, checked against the pinned size and sha256 (a copy there with the right
+    digest is used again). A wrong digest leaves nothing behind."""
+    os.makedirs(dest_dir, exist_ok=True)
+    final = os.path.join(dest_dir, os.path.basename(spec["url"]))
+    if os.path.isfile(final) and sha256_file(final) == spec["sha256"]:
+        return final
+    part = final + ".part"
+    try:
+        (fetch or http_fetch)(spec["url"], part, spec["size"] + (1 << 20))
+        size = os.path.getsize(part)
+        digest = sha256_file(part)
+        if size != spec["size"] or digest != spec["sha256"]:
+            raise SetupError("%s: sha256 %s (%d bytes), pinned %s (%d bytes); nothing was installed"
+                             % (os.path.basename(final), digest, size, spec["sha256"], spec["size"]))
+        os.replace(part, final)
+    finally:
+        if os.path.exists(part):
+            os.unlink(part)
+    return final
+
+
+def unpack(archive: str, spec: Dict, pkg_root: str) -> str:
+    """The archive's one top folder (spec["top"]) as pkg_root/<top>; an existing one is kept as it is."""
+    target = os.path.join(pkg_root, spec["top"])
+    if os.path.isfile(os.path.join(target, "xmx-stock.sh")):
+        return target
+    staging = os.path.join(pkg_root, ".staging-" + spec["top"])
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    prefix = spec["top"] + "/"
+    try:
+        with zipfile.ZipFile(archive) as z:
+            for info in z.infolist():
+                name = info.filename
+                if not name.startswith(prefix) or name.startswith("/") or "\\" in name:
+                    raise SetupError("unexpected path in the archive: %r" % name)
+                parts = name.split("/")
+                if any(p in ("..", ".") for p in parts):
+                    raise SetupError("unexpected path in the archive: %r" % name)
+                mode = info.external_attr >> 16
+                if stat.S_ISLNK(mode):
+                    raise SetupError("link in the archive: %r" % name)
+                dest = os.path.join(staging, *[p for p in parts if p])
+                if name.endswith("/"):
+                    os.makedirs(dest, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(info) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+                os.chmod(dest, 0o755 if mode & 0o111 else 0o644)
+        top = os.path.join(staging, spec["top"])
+        if not os.path.isfile(os.path.join(top, "xmx-stock.sh")):
+            raise SetupError("xmx-stock.sh missing in the archive")
+        if os.path.exists(target):
+            shutil.rmtree(target)
+        os.replace(top, target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return target
+
+
+def fetch_components(pkg_dir: str, runner: Runner = run) -> List[str]:
+    """The compiler (tools/get-igc.sh) and the XeSS SDK (tools/get-xess.sh), each run only when missing."""
+    done = []
+    steps = (
+        ("tools/get-igc.sh", lambda: package_state(pkg_dir)["compiler"]),
+        ("tools/get-xess.sh", lambda: bool(package_state(pkg_dir)["xess_sdk"])),
+    )
+    for script, ready in steps:
+        if ready():
+            continue
+        rc, out = runner(["bash", os.path.join(pkg_dir, script), pkg_dir], timeout=1800)
+        if rc != 0 or not ready():
+            raise SetupError("%s failed (exit %d): %s" % (script, rc, out.strip()[-400:]))
+        done.append(script)
+    return done
+
+
+def install_wrapper(src: str, paths: Paths) -> str:
+    with open(src, "rb") as f:
+        data = f.read()
+    try:
+        with open(paths.wrapper, "rb") as f:
+            if f.read() == data and os.access(paths.wrapper, os.X_OK):
+                return paths.wrapper
+    except OSError:
+        pass
+    atomic_write(paths.wrapper, data, 0o755)
+    return paths.wrapper
+
+
+def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None,
+                  runner: Runner = run) -> Dict:
+    archive = download(spec, paths.downloads, fetch)
+    pkg = unpack(archive, spec, paths.pkg_root)
+    fetched = fetch_components(pkg, runner)
+    install_wrapper(wrapper_src, paths)
+    st = package_state(pkg)
+    if not st["ready"]:
+        raise SetupError("package incomplete: missing %s" % ", ".join(st["missing"] or ["compiler or SDK"]))
+    return {"dir": pkg, "fetched": fetched, "state": st}
+
+
+# --- the manifest of changes in Steam's folders ----------------------------------------------------------------
+
+class Manifest:
+    def __init__(self, path: str):
+        self.path = path
+        self.actions: List[Dict] = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            self.actions = [a for a in data.get("actions", []) if isinstance(a, dict)]
+        except (OSError, ValueError):
+            pass
+
+    def save(self) -> None:
+        atomic_write(self.path, json.dumps({"version": 1, "actions": self.actions}, indent=2) + "\n")
+
+    def add(self, action: Dict) -> None:
+        action = dict(action, time=time.time())
+        self.actions = [a for a in self.actions if not (a["path"] == action["path"] and a["kind"] == action["kind"])]
+        self.actions.append(action)
+        self.save()
+
+    def scoped(self, scope: Optional[str] = None) -> List[Dict]:
+        return [a for a in self.actions if scope is None or a.get("scope") == scope]
+
+    def drop(self, action: Dict) -> None:
+        self.actions = [a for a in self.actions if a is not action]
+        self.save()
+
+
+def _put(src: str, dest: str, mode: int = 0o644) -> None:
+    """dest becomes a copy of src, replaced in one step (a running game keeps the file it has open)."""
+    tmp = dest + ".decky-xess-new"
+    shutil.copyfile(src, tmp)
+    os.chmod(tmp, mode)
+    os.replace(tmp, dest)
+
+
+def _replace_with_shim(f: str, shim: str, scope: str, m: Manifest) -> None:
+    backup = f + ".stock"
+    if not os.path.isfile(backup) or sha256_file(backup) != sha256_file(f):
+        shutil.copy2(f, backup)   # a stock file newer than the old backup (a Proton update) replaces it
+    _put(shim, f)
+    m.add({"kind": "replace", "scope": scope, "path": f, "backup": backup, "sha256": sha256_file(f)})
+
+
+HOOK_TEMPLATE = '''# xess-xmx proton hook, written by decky-xess for {pkg}.
+# Proton reads this file at each game start. It runs xess-xmx-linux's tools/proton-hook.py (the launch options
+# of the package's docs/launch-options.md; nothing for a game without them), then user_settings.user.py, where
+# your own Proton settings go. decky-xess and the package's uninstall.sh remove it.
+import os as _os
+user_settings = {{}}
+_hook = {hook}
+try:
+    if _os.path.isfile(_hook):
+        with open(_hook) as _f:
+            exec(compile(_f.read(), _hook, "exec"),
+                 {{"__file__": _hook, "__name__": "xess_xmx_hook", "SETTINGS": user_settings}})
+except Exception as _e:
+    import sys as _sys
+    _sys.stderr.write("decky-xess: proton hook: %s\\n" % _e)
+_own = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "user_settings.user.py")
+if _os.path.isfile(_own):
+    _g = {{"__file__": _own}}
+    with open(_own) as _f:
+        exec(compile(_f.read(), _own, "exec"), _g)
+    user_settings.update(_g.get("user_settings", {{}}))
+'''
+
+
+def hook_text(pkg_dir: str) -> str:
+    return HOOK_TEMPLATE.format(pkg=pkg_dir, hook=json.dumps(os.path.join(pkg_dir, "tools", "proton-hook.py")))
+
+
+def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest) -> List[str]:
+    """The shim in place of the Proton's own igdext64.dll, and the launch hook. Returns notes."""
+    notes = []
+    shim = os.path.join(pkg_dir, "igdext64.dll")
+    f = os.path.join(proton_dir, shims.PROTON_IGDEXT)
+    if os.path.isfile(f):
+        if not shims.is_shim(f):
+            _replace_with_shim(f, shim, proton_dir, m)
+        elif sha256_file(f) != sha256_file(shim):
+            notes.append("%s: a shim of another xess-xmx-linux install is there; left as it is" % f)
+    u = os.path.join(proton_dir, "user_settings.py")
+    owner = shims.hook_package(u) if os.path.isfile(u) else None
+    if os.path.isfile(u) and owner is not None:
+        if os.path.realpath(owner) != os.path.realpath(pkg_dir):
+            notes.append("%s runs the hook of %s; left as it is" % (u, owner))
+        return notes
+    moved = False
+    if os.path.isfile(u):
+        own = os.path.join(proton_dir, "user_settings.user.py")
+        if os.path.exists(own):
+            raise SetupError("%s and user_settings.user.py both exist; nothing changed in this Proton" % u)
+        os.replace(u, own)
+        moved = True
+    atomic_write(u, hook_text(pkg_dir))
+    m.add({"kind": "hook", "scope": proton_dir, "path": u, "moved_user": moved, "sha256": sha256_file(u)})
+    return notes
+
+
+def shim_prefix(compatdata: str, pkg_dir: str, m: Manifest) -> List[str]:
+    """The shim in each driver store folder igd_faux.inf_1 of the prefix, ControlLib.dll in system32."""
+    notes = []
+    repos = shims.filerepositories(compatdata)
+    if not repos:
+        raise SetupError("the prefix %s is not set up yet: start the game once with Proton" % compatdata)
+    shim = os.path.join(pkg_dir, "igdext64.dll")
+    for r in repos:
+        faux = [os.path.join(r, e) for e in sorted(os.listdir(r)) if e.lower() == "igd_faux.inf_1"]
+        if not faux:
+            d = os.path.join(r, "igd_faux.inf_1")
+            os.mkdir(d)
+            with open(os.path.join(d, FAUX_MARK), "w"):
+                pass
+            m.add({"kind": "mkdir", "scope": compatdata, "path": d, "mark": os.path.join(d, FAUX_MARK)})
+            faux = [d]
+        for d in faux:
+            f = os.path.join(d, "igdext64.dll")
+            if not os.path.exists(f):
+                _put(shim, f)
+                m.add({"kind": "create", "scope": compatdata, "path": f, "sha256": sha256_file(f)})
+            elif not shims.is_shim(f):
+                _replace_with_shim(f, shim, compatdata, m)
+    cl = os.path.join(shims.system32(compatdata), "ControlLib.dll")
+    if not os.path.exists(cl):
+        _put(os.path.join(pkg_dir, "ControlLib.dll"), cl)
+        m.add({"kind": "create", "scope": compatdata, "path": cl, "sha256": sha256_file(cl)})
+    elif shims.prefix_state(compatdata)["controllib"] == "other":
+        notes.append("%s is not the package's; left as it is" % cl)
+    return notes
+
+
+def _same(path: str, digest: Optional[str]) -> bool:
+    return os.path.isfile(path) and digest is not None and sha256_file(path) == digest
+
+
+def undo(m: Manifest, scope: Optional[str] = None) -> List[str]:
+    """Undoes the recorded changes (of one Proton or prefix, or all), newest first. A file changed since (Proton
+    put its own back, the user edited it) stays; only a backup made outdated by that goes."""
+    log = []
+    for a in reversed(m.scoped(scope)):
+        kind, path = a["kind"], a["path"]
+        if kind == "replace":
+            backup = a.get("backup") or path + ".stock"
+            if _same(path, a.get("sha256")) and os.path.isfile(backup):
+                os.replace(backup, path)
+                log.append("restored " + path)
+            elif os.path.isfile(path) and not _same(path, a.get("sha256")) and os.path.isfile(backup):
+                os.unlink(backup)
+                log.append("kept %s (changed since); removed the outdated %s" % (path, backup))
+            elif not os.path.exists(path) and os.path.isfile(backup):
+                os.replace(backup, path)
+                log.append("restored " + path)
+        elif kind == "create":
+            if _same(path, a.get("sha256")):
+                os.unlink(path)
+                log.append("removed " + path)
+        elif kind == "mkdir":
+            mark = a.get("mark")
+            if mark and os.path.isfile(mark):
+                os.unlink(mark)
+            try:
+                os.rmdir(path)
+                log.append("removed " + path)
+            except OSError:
+                pass
+        elif kind == "hook":
+            if _same(path, a.get("sha256")):
+                os.unlink(path)
+                log.append("removed " + path)
+                own = os.path.join(os.path.dirname(path), "user_settings.user.py")
+                if a.get("moved_user") and os.path.isfile(own):
+                    os.replace(own, path)
+                    log.append("restored your " + path)
+        m.drop(a)
+    return log
+
+
+def remove_package(paths: Paths, m: Manifest) -> List[str]:
+    """Everything the plugin set up: the changes in Steam's folders, the package, the wrapper, the download."""
+    log = undo(m)
+    for d in (paths.pkg_root, paths.downloads):
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+            log.append("removed " + d)
+    if os.path.isfile(paths.wrapper):
+        os.unlink(paths.wrapper)
+        log.append("removed " + paths.wrapper)
+    return log

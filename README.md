@@ -17,16 +17,58 @@ from a zip file).
 
 ## Status
 
-Early development; nothing here is released yet.
+Early development; nothing here is released or tried on a device yet.
 
-- **M1, the read-only panel** (done): for the running game, or one picked from the installed games,
-  it shows the Vulkan driver the game loads and its Mesa version, whether xess-xmx-linux's layer can
+- **M1, the read-only panel**: for the running game, or one picked from the installed games, it
+  shows the Vulkan driver the game loads and its Mesa version, whether xess-xmx-linux's layer can
   run XeSS on the XMX units with it (and why not), the game's XeSS, DLSS and FSR libraries with their
   versions, anti-cheat found in the game folder, the xess-xmx-linux install and the result of the
-  game's last run. It changes nothing.
-- M2, XeSS on XMX per game (next): set up the pinned xess-xmx-linux release and switch the layer on
-  for one game.
+  game's last run.
+- **M2, XeSS on XMX per game** (code and tests): set up the pinned xess-xmx-linux release and switch
+  the layer on or off for one game. Every change is behind the panel's "Developer: enable writes"
+  switch, which is off by default.
 - Later: XeSS in place of DLSS or FSR through OptiScaler.
+
+## Install
+
+There is no release yet. To try it: build the zip (`python3 tools/package.py`, or the `decky-xess`
+artifact of a CI run), then in Decky's settings switch on developer mode and use "Install plugin
+from ZIP file". Releases built by CI will give a URL for "Install plugin from URL".
+
+## What the plugin changes
+
+Nothing until "Developer: enable writes" is on. Then:
+
+1. **Set up xess-xmx-linux** (once): downloads `xess-xmx-linux-20261219.zip` (33,885,355 bytes,
+   sha256 `e450271f…a8439de`) from the project's GitHub release, unpacks it to
+   `~/.local/share/decky-xess/pkg/`, and runs its `tools/get-igc.sh` (Intel's graphics compiler,
+   about 95 MB) and `tools/get-xess.sh` (Intel's XeSS SDK 3.0.2), which check their own downloads by
+   sha256. It puts the launch wrapper `decky-xess-run` into `~/.local/share/decky-xess/bin/`.
+2. **XeSS on XMX for a game** (its Proton and prefix must exist: start it once first):
+   - the Proton the game ran with: its `igdext64.dll` becomes the package's shim (the original stays
+     as `igdext64.dll.stock`), and `user_settings.py` runs the package's launch hook (a
+     `user_settings.py` of your own becomes `user_settings.user.py` and still runs);
+   - the game's prefix: the shim in the driver store folder `igd_faux.inf_1`, `ControlLib.dll` in
+     `system32`;
+   - `~/.local/share/decky-xess/games/<appid>.conf`: the game's settings for the wrapper;
+   - the launch options: the wrapper in front of `%command%`, and `XMX_STOCK_ICD=` next to a
+     `VK_DRIVER_FILES=` of the game's own (both stay; with `XMX_STOCK_ICD` alone xess-xmx-linux would
+     load the system's Intel driver as well). Everything else in the string stays as it was, byte
+     for byte. Example:
+     `VK_DRIVER_FILES=<icd> XMX_STOCK_ICD=<icd> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
+   The same files are the ones xess-xmx-linux's `install.sh` writes, with its conventions, but only
+   for this one Proton and prefix, without a session environment file or a watcher service.
+   Other games on that Proton get the shim in their prefix too (Proton copies it); without the layer
+   it stays inactive and their XeSS runs as before.
+3. **Switching off** puts the launch options back: exactly as they were when nothing changed them
+   since, else only the plugin's two words come out. The files stay until **Remove xess-xmx-linux**,
+   which undoes them: each file goes back only when it is still the one the plugin wrote (a list in
+   `~/.local/share/decky-xess/installed.json`).
+
+Defaults: frame generation at most 4× (the game's own choice unless set); the newer XeSS libraries
+(`XESS=latest`) only for a game whose XeSS is older than 2.0.2.68 and with no anti-cheat found; the
+game's driver is never switched. When anything is missing at the start (package, compiler, layer,
+the shim in the game's Proton), the wrapper starts the game unchanged and says why on stderr.
 
 ## What the panel reads
 
@@ -54,7 +96,8 @@ Early development; nothing here is released yet.
 Nothing third-party is bundled. xess-xmx-linux (MIT) is downloaded at run time from its GitHub
 release, pinned by version and sha256 (`py_modules/decky_xess/package.py`); its own scripts then
 download Intel's graphics compiler and the XeSS SDK from Intel's GitHub releases, pinned by sha256 in
-those scripts.
+those scripts. The launch hook the plugin writes into a Proton (`user_settings.py`) only runs the
+package's `tools/proton-hook.py`.
 
 ## Development
 
@@ -66,7 +109,7 @@ python3 tools/package.py   # out/decky-xess.zip, the layout Decky installs
 ```
 
 The backend is plain Python without third-party modules (`py_modules/decky_xess/`); `main.py` is
-the Decky entry point. GitHub Actions builds the frontend and the zip, runs the tests on Python 3.9
+the Decky entry point; `bin/decky-xess-run` is the launch wrapper (bash). GitHub Actions builds the frontend and the zip, runs the tests on Python 3.9
 and 3.12, and runs shellcheck.
 
 ## License

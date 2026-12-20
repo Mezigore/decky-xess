@@ -1,0 +1,107 @@
+import os
+
+import pytest
+
+from decky_xess import games, report, shims, state
+from test_installer import WRAPPER
+from test_launchopts import PLAGUE
+
+
+@pytest.fixture
+def ctx(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    os.makedirs(os.path.join(tree.root, "proc"))
+    c = report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0xb082"), system_icd=sysicd,
+                       proc=os.path.join(tree.root, "proc"))
+    tree.package(c.paths.pkg_root)
+    return c
+
+
+def writes_on(ctx):
+    state.save_plugin_settings(ctx.paths, {"dev_writes": True})
+
+
+def test_writes_off_by_default(ctx):
+    with pytest.raises(games.WriteRefused, match="writes are off"):
+        games.enable(ctx, 1091500, "", {}, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="writes are off"):
+        games.setup_package(ctx, WRAPPER)
+    assert not os.path.exists(ctx.paths.manifest)
+
+
+def test_enable_confirm_disable(ctx, tree):
+    writes_on(ctx)
+    main = tree.icd("intel_icd.x86_64.json", "mesa-main/lib64/libvulkan_intel.so",
+                    "Mesa 27.0.0-devel (git-c3d4571baa)", where="mesa-main/icd.d")
+    orig = "VK_DRIVER_FILES=%s %%command%% --launcher-skip -skipStartScreen" % main
+    res = games.enable(ctx, 1091500, orig, {"fg": 3, "xess_latest": True}, WRAPPER)
+    assert res["changed"] and res["options"] == (
+        "VK_DRIVER_FILES=%s XMX_STOCK_ICD=%s %s %%command%% --launcher-skip -skipStartScreen"
+        % (main, main, ctx.paths.wrapper))
+    assert os.access(ctx.paths.wrapper, os.X_OK)
+    assert shims.proton_state(tree.proton, ctx.paths.pkg_dir())["igdext"] == "shim"
+    assert shims.prefix_state(tree.compatdata(1091500))["shim"]
+    c = state.read_conf(state.conf_path(ctx.paths, 1091500))
+    assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest"}
+    assert games.enabled_games(ctx) == [1091500]
+
+    assert games.confirm(ctx, 1091500, orig)["ok"] is False      # Steam did not take it
+    assert games.confirm(ctx, 1091500, res["options"])["ok"] is True
+    st = state.load_game(ctx.paths, 1091500)
+    assert st["options"]["applied"] == res["options"] and st["options"]["original"] == orig
+
+    with pytest.raises(games.WriteRefused, match="close the game"):
+        games.disable(ctx, 1091500, res["options"], running=True)
+    off = games.disable(ctx, 1091500, res["options"])
+    assert off["options"] == orig
+    assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XMX"] == "0"
+    assert games.confirm(ctx, 1091500, orig)["ok"] is True
+    assert games.enabled_games(ctx) == [] and not os.path.exists(state.conf_path(ctx.paths, 1091500))
+
+    out = games.remove_package(ctx)
+    assert out["log"] and shims.proton_state(tree.proton)["igdext"] == "stock"
+
+
+def test_plague_tale_string_survives(ctx):
+    writes_on(ctx)
+    res = games.enable(ctx, 1182900, PLAGUE.replace("/home/david/mesa-main-c3d4571/share/vulkan/icd.d/"
+                                                    "intel_icd.x86_64.json", ctx.system_icd), {}, WRAPPER)
+    games.confirm(ctx, 1182900, res["options"])
+    edited = res["options"] + " -windowed"
+    off = games.disable(ctx, 1182900, edited)
+    assert off["options"] == PLAGUE.replace("/home/david/mesa-main-c3d4571/share/vulkan/icd.d/"
+                                            "intel_icd.x86_64.json", ctx.system_icd) + " -windowed"
+
+
+def test_refusals(ctx, tree):
+    writes_on(ctx)
+    with pytest.raises(games.WriteRefused, match="newer XeSS"):
+        games.enable(ctx, 9000001, "", {"xess_latest": True}, WRAPPER)   # anti-cheat
+    with pytest.raises(games.WriteRefused, match="xmx-stock.sh"):
+        games.enable(ctx, 1091500, "/x/xmx-stock.sh %command%", {}, WRAPPER)
+    with pytest.raises(ValueError, match="at most 4x"):
+        games.enable(ctx, 1091500, "", {"fg": 5}, WRAPPER)
+    old = tree.icd("intel_icd.x86_64.json", "old/libvulkan_intel.so", "Mesa 25.3.1", where="old")
+    with pytest.raises(games.WriteRefused, match="XMX not available with Mesa 25.3.1"):
+        games.enable(ctx, 1091500, "VK_DRIVER_FILES=%s %%command%%" % old, {}, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="not installed"):
+        games.enable(ctx, 4000000, "", {}, WRAPPER)
+    assert not os.path.exists(ctx.paths.manifest)   # nothing was touched
+
+
+def test_remove_package_waits_for_games(ctx):
+    writes_on(ctx)
+    games.enable(ctx, 1091500, "", {}, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="1091500"):
+        games.remove_package(ctx)
+
+
+def test_update_settings(ctx):
+    writes_on(ctx)
+    res = games.enable(ctx, 1091500, "", {}, WRAPPER)
+    games.confirm(ctx, 1091500, res["options"])
+    s = games.update_settings(ctx, 1091500, {"fg": 2, "xess_latest": True}, res["options"])
+    assert s == {"xmx": True, "fg": 2, "xess_latest": True}
+    assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XESS_FG"] == "2"
+    with pytest.raises(games.WriteRefused):
+        games.update_settings(ctx, 9000001, {"xess_latest": True}, "")

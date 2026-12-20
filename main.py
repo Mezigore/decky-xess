@@ -9,9 +9,13 @@ import traceback
 # and add the `decky-loader/plugin/imports` path to `python.analysis.extraPaths` in `.vscode/settings.json`
 import decky
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "py_modules"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "py_modules"))
 
-from decky_xess import report, state, verify  # noqa: E402
+from decky_xess import games, installer, report, state, verify  # noqa: E402
+
+WRAPPER_SRC = os.path.join(HERE, "bin", "decky-xess-run")
+EXPECTED = (games.WriteRefused, installer.SetupError, ValueError)
 
 
 class Plugin:
@@ -20,9 +24,14 @@ class Plugin:
         loop = asyncio.get_event_loop()
         try:
             return await loop.run_in_executor(None, functools.partial(fn, *args))
+        except EXPECTED as e:
+            decky.logger.info("%s refused: %s", getattr(fn, "__name__", fn), e)
+            return {"error": str(e)}
         except Exception as e:  # the panel shows the message; the log has the details
             decky.logger.error("%s failed: %s\n%s", getattr(fn, "__name__", fn), e, traceback.format_exc())
             return {"error": str(e)}
+
+    # --- read only ---
 
     async def list_games(self):
         return await self._bg(report.list_games, self.ctx)
@@ -33,13 +42,47 @@ class Plugin:
     async def get_plugin_settings(self):
         return await self._bg(state.load_plugin_settings, self.ctx.paths)
 
+    # --- writes (each refused unless the developer switch is on) ---
+
     async def set_dev_writes(self, on: bool):
         def save():
             s = state.load_plugin_settings(self.ctx.paths)
             s["dev_writes"] = bool(on)
             state.save_plugin_settings(self.ctx.paths, s)
+            decky.logger.info("developer writes %s", "on" if on else "off")
             return s
         return await self._bg(save)
+
+    async def setup_package(self):
+        res = await self._bg(games.setup_package, self.ctx, WRAPPER_SRC)
+        decky.logger.info("setup_package: %s", res)
+        return res
+
+    async def remove_package(self):
+        res = await self._bg(games.remove_package, self.ctx)
+        decky.logger.info("remove_package: %s", res)
+        return res
+
+    async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False):
+        res = await self._bg(games.enable, self.ctx, appid, launch_options or "", settings or {}, WRAPPER_SRC,
+                             bool(running))
+        decky.logger.info("enable_game %s: %s", appid, res)
+        return res
+
+    async def disable_game(self, appid: int, launch_options: str, running: bool = False):
+        res = await self._bg(games.disable, self.ctx, appid, launch_options or "", bool(running))
+        decky.logger.info("disable_game %s: %s", appid, res)
+        return res
+
+    async def confirm_options(self, appid: int, read_back: str):
+        res = await self._bg(games.confirm, self.ctx, appid, read_back or "")
+        decky.logger.info("confirm_options %s: %s", appid, res)
+        return res
+
+    async def update_game_settings(self, appid: int, settings: dict, launch_options: str):
+        return await self._bg(games.update_settings, self.ctx, appid, settings or {}, launch_options or "")
+
+    # --- Decky's hooks ---
 
     async def _main(self):
         self.ctx = report.Context(decky.DECKY_USER_HOME, journal=verify.journal_lines)
@@ -50,4 +93,5 @@ class Plugin:
 
     async def _uninstall(self):
         # the package, the wrapper and the files in Steam's folders stay until the panel removes them
-        decky.logger.info("decky-xess uninstalled; %s is left as it is", self.ctx.paths.base)
+        ctx = getattr(self, "ctx", None)
+        decky.logger.info("decky-xess uninstalled; %s is left as it is", ctx.paths.base if ctx else "its folder")

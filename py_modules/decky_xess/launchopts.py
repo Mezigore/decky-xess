@@ -1,6 +1,6 @@
-"""Steam launch options: read the variables a game is started with and the wrappers it runs.
+"""Steam launch options: read the variables a game is started with, add and remove this plugin's parts.
 
-Everything here is a pure function of the string."""
+Everything here is a pure function of the string. Edits keep every other byte of the user's string as it was."""
 
 import os
 import re
@@ -15,6 +15,11 @@ STOCK_ICD = "XMX_STOCK_ICD"
 _WS = " \t\n"
 _ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=")
 _OPERATORS = {";", "&&", "||", "|", "&"}
+_SAFE = re.compile(r"^[A-Za-z0-9_@%+=:,./-]+$")
+
+
+class EditError(ValueError):
+    pass
 
 
 class Word(NamedTuple):
@@ -31,6 +36,13 @@ class Parsed(NamedTuple):
     command: Optional[int]       # index of the %command% word
     assignments: Dict[str, int]  # variable -> index of the word that sets it before %command%
     problems: List[str]
+
+
+class Edit(NamedTuple):
+    options: str
+    added: List[str]   # the words this edit put in, as written
+    had_command: bool  # whether the original string had %command%
+    changed: bool
 
 
 def split_words(s: str) -> Tuple[List[Word], List[str]]:
@@ -151,3 +163,105 @@ def find_xmx_script(s: str) -> Optional[str]:
 
 def has_wrapper(s: str) -> bool:
     return any(os.path.basename(v) == WRAPPER_NAME for v in programs(s))
+
+
+def quote(s: str) -> str:
+    if s and _SAFE.match(s):
+        return s
+    return "'" + s.replace("'", "'\"'\"'") + "'"
+
+
+def apply(options: str, wrapper: str, stock_icd: Optional[str] = None) -> Edit:
+    """The options with this plugin's wrapper in front of %command%, and XMX_STOCK_ICD next to a
+    VK_DRIVER_FILES (or VK_ICD_FILENAMES) of the game's (both kept: with XMX_STOCK_ICD alone xess-xmx-linux's
+    wrapper would add the system's Intel driver to the list as well). stock_icd: the value for XMX_STOCK_ICD when
+    it must differ from the driver variable's (only the Intel ICDs of a longer list); default: the same text."""
+    p = parse(options)
+    if p.problems:
+        raise EditError("launch options not understood: " + "; ".join(p.problems))
+    wtok = quote(wrapper)
+    if p.command is None:
+        if any(os.path.basename(w.value) == WRAPPER_NAME for w in p.words):
+            raise EditError("the launch options name %s without %%command%%" % WRAPPER_NAME)
+        # Steam adds options without %command% to the game's command line: the same as "%command% <options>"
+        head = wtok + " " + COMMAND
+        return Edit(head + (" " + options if options else ""), [wtok], False, True)
+    before = p.words[:p.command]
+    if any(os.path.basename(w.value) == WRAPPER_NAME for w in before):
+        return Edit(options, [], True, False)
+    for w in before:
+        if os.path.basename(w.value) in XMX_SCRIPTS:
+            raise EditError("the launch options already run xess-xmx-linux's %s directly; remove it first"
+                            % os.path.basename(w.value))
+    inserts: List[Tuple[int, str]] = []
+    added: List[str] = []
+    if STOCK_ICD not in p.assignments:
+        src = next((v for v in DRIVER_VARS if v in p.assignments), None)
+        if src:
+            w = p.words[p.assignments[src]]
+            raw = w.text[len(src) + 1:]
+            val = quote(stock_icd) if stock_icd else raw
+            if val and val not in ("''", '""'):
+                tok = STOCK_ICD + "=" + val
+                inserts.append((w.end, " " + tok))
+                added.append(tok)
+    inserts.append((p.words[p.command].start, wtok + " "))
+    added.append(wtok)
+    new = options
+    for pos, text in sorted(inserts, key=lambda t: t[0], reverse=True):
+        new = new[:pos] + text + new[pos:]
+    return Edit(new, added, True, True)
+
+
+def _span(s: str, w: Word, space_after: bool) -> Tuple[int, int]:
+    """The word with the one space that was put in with it."""
+    if space_after and w.end < len(s) and s[w.end] == " ":
+        return w.start, w.end + 1
+    if w.start > 0 and s[w.start - 1] == " ":
+        return w.start - 1, w.end
+    if w.end < len(s) and s[w.end] == " ":
+        return w.start, w.end + 1
+    return w.start, w.end
+
+
+def remove(options: str, added: Optional[List[str]] = None, had_command: bool = True) -> str:
+    """The options without this plugin's parts, also after the user edited the string: the wrapper, and an
+    XMX_STOCK_ICD the plugin added (from added; without that record: one equal to the game's driver variable)."""
+    p = parse(options)
+    if p.problems:
+        raise EditError("launch options not understood: " + "; ".join(p.problems))
+    limit = p.command if p.command is not None else len(p.words)
+    spans: List[Tuple[int, int]] = []
+    wrapper = False
+    for w in p.words[:limit]:
+        if os.path.basename(w.value) == WRAPPER_NAME:
+            spans.append(_span(options, w, True))
+            wrapper = True
+    idx = p.assignments.get(STOCK_ICD)
+    if idx is not None:
+        w = p.words[idx]
+        if added is not None:
+            ours = w.text in added
+        else:
+            src = next((p.words[p.assignments[v]] for v in DRIVER_VARS if v in p.assignments), None)
+            ours = wrapper and src is not None and \
+                w.value[len(STOCK_ICD) + 1:] == src.value[src.value.index("=") + 1:]
+        if ours:
+            spans.append(_span(options, w, False))
+    new = options
+    for a, b in sorted(spans, reverse=True):
+        new = new[:a] + new[b:]
+    if not had_command:
+        q = parse(new)
+        if q.command == 0 and not new[:q.words[0].start].strip():
+            rest = new[q.words[0].end:]
+            new = rest[1:] if rest.startswith(" ") else rest
+    return new
+
+
+def restore(current: str, applied: Optional[str], original: Optional[str], added: Optional[List[str]],
+            had_command: bool = True) -> str:
+    """Undo: the original string when the options are still the ones the plugin wrote, else remove()."""
+    if applied is not None and original is not None and current == applied:
+        return original
+    return remove(current, added, had_command)

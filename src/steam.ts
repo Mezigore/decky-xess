@@ -16,9 +16,9 @@ export function runningAppName(): string | null {
   return Router.MainRunningApp?.display_name ?? null;
 }
 
-/** A game's launch options as Steam has them; null when Steam does not answer. */
-export function readLaunchOptions(appId: number, timeoutMs = 3000): Promise<string | null> {
-  const cached = window.appDetailsStore?.GetAppDetails?.(appId);
+/** A game's launch options as Steam has them; null when Steam does not answer. fresh: ask Steam, not its cache. */
+export function readLaunchOptions(appId: number, timeoutMs = 3000, fresh = false): Promise<string | null> {
+  const cached = fresh ? null : window.appDetailsStore?.GetAppDetails?.(appId);
   if (cached && typeof cached.strLaunchOptions === "string") {
     return Promise.resolve(cached.strLaunchOptions);
   }
@@ -42,4 +42,11 @@ export function readLaunchOptions(appId: number, timeoutMs = 3000): Promise<stri
 /** Calls back when any game starts or stops. */
 export function onAppLifetime(cb: (appId: number, running: boolean) => void): Unregisterable {
   return SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n) => cb(n.unAppID, n.bRunning));
+}
+
+/** Writes a game's launch options and reads them back from Steam. */
+export async function writeLaunchOptions(appId: number, options: string): Promise<string | null> {
+  SteamClient.Apps.SetAppLaunchOptions(appId, options);
+  await new Promise((r) => setTimeout(r, 500));
+  return readLaunchOptions(appId, 3000, true);
 }

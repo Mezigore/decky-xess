@@ -1,0 +1,238 @@
+import hashlib
+import os
+import shutil
+import stat
+import zipfile
+
+import pytest
+
+from decky_xess import installer, package, shims
+from decky_xess.package import PACKAGE, Paths
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WRAPPER = os.path.join(ROOT, "bin", "decky-xess-run")
+TOP = PACKAGE["top"]
+
+FAKE_FILES = {
+    "xmx-stock.sh": ("#!/bin/bash\nexec \"$@\"\n", 0o755),
+    "layer/libVkLayer_xess_xmx.so": ("layer", 0o644),
+    "layer/VkLayer_xess_xmx.json": ("{}", 0o644),
+    "layer/gpu-ids.txt": ("xe3 0xb082\n", 0o644),
+    "igdext64.dll": ("MZ the shim IGDEXT_TRACE", 0o644),
+    "ControlLib.dll": ("MZ XESS_FG_LOG", 0o644),
+    "tools/proton-hook.py": ("# hook\n", 0o644),
+    "tools/cm-compile.sh": ("#!/bin/bash\n", 0o755),
+    "tools/get-igc.sh": ("#!/bin/bash\nmkdir -p \"$1/igc/neo/bin\" && printf '#!/bin/sh\\n' > \"$1/igc/neo/bin/ocloc\""
+                         " && chmod +x \"$1/igc/neo/bin/ocloc\"\n", 0o755),
+    "tools/get-xess.sh": ("#!/bin/bash\nmkdir -p \"$1/xess\" && echo v3.0.2 > \"$1/xess/VERSION\"\n", 0o755),
+}
+
+
+def make_release(path, files=FAKE_FILES, extra=None):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(zipfile.ZipInfo(TOP + "/"), b"")
+        for rel, (text, mode) in files.items():
+            info = zipfile.ZipInfo(TOP + "/" + rel)
+            info.external_attr = (0o100000 | mode) << 16
+            z.writestr(info, text)
+        for info, data in (extra or []):
+            z.writestr(info, data)
+    data = open(path, "rb").read()
+    return dict(PACKAGE, url="https://example.invalid/" + os.path.basename(path),
+                sha256=hashlib.sha256(data).hexdigest(), size=len(data))
+
+
+def copy_fetch(src):
+    calls = []
+
+    def fetch(url, dest, max_size):
+        calls.append(url)
+        shutil.copyfile(src, dest)
+    fetch.calls = calls
+    return fetch
+
+
+def test_setup_package(tmp_path):
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel)
+    paths = Paths(str(tmp_path / "home"))
+    fetch = copy_fetch(rel)
+    res = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)
+    pkg = paths.pkg_dir(spec)
+    assert res["dir"] == pkg and res["state"]["ready"]
+    assert res["fetched"] == ["tools/get-igc.sh", "tools/get-xess.sh"]
+    assert os.stat(os.path.join(pkg, "xmx-stock.sh")).st_mode & 0o111
+    assert not os.stat(os.path.join(pkg, "igdext64.dll")).st_mode & 0o111
+    assert os.access(paths.wrapper, os.X_OK)
+    # again: the archive is reused, nothing fetched twice
+    res = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)
+    assert res["fetched"] == [] and len(fetch.calls) == 1
+
+
+def test_wrong_digest_installs_nothing(tmp_path):
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel)
+    spec["sha256"] = "0" * 64
+    paths = Paths(str(tmp_path / "home"))
+    with pytest.raises(installer.SetupError, match="pinned 0000"):
+        installer.setup_package(paths, WRAPPER, spec=spec, fetch=copy_fetch(rel))
+    assert os.listdir(paths.downloads) == []
+    assert not os.path.exists(paths.pkg_root)
+
+
+@pytest.mark.parametrize("bad", ["../evil", "other-top/x", "/abs", "link"])
+def test_unpack_refuses_odd_archives(tmp_path, bad):
+    rel = str(tmp_path / "release.zip")
+    if bad == "link":
+        info = zipfile.ZipInfo(TOP + "/lnk")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        extra = [(info, "/etc/passwd")]
+    elif bad == "../evil":
+        extra = [(zipfile.ZipInfo(TOP + "/../evil"), "x")]
+    else:
+        extra = [(zipfile.ZipInfo(bad), "x")]
+    spec = make_release(rel, extra=extra)
+    with pytest.raises(installer.SetupError):
+        installer.unpack(rel, spec, str(tmp_path / "pkg"))
+    assert not os.path.exists(str(tmp_path / "pkg" / TOP))
+    assert not os.path.exists(str(tmp_path / "evil"))
+
+
+def test_failing_component_script(tmp_path):
+    files = dict(FAKE_FILES)
+    files["tools/get-igc.sh"] = ("#!/bin/bash\necho 'get-igc: download failed'\nexit 1\n", 0o755)
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel, files)
+    paths = Paths(str(tmp_path / "home"))
+    with pytest.raises(installer.SetupError, match="get-igc.sh failed.*download failed"):
+        installer.setup_package(paths, WRAPPER, spec=spec, fetch=copy_fetch(rel))
+
+
+def pkg_in(tree):
+    return tree.package(os.path.join(tree.home, ".local", "share", "decky-xess", "pkg"))
+
+
+def test_shim_and_undo_proton(tree):
+    pkg = pkg_in(tree)
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    f = os.path.join(tree.proton, shims.PROTON_IGDEXT)
+    stock = open(f, "rb").read()
+    assert installer.shim_proton(tree.proton, pkg, m) == []
+    assert shims.is_shim(f) and open(f + ".stock", "rb").read() == stock
+    st = shims.proton_state(tree.proton, pkg)
+    assert st["igdext"] == "shim" and st["hook"] == "ours" and st["stock_backup"]
+    hook = open(os.path.join(tree.proton, "user_settings.py")).read()
+    assert package.HOOK_MARK in hook and os.path.join(pkg, "tools", "proton-hook.py") in hook
+    compile(hook, "user_settings.py", "exec")
+    # twice: nothing new
+    n = len(m.actions)
+    installer.shim_proton(tree.proton, pkg, m)
+    assert len(m.actions) == n
+    log = installer.undo(installer.Manifest(m.path), tree.proton)
+    assert open(f, "rb").read() == stock and not os.path.exists(f + ".stock")
+    assert not os.path.exists(os.path.join(tree.proton, "user_settings.py"))
+    assert len(log) == 2 and installer.Manifest(m.path).actions == []
+
+
+def test_hook_runs_the_package_hook_and_the_users_settings(tree):
+    pkg = pkg_in(tree)
+    with open(os.path.join(pkg, "tools", "proton-hook.py"), "w") as f:
+        f.write("SETTINGS['from_hook'] = __name__\n")
+    u = os.path.join(tree.proton, "user_settings.py")
+    with open(u, "w") as f:
+        f.write("user_settings = {'PROTON_LOG': '1'}\n")
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    installer.shim_proton(tree.proton, pkg, m)
+    assert open(os.path.join(tree.proton, "user_settings.user.py")).read().startswith("user_settings = {'PROTON")
+    g = {"__file__": u}
+    exec(compile(open(u).read(), u, "exec"), g)
+    assert g["user_settings"] == {"from_hook": "xess_xmx_hook", "PROTON_LOG": "1"}
+    installer.undo(m)
+    assert open(u).read() == "user_settings = {'PROTON_LOG': '1'}\n"
+    assert not os.path.exists(os.path.join(tree.proton, "user_settings.user.py"))
+
+
+def test_other_installs_are_left_alone(tree):
+    pkg = pkg_in(tree)
+    other = tree.package(os.path.join(tree.root, "other"))
+    u = os.path.join(tree.proton, "user_settings.py")
+    with open(u, "w") as f:
+        f.write(installer.hook_text(other))
+    f = os.path.join(tree.proton, shims.PROTON_IGDEXT)
+    with open(f, "wb") as fh:
+        fh.write(b"MZ an older shim IGDEXT_")
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    notes = installer.shim_proton(tree.proton, pkg, m)
+    assert len(notes) == 2 and m.actions == []
+    assert shims.proton_state(tree.proton, pkg)["hook"] == "other"
+
+
+def test_proton_update_after_the_shim(tree):
+    pkg = pkg_in(tree)
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    f = os.path.join(tree.proton, shims.PROTON_IGDEXT)
+    installer.shim_proton(tree.proton, pkg, m)
+    with open(f, "wb") as fh:
+        fh.write(b"MZ Proton's new igdext")   # a Proton update puts its own file back
+    installer.shim_proton(tree.proton, pkg, m)   # switching on again
+    assert shims.is_shim(f) and open(f + ".stock", "rb").read() == b"MZ Proton's new igdext"
+    with open(f, "wb") as fh:
+        fh.write(b"MZ Proton's newer igdext")
+    installer.undo(m)
+    assert open(f, "rb").read() == b"MZ Proton's newer igdext" and not os.path.exists(f + ".stock")
+
+
+def test_shim_and_undo_prefix(tree):
+    pkg = pkg_in(tree)
+    cd = tree.compatdata(1091500)
+    sensitive = not os.path.exists(tree.home.upper())   # macOS folds case, Linux does not
+    # proton-cachyos makes a second spelling with its own igdext64.dll next to Proton's template folder
+    other = os.path.join(shims.system32(cd), "DriverStore" if sensitive else "driverstore",
+                         "FileRepository" if sensitive else "filerepository", "IGD_FAUX.INF_1")
+    os.makedirs(other)
+    with open(os.path.join(other, "igdext64.dll"), "wb") as fh:
+        fh.write(b"MZ prefix stock")
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    installer.shim_prefix(cd, pkg, m)
+    st = shims.prefix_state(cd)
+    assert st["shim"] and st["controllib"] == "package" and len(st["faux_dirs"]) == (2 if sensitive else 1)
+    made = os.path.join(shims.system32(cd), "driverstore", "filerepository", "igd_faux.inf_1")
+    if sensitive:
+        assert os.path.isfile(os.path.join(made, package.FAUX_MARK))
+    installer.undo(m, cd)
+    if sensitive:
+        assert not os.path.exists(made)
+    assert open(os.path.join(other, "igdext64.dll"), "rb").read() == b"MZ prefix stock"
+    assert not os.path.exists(os.path.join(shims.system32(cd), "ControlLib.dll"))
+
+
+def test_new_driver_store_folder_is_marked_and_removed(tree):
+    pkg = pkg_in(tree)
+    cd = tree.compatdata(1182900)
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    installer.shim_prefix(cd, pkg, m)
+    made = os.path.join(shims.system32(cd), "driverstore", "filerepository", "igd_faux.inf_1")
+    assert os.path.isfile(os.path.join(made, package.FAUX_MARK)) and shims.is_shim(os.path.join(made, "igdext64.dll"))
+    installer.undo(m, cd)
+    assert not os.path.exists(made)
+
+
+def test_prefix_not_ready(tree):
+    pkg = pkg_in(tree)
+    m = installer.Manifest(os.path.join(tree.root, "installed.json"))
+    with pytest.raises(installer.SetupError, match="start the game once"):
+        installer.shim_prefix(os.path.join(tree.root, "empty-compatdata"), pkg, m)
+
+
+def test_remove_package(tmp_path, tree):
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel)
+    paths = Paths(tree.home)
+    installer.setup_package(paths, WRAPPER, spec=spec, fetch=copy_fetch(rel))
+    m = installer.Manifest(paths.manifest)
+    installer.shim_proton(tree.proton, paths.pkg_dir(spec), m)
+    installer.shim_prefix(tree.compatdata(1091500), paths.pkg_dir(spec), m)
+    log = installer.remove_package(paths, installer.Manifest(paths.manifest))
+    assert not os.path.exists(paths.pkg_root) and not os.path.exists(paths.wrapper)
+    assert not shims.is_shim(os.path.join(tree.proton, shims.PROTON_IGDEXT))
+    assert installer.Manifest(paths.manifest).actions == [] and log

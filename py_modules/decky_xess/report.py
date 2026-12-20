@@ -102,6 +102,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["gpu"] = the_gpu and {"card": the_gpu["card"], "device": "0x%04x" % the_gpu["device"],
                               "generation": (gpu_ids or {}).get(the_gpu["device"])}
     rep["driver"] = {"source": drv["source"], "icds": drv["icds"], "icd": drv["icd"], "mesa": drv["mesa"],
+                     "icd_info": drv["icd_info"], "intel_icds": drv["intel_icds"],
                      "session_source": sess_src,
                      "session_layer": "VK_LAYER_XESS_xmx" in sess.get("VK_LOADER_LAYERS_ENABLE", "")}
     rep["support"] = driver.layer_support(drv, the_gpu, gpu_ids)

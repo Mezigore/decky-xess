@@ -105,3 +105,48 @@ export const listGames = callable<[], GameEntry[] | { error: string }>("list_gam
 export const gameReport = callable<[appid: number, launchOptions: string, running: boolean], Report>("game_report");
 export const getPluginSettings = callable<[], PluginSettings>("get_plugin_settings");
 export const setDevWrites = callable<[on: boolean], PluginSettings>("set_dev_writes");
+
+export interface Result {
+  error?: string;
+}
+
+export interface EnableResult extends Result {
+  options: string;
+  changed: boolean;
+  notes: string[];
+}
+
+export interface DisableResult extends Result {
+  options: string;
+  changed: boolean;
+}
+
+export interface ConfirmResult extends Result {
+  ok: boolean;
+  expected: string | null;
+  read_back: string;
+}
+
+export interface SetupResult extends Result {
+  dir: string;
+  fetched: string[];
+}
+
+export interface RemoveResult extends Result {
+  log: string[];
+}
+
+export const setupPackage = callable<[], SetupResult>("setup_package");
+export const removePackage = callable<[], RemoveResult>("remove_package");
+export const enableGame = callable<
+  [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean],
+  EnableResult
+>("enable_game");
+export const disableGame = callable<[appid: number, launchOptions: string, running: boolean], DisableResult>(
+  "disable_game",
+);
+export const confirmOptions = callable<[appid: number, readBack: string], ConfirmResult>("confirm_options");
+export const updateGameSettings = callable<
+  [appid: number, settings: Partial<GameSettings>, launchOptions: string],
+  GameSettings & Result
+>("update_game_settings");

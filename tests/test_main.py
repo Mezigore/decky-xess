@@ -33,12 +33,16 @@ def test_panel_calls(tree):
         rep = await p.game_report(1091500, "%command%", False)
         bad = await p.game_report("not a number", "", False)
         s0 = await p.get_plugin_settings()
+        refused = await p.enable_game(1091500, "", {}, False)
         s1 = await p.set_dev_writes(True)
         s2 = await p.get_plugin_settings()
-        return games, rep, bad, s0, s1, s2
+        no_pkg = await p.enable_game(1091500, "", {}, False)
+        return games, rep, bad, s0, s1, s2, refused, no_pkg
 
-    games, rep, bad, s0, s1, s2 = run(go())
+    games, rep, bad, s0, s1, s2, refused, no_pkg = run(go())
     assert [g["name"] for g in games][:2] == ["A Plague Tale: Requiem", "Cyberpunk 2077"]
     assert rep["found"] and rep["name"] == "Cyberpunk 2077"
     assert "error" in bad
     assert s0 == {"dev_writes": False} and s1 == s2 == {"dev_writes": True}
+    assert "writes are off" in refused["error"]
+    assert "error" in no_pkg   # no Intel GPU in the test tree (sysfs), no package: refused, nothing written
