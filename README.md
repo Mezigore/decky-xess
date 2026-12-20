@@ -30,6 +30,25 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
 
 Every change is behind the panel's "Developer: enable writes" switch, which is off by default.
 
+## Tested
+
+First device test, 2026-12-20: Acer Predator Atlas 8 (Arc B390, PCI ID 0xb082), Bazzite, the system's
+Mesa 26.3.2 as the session driver and a Mesa main build (27.0-devel, `c3d4571`) as the games' own
+`VK_DRIVER_FILES`; 35 W, 1920×1200, on the charger; one run per line.
+
+- Global mode: with its check forced to fail, Game Mode started without the layer and the reason was
+  recorded; with the check passing, Steam's environment had the layer. No short-session entries.
+- A Plague Tale: Requiem (DLSS only) with OptiScaler 0.9.5 and OptiPatcher v0.42: the game's DLSS
+  Quality ran as XeSS 2.0.2 on XMX (render 1280×800 to 1920×1200; the layer answered XeSS's
+  self-test; no image errors in the screenshots): 78.4 fps (1 % low 62.4). Same render size with
+  TAA: 84.5. XeSS forced to DP4a: 75.6 (XMX 3.7 % faster). The game's own settings (TAA, 85 % scale)
+  under the global mode: 71.5, against 70.9–71.0 before. Switching OptiScaler off put the launch
+  options back byte for byte and removed every file.
+- Cyberpunk 2077 under the global mode, nothing XeSS-related in its launch options: its XeSS
+  2.0.1.41 swapped for 2.0.2.68 for the run, XeSS on XMX, built-in benchmark 81.1 fps (1 % low 66.8).
+- God of War: 42.4 fps on the second run (the first, compiling shaders after the change, 39.6),
+  against 42.2 before; Horizon Zero Dawn: 47.8 (42.4–43.0 before, other conditions).
+
 ## Install
 
 There is no release yet. To try it: build the zip (`python3 tools/package.py`, or the `decky-xess`
@@ -131,6 +150,9 @@ pnpm build                 # dist/index.js
 python3 -m pytest -q       # backend tests (Python 3.9 or newer, pytest)
 python3 tools/package.py   # out/decky-xess.zip, the layout Decky installs
 ```
+
+`tools/steam-js.py` and `tools/panel-flow.py` drive Steam's JavaScript context and the plugin over
+SSH for device tests (they use Steam's CEF remote debugging, which Decky Loader turns on).
 
 The backend is plain Python without third-party modules (`py_modules/decky_xess/`); `main.py` is
 the Decky entry point; `bin/decky-xess-run` is the launch wrapper (bash). GitHub Actions builds the frontend and the zip, runs the tests on Python 3.9
