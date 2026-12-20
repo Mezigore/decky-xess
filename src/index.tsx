@@ -477,16 +477,28 @@ function AdvancedGame(props: {
   );
 }
 
+// kept outside the component: Decky mounts the panel again each time the Quick Access menu opens, and a
+// dropdown's menu opens outside it
+const remembered = { choice: RUNNING, advanced: false };
+
 function Content() {
   const [games, setGames] = useState<GameEntry[]>([]);
-  const [choice, setChoice] = useState<number>(RUNNING);
+  const [choice, setChoiceState] = useState<number>(remembered.choice);
+  const setChoice = (c: number) => {
+    remembered.choice = c;
+    setChoiceState(c);
+  };
   const [running, setRunning] = useState<number | null>(runningAppId());
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(false);
   const [optionsUnread, setOptionsUnread] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readOnly, setReadOnlyState] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvancedState] = useState(remembered.advanced);
+  const setAdvanced = (a: boolean) => {
+    remembered.advanced = a;
+    setAdvancedState(a);
+  };
   const [g, setG] = useState<GlobalStatus | null>(null);
   const [driver, setDriver] = useState(0);
   const [exeDir, setExeDir] = useState(0);

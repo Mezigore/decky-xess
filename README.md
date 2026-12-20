@@ -48,6 +48,10 @@ Mesa 26.3.2 as the session driver and a Mesa main build (27.0-devel, `c3d4571`) 
   TAA: 84.5. XeSS forced to DP4a: 75.6 (XMX 3.7 % faster). The game's own settings (TAA, 85 % scale)
   under the global mode: 71.5, against 70.9–71.0 before. Switching OptiScaler off put the launch
   options back byte for byte and removed every file.
+- Upscaler overlay (same day): in A Plague Tale: Requiem the line read
+  `DLSS -> XeSS 2.0.2 (XMX) · Quality · 1280×800 -> 1920×1200`, in Cyberpunk 2077
+  `XeSS 2.0.2.68 (XMX) · render size not reported`; Cyberpunk's benchmark gave 81.0 fps with the
+  line on (81.1 without).
 - Cyberpunk 2077 under the global mode, nothing XeSS-related in its launch options: its XeSS
   2.0.1.41 swapped for 2.0.2.68 for the run, XeSS on XMX, built-in benchmark 81.1 fps (1 % low 66.8).
 - God of War: 42.4 fps on the second run (the first, compiling shaders after the change, 39.6),
