@@ -1,0 +1,124 @@
+"""Everything the panel shows about one game, as plain data."""
+
+import os
+from typing import Callable, Dict, List, Optional
+
+from . import driver, gamefiles, gpu, launchopts, package, pe, session, shims, state, steam, verify
+
+XESS_LATEST_BELOW = "2.0.2.68"   # xess-xmx-linux swaps in the SDK's XeSS for a game's older than this
+
+
+class Context:
+    def __init__(self, home: str, paths: Optional[package.Paths] = None, steam_root: Optional[str] = None,
+                 sys_drm: str = gpu.SYS_DRM, system_icd: str = driver.SYSTEM_ICD, lib_dirs=driver.LIB_DIRS,
+                 proc: str = "/proc", journal: Optional[Callable[[float], List[str]]] = None):
+        self.home = home
+        self.paths = paths or package.Paths(home)
+        self._steam_root = steam_root
+        self.sys_drm = sys_drm
+        self.system_icd = system_icd
+        self.lib_dirs = lib_dirs
+        self.proc = proc
+        self.journal = journal
+
+    @property
+    def steam_root(self) -> Optional[str]:
+        if self._steam_root is None:
+            self._steam_root = steam.find_steam_root(self.home)
+        return self._steam_root
+
+
+def list_games(ctx: Context) -> List[Dict]:
+    if not ctx.steam_root:
+        return []
+    out = []
+    for g in steam.scan_games(ctx.steam_root):
+        p = g.get("proton") or {}
+        out.append({"appid": g["appid"], "name": g["name"], "proton": p.get("name") or None,
+                    "has_prefix": bool(g.get("compatdata"))})
+    return out
+
+
+def resolve_package(ctx: Context, launch_options: str) -> Dict:
+    """The package the panel describes: the plugin's own, else the one the launch options run, else one in the
+    home folder."""
+    own = ctx.paths.pkg_dir()
+    if os.path.isfile(os.path.join(own, "xmx-stock.sh")):
+        return {"dir": own, "managed": True}
+    script = launchopts.find_xmx_script(launch_options)
+    if script:
+        d = os.path.dirname(os.path.expanduser(script)) if script.startswith("~") else os.path.dirname(script)
+        if os.path.isfile(os.path.join(d, "xmx-stock.sh")):
+            return {"dir": d, "managed": False, "from": "launch options"}
+    found = package.find_packages(ctx.home)
+    if found:
+        return {"dir": found[-1], "managed": False, "from": "home folder"}
+    return {"dir": None, "managed": False}
+
+
+def xess_latest_check(files: Dict) -> Dict:
+    v = gamefiles.oldest_version(files["dlls"], "libxess.dll")
+    if files["anticheat"]:
+        return {"allowed": False, "reason": "anti-cheat found (%s)" % ", ".join(a["name"] for a in files["anticheat"]),
+                "version": v}
+    if not any(d["name"].lower() == "libxess.dll" for d in files["dlls"]):
+        return {"allowed": False, "reason": "the game has no libxess.dll", "version": None}
+    older = pe.older_than(v, XESS_LATEST_BELOW)
+    if older is None:
+        return {"allowed": False, "reason": "version of the game's libxess.dll unknown", "version": v}
+    if not older:
+        return {"allowed": False, "reason": "the game's XeSS %s is %s or newer" % (v, XESS_LATEST_BELOW), "version": v}
+    return {"allowed": True, "reason": "the game's XeSS %s is older than %s" % (v, XESS_LATEST_BELOW), "version": v}
+
+
+def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False) -> Dict:
+    appid = int(appid)
+    launch_options = launch_options or ""
+    rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
+    if not ctx.steam_root:
+        rep.update(found=False, error="Steam folder not found")
+        return rep
+    g = steam.find_game(ctx.steam_root, appid)
+    if not g:
+        rep.update(found=False, error="not installed in a Steam library")
+        return rep
+    rep.update(found=True, name=g["name"], install_path=g["install_path"], compatdata=g["compatdata"])
+    mapping = steam.compat_tool_mapping(ctx.steam_root)
+    rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
+
+    files = gamefiles.scan(g["install_path"])
+    rep["files"] = files
+    rep["xess_latest"] = xess_latest_check(files)
+
+    pkg = resolve_package(ctx, launch_options)
+    pst = package.state(pkg["dir"])
+    pst.update(managed=pkg["managed"], source=pkg.get("from"), pinned=package.PACKAGE["version"])
+    rep["package"] = pst
+    gpu_ids = package.read_gpu_ids(os.path.join(pkg["dir"], "layer", "gpu-ids.txt")) if pkg["dir"] else None
+
+    sess, sess_src = session.session_env(ctx.home, ctx.proc)
+    drv = driver.detect(launch_options, sess, ctx.home, ctx.system_icd, ctx.lib_dirs, package_dir=pkg["dir"])
+    the_gpu = gpu.intel_gpu(ctx.sys_drm)
+    rep["gpu"] = the_gpu and {"card": the_gpu["card"], "device": "0x%04x" % the_gpu["device"],
+                              "generation": (gpu_ids or {}).get(the_gpu["device"])}
+    rep["driver"] = {"source": drv["source"], "icds": drv["icds"], "icd": drv["icd"], "mesa": drv["mesa"],
+                     "session_source": sess_src,
+                     "session_layer": "VK_LAYER_XESS_xmx" in sess.get("VK_LOADER_LAYERS_ENABLE", "")}
+    rep["support"] = driver.layer_support(drv, the_gpu, gpu_ids)
+
+    xmx_script = launchopts.find_xmx_script(launch_options)
+    rep["route"] = ("plugin" if launchopts.has_wrapper(launch_options) else
+                    "manual" if xmx_script else "none")
+    rep["manual_script"] = xmx_script
+    p = launchopts.parse(launch_options)
+    rep["options_problems"] = p.problems
+
+    pdir = (g["proton"] or {}).get("dir")
+    rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
+    rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None
+
+    st = state.load_game(ctx.paths, appid)
+    rep["settings"] = st["settings"]
+    rep["state_options"] = st.get("options")
+    rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal)
+    return rep

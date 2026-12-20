@@ -1,0 +1,13 @@
+"AppState"
+{
+	"appid"		"1182900"
+	"universe"		"1"
+	"name"		"A Plague Tale: Requiem"
+	"StateFlags"		"4"
+	"installdir"		"APlagueTaleRequiem"
+	// a comment line
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+}

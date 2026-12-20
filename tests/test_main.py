@@ -1,0 +1,44 @@
+"""main.py as Decky runs it (api_version 1: an instance of Plugin, positional arguments), with a stand-in for
+Decky's own decky module."""
+
+import asyncio
+import importlib.util
+import logging
+import os
+import sys
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_plugin(home):
+    fake = types.ModuleType("decky")
+    fake.DECKY_USER_HOME = home
+    fake.DECKY_PLUGIN_DIR = ROOT
+    fake.logger = logging.getLogger("decky-test")
+    sys.modules["decky"] = fake
+    spec = importlib.util.spec_from_file_location("decky_xess_main", os.path.join(ROOT, "main.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.Plugin()
+
+
+def test_panel_calls(tree):
+    p = load_plugin(tree.home)
+    run = asyncio.get_event_loop().run_until_complete if sys.version_info < (3, 10) else asyncio.run
+
+    async def go():
+        await p._main()
+        games = await p.list_games()
+        rep = await p.game_report(1091500, "%command%", False)
+        bad = await p.game_report("not a number", "", False)
+        s0 = await p.get_plugin_settings()
+        s1 = await p.set_dev_writes(True)
+        s2 = await p.get_plugin_settings()
+        return games, rep, bad, s0, s1, s2
+
+    games, rep, bad, s0, s1, s2 = run(go())
+    assert [g["name"] for g in games][:2] == ["A Plague Tale: Requiem", "Cyberpunk 2077"]
+    assert rep["found"] and rep["name"] == "Cyberpunk 2077"
+    assert "error" in bad
+    assert s0 == {"dev_writes": False} and s1 == s2 == {"dev_writes": True}

@@ -57,3 +57,6 @@ cli/*
 cli/decky
 
 .direnv/
+# Python test environment
+.venv/
+.pytest_cache/

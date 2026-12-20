@@ -1,0 +1,13 @@
+"AppState"
+{
+	"appid"		"9000001"
+	"universe"		"1"
+	"name"		"Example Arena"
+	"StateFlags"		"4"
+	"installdir"		"ExampleArena"
+	// a comment line
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+}

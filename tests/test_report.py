@@ -1,0 +1,144 @@
+import json
+import os
+import time
+
+from decky_xess import package, report, session, state, verify
+
+
+def ctx_for(tree, sysicd, proc=None, journal=None):
+    proc = proc or os.path.join(tree.root, "proc")
+    os.makedirs(proc, exist_ok=True)
+    return report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0xb082"), system_icd=sysicd,
+                          proc=proc, journal=journal)
+
+
+def main_icd(tree):
+    return tree.icd("intel_icd.x86_64.json", "mesa-main/lib64/libvulkan_intel.so",
+                    "Mesa 27.0.0-devel (git-c3d4571baa)", where="mesa-main/icd.d")
+
+
+def test_cyberpunk_with_the_hand_made_route(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    main = main_icd(tree)
+    pkg = tree.package(tree.home)
+    opts = ("VK_DRIVER_FILES=%s XMX_STOCK_ICD=%s XESS=latest %s/xmx-stock.sh %%command%% --launcher-skip"
+            % (main, main, pkg))
+    r = report.game_report(ctx_for(tree, sysicd), 1091500, opts)
+    assert r["found"] and r["name"] == "Cyberpunk 2077"
+    assert r["driver"]["source"] == "launch options (VK_DRIVER_FILES)"
+    assert r["driver"]["mesa"]["version"] == "27.0.0-devel"
+    assert r["gpu"] == {"card": "card1", "device": "0xb082", "generation": "xe3"}
+    assert r["support"]["ok"] is True
+    assert r["route"] == "manual" and r["manual_script"].endswith("/xmx-stock.sh")
+    assert r["package"]["dir"] == pkg and not r["package"]["managed"] and r["package"]["source"] == "launch options"
+    assert r["xess_latest"] == {"allowed": True, "reason": "the game's XeSS 2.0.1.41 is older than 2.0.2.68",
+                                "version": "2.0.1.41"}
+    assert r["proton"]["name"] == "Proton - Experimental" and r["proton"]["configured"] == "proton_experimental"
+    assert r["proton_files"]["igdext"] == "stock" and r["proton_files"]["hook"] == "none"
+    assert r["prefix_files"]["ready"] and not r["prefix_files"]["shim"]
+    assert r["last_run"]["status"] == "never"
+    assert r["settings"] == state.DEFAULT_SETTINGS
+    json.dumps(r)   # what the frontend gets must be plain data
+
+
+def test_system_driver_without_package(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    r = report.game_report(ctx_for(tree, sysicd), 1182900, "")
+    assert r["driver"]["source"] == "system"
+    assert r["support"]["ok"] is None and "not installed" in r["support"]["reason"]
+    assert r["package"]["present"] is False
+    assert r["xess_latest"]["allowed"] is False and "no libxess.dll" in r["xess_latest"]["reason"]
+    assert r["proton"]["configured"] == "proton_10"
+
+
+def test_anticheat_blocks_newer_xess(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    r = report.game_report(ctx_for(tree, sysicd), 9000001, "%command%")
+    assert [a["name"] for a in r["files"]["anticheat"]] == ["EasyAntiCheat"]
+    assert r["xess_latest"]["allowed"] is False and "anti-cheat" in r["xess_latest"]["reason"]
+
+
+def test_session_driver_from_steam_process(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    sess_icd = tree.icd("intel_icd.x86_64.json", "sess/libvulkan_intel.so", "Mesa 26.1.2", where="sess")
+    proc = os.path.join(tree.root, "proc")
+    for pid, comm, env in (("17", "bash", b"VK_DRIVER_FILES=/wrong.json\0"),
+                           ("42", "steam", b"HOME=/h\0VK_DRIVER_FILES=" + sess_icd.encode() + b"\0X=1\0")):
+        os.makedirs(os.path.join(proc, pid))
+        with open(os.path.join(proc, pid, "comm"), "w") as f:
+            f.write(comm + "\n")
+        with open(os.path.join(proc, pid, "environ"), "wb") as f:
+            f.write(env)
+    r = report.game_report(ctx_for(tree, sysicd, proc=proc), 1091500, "%command%")
+    assert r["driver"]["source"] == "session (VK_DRIVER_FILES)"
+    assert r["driver"]["session_source"] == "Steam's environment"
+    assert r["driver"]["mesa"]["version"] == "26.1.2"
+
+
+def test_environment_d(tree):
+    d = os.path.join(tree.home, ".config", "environment.d")
+    os.makedirs(d)
+    with open(os.path.join(d, "50-xess-xmx.conf"), "w") as f:
+        f.write('# c\nVK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx"\nMESA=perf-26.3.2\nOTHER=1\n')
+    env, src = session.session_env(tree.home, proc=os.path.join(tree.root, "noproc"))
+    assert src == "environment.d"
+    assert env == {"VK_LOADER_LAYERS_ENABLE": "VK_LAYER_XESS_xmx", "MESA": "perf-26.3.2"}
+
+
+def test_unknown_game_and_list(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    ctx = ctx_for(tree, sysicd)
+    assert report.game_report(ctx, 12345, "")["found"] is False
+    games = report.list_games(ctx)
+    assert [g["appid"] for g in games] == [1182900, 1091500, 9000001, 264710]
+    assert games[1]["proton"] == "Proton - Experimental"
+
+
+def test_managed_package_wins(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    ctx = ctx_for(tree, sysicd)
+    tree.package(tree.home)
+    own = tree.package(ctx.paths.pkg_root)
+    r = report.game_report(ctx, 1091500, "")
+    assert r["package"]["dir"] == own and r["package"]["managed"] is True
+    assert r["support"]["ok"] is True
+
+
+def write_run(paths, appid, start, result="layer"):
+    os.makedirs(paths.runs, exist_ok=True)
+    with open(verify.run_path(paths, appid), "w") as f:
+        f.write("START=%d\nRESULT=%s\n" % (start, result))
+
+
+def test_last_run_states(tree):
+    paths = package.Paths(tree.home)
+    cd = tree.compatdata(1091500)
+    kdir = os.path.join(cd, "pfx", "drive_c", "igdext_kernels")
+    os.makedirs(kdir)
+    canary = os.path.join(kdir, "anv_canary")
+    with open(canary, "w") as f:
+        f.write("x")
+    now = time.time()
+    os.utime(canary, (now - 3600, now - 3600))
+    assert verify.last_run(1091500, cd, paths)["status"] == "xmx_other"
+    write_run(paths, 1091500, now - 60)
+    seen = []
+    r = verify.last_run(1091500, cd, paths, journal=lambda t: seen.append(t) or ["xess-xmx: xmx-stock: driver x"])
+    assert r["status"] == "no_canary" and seen == [int(now - 60)] and r["journal"]
+    os.utime(canary, (now, now))
+    assert verify.last_run(1091500, cd, paths)["status"] == "xmx"
+    with open(os.path.join(kdir, "compile_failed.txt"), "w") as f:
+        f.write("k1\n")
+    assert verify.last_run(1091500, cd, paths)["status"] == "compile_failed"
+    write_run(paths, 1091500, now, "unchanged: package missing")
+    r = verify.last_run(1091500, cd, paths)
+    assert r["status"] == "unchanged" and r["text"] == "started unchanged: package missing"
+
+
+def test_hook_log(tree):
+    paths = package.Paths(tree.home)
+    os.makedirs(paths.cache)
+    with open(os.path.join(paths.cache, "hook-1091500.log"), "w") as f:
+        f.write("start: XESS=latest\nswapped libxess.dll\n\n")
+    r = verify.last_run(1091500, None, paths)
+    assert r["hook_last"] == "swapped libxess.dll" and r["status"] == "never"

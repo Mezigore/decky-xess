@@ -1,0 +1,33 @@
+"libraryfolders"
+{
+	"0"
+	{
+		"path"		"@ROOT@/home/.local/share/Steam"
+		"label"		""
+		"contentid"		"1"
+		"totalsize"		"0"
+		"apps"
+		{
+			"228980"		"171624604"
+			"1091500"		"81445041657"
+			"1182900"		"53070236837"
+			"1493710"		"1542637202"
+		}
+	}
+	"1"
+	{
+		"path"		"@ROOT@/sdcard"
+		"label"		""
+		"contentid"		"2"
+		"totalsize"		"509089939456"
+		"apps"
+		{
+			"264710"		"7038266148"
+			"9000001"		"1000"
+		}
+	}
+	"2"
+	{
+		"path"		"@ROOT@/missing-library"
+	}
+}

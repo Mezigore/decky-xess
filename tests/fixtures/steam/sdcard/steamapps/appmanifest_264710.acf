@@ -1,0 +1,13 @@
+"AppState"
+{
+	"appid"		"264710"
+	"universe"		"1"
+	"name"		"Subnautica"
+	"StateFlags"		"4"
+	"installdir"		"Subnautica"
+	// a comment line
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+}

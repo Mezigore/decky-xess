@@ -1,11 +1,11 @@
 {
-  "name": "Example Plugin",
-  "author": "John Doe",
-  "flags": ["debug", "_root"],
+  "name": "decky-xess",
+  "author": "David Melikidze",
+  "flags": [],
   "api_version": 1,
   "publish": {
-    "tags": ["template", "root"],
-    "description": "Decky example plugin.",
-    "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
+    "tags": ["xess", "intel", "proton"],
+    "description": "XeSS on the XMX units of Intel Xe2/Xe3 GPUs, per game, through xess-xmx-linux. Installed from GitHub only.",
+    "image": "https://opengraph.githubassets.com/1/Mezigore/decky-xess"
   }
 }

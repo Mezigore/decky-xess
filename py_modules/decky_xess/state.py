@@ -1,0 +1,104 @@
+"""What the plugin keeps per game (its settings, the launch options before and after) and for itself."""
+
+import json
+import os
+import time
+from typing import Dict, Optional
+
+from .package import Paths
+from .sysutil import atomic_write
+
+FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
+DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False}
+
+
+def _read_json(path: str) -> Optional[Dict]:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def load_plugin_settings(paths: Paths) -> Dict:
+    data = _read_json(paths.settings) or {}
+    return {"dev_writes": bool(data.get("dev_writes", False))}
+
+
+def save_plugin_settings(paths: Paths, settings: Dict) -> None:
+    atomic_write(paths.settings, json.dumps(settings, indent=2, sort_keys=True) + "\n")
+
+
+def game_path(paths: Paths, appid: int) -> str:
+    return os.path.join(paths.games, "%d.json" % int(appid))
+
+
+def conf_path(paths: Paths, appid: int) -> str:
+    return os.path.join(paths.games, "%d.conf" % int(appid))
+
+
+def load_game(paths: Paths, appid: int) -> Dict:
+    data = _read_json(game_path(paths, appid)) or {}
+    s = dict(DEFAULT_SETTINGS)
+    s.update({k: v for k, v in (data.get("settings") or {}).items() if k in DEFAULT_SETTINGS})
+    data["settings"] = s
+    data.setdefault("options", None)
+    data["appid"] = int(appid)
+    return data
+
+
+def check_settings(settings: Dict) -> Dict:
+    out = dict(DEFAULT_SETTINGS)
+    out["xmx"] = bool(settings.get("xmx", False))
+    fg = int(settings.get("fg", 0) or 0)
+    if fg not in FG_CHOICES:
+        raise ValueError("frame generation must be one of %s (at most 4x)" % (FG_CHOICES,))
+    out["fg"] = fg
+    out["xess_latest"] = bool(settings.get("xess_latest", False))
+    return out
+
+
+def save_game(paths: Paths, data: Dict) -> None:
+    data = dict(data)
+    data["updated"] = time.time()
+    atomic_write(game_path(paths, data["appid"]), json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str) -> str:
+    """The file decky-xess-run reads at the game's start: one KEY=value per line, nothing to execute."""
+    if "\n" in pkg_dir or "\r" in pkg_dir:
+        raise ValueError("package path with a line break")
+    lines = [
+        "# decky-xess settings for app %d, written by the plugin and read by decky-xess-run" % int(appid),
+        "XMX=%d" % (1 if settings.get("xmx") else 0),
+        "PKG=%s" % pkg_dir,
+        "XESS_FG=%s" % (settings["fg"] if settings.get("fg") else ""),
+        "XESS=%s" % ("latest" if settings.get("xess_latest") else ""),
+    ]
+    path = conf_path(paths, appid)
+    atomic_write(path, "\n".join(lines) + "\n")
+    return path
+
+
+def read_conf(path: str) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def remove_game(paths: Paths, appid: int) -> None:
+    for p in (conf_path(paths, appid),):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass

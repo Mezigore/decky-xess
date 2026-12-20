@@ -1,99 +1,75 @@
-# Decky Plugin Template [![Chat](https://img.shields.io/badge/chat-on%20discord-7289da.svg)](https://deckbrew.xyz/discord)
+# decky-xess
 
-Reference example for using [decky-frontend-lib](https://github.com/SteamDeckHomebrew/decky-frontend-lib) (@decky/ui) in a [decky-loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin.
+A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that runs XeSS on the XMX
+units of Intel Xe2 and Xe3 GPUs (Lunar Lake, Battlemage, Panther Lake) per game, from Steam's Quick
+Access menu. It uses the community project
+[xess-xmx-linux](https://github.com/HHHHanasak1/xess-xmx-linux) and its Vulkan layer on the Mesa driver
+the game already uses.
 
-### **Please also refer to the [wiki](https://wiki.deckbrew.xyz/en/user-guide/home#plugin-development) for important information on plugin development and submissions/updates. currently documentation is split between this README and the wiki which is something we are hoping to rectify in the future.**  
+## How this code is written
 
-## Developers
+The code in this repository is written with an LLM coding assistant. David Melikidze reviews it and
+tests it on his own device.
 
-### Dependencies
+The Decky plugin store does not accept plugins with LLM-written code, so decky-xess is not in the
+store. It installs from GitHub only, through Decky's developer mode ("Install plugin from URL", or
+from a zip file).
 
-This template relies on the user having Node.js v16.14+ and `pnpm` (v9) installed on their system.  
-Please make sure to install pnpm v9 to prevent issues with CI during plugin submission.  
-`pnpm` can be downloaded from `npm` itself which is recommended.
+## Status
 
-#### Linux
+Early development; nothing here is released yet.
 
-```bash
-sudo npm i -g pnpm@9
+- **M1, the read-only panel** (done): for the running game, or one picked from the installed games,
+  it shows the Vulkan driver the game loads and its Mesa version, whether xess-xmx-linux's layer can
+  run XeSS on the XMX units with it (and why not), the game's XeSS, DLSS and FSR libraries with their
+  versions, anti-cheat found in the game folder, the xess-xmx-linux install and the result of the
+  game's last run. It changes nothing.
+- M2, XeSS on XMX per game (next): set up the pinned xess-xmx-linux release and switch the layer on
+  for one game.
+- Later: XeSS in place of DLSS or FSR through OptiScaler.
+
+## What the panel reads
+
+- Steam's libraries (`steamapps/libraryfolders.vdf`, `appmanifest_*.acf`), the game folder, its
+  Proton prefix (`compatdata/<appid>`) and the Proton that ran it last (`config_info`).
+- The driver: `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `XMX_STOCK_ICD` before `%command%` in the
+  game's launch options, else the same variables in Steam's environment, else the system's
+  `/usr/share/vulkan/icd.d/intel_icd.x86_64.json`. The Mesa version comes from the strings of the
+  library that ICD names; the GPU's PCI ID from `/sys/class/drm/card*/device/device`.
+- Support: xess-xmx-linux release 20261219 has layer tables for Mesa 26.1, 26.3 and 27.0 and serves
+  the GPU IDs in its `layer/gpu-ids.txt` (read from the installed package).
+- Library versions come from each DLL's version resource (`VS_FIXEDFILEINFO`).
+- After a run: `drive_c/igdext_kernels/anv_canary` and `compile_failed.txt` in the prefix,
+  `~/.cache/xess-xmx/hook-<appid>.log`, and xess-xmx-linux's `xess-xmx: xmx-stock:` lines in the
+  journal.
+
+## Requirements
+
+- An Intel GPU in xess-xmx-linux's list (Xe2 or Xe3) with Mesa 26.1, 26.3 or 27.0.
+- Steam installed natively (xess-xmx-linux does not support Flatpak Steam), Proton games.
+- Decky Loader with developer mode on.
+
+## Third-party software
+
+Nothing third-party is bundled. xess-xmx-linux (MIT) is downloaded at run time from its GitHub
+release, pinned by version and sha256 (`py_modules/decky_xess/package.py`); its own scripts then
+download Intel's graphics compiler and the XeSS SDK from Intel's GitHub releases, pinned by sha256 in
+those scripts.
+
+## Development
+
+```sh
+pnpm install
+pnpm build                 # dist/index.js
+python3 -m pytest -q       # backend tests (Python 3.9 or newer, pytest)
+python3 tools/package.py   # out/decky-xess.zip, the layout Decky installs
 ```
 
-If you would like to build plugins that have their own custom backends, Docker is required as it is used by the Decky CLI tool.
+The backend is plain Python without third-party modules (`py_modules/decky_xess/`); `main.py` is
+the Decky entry point. GitHub Actions builds the frontend and the zip, runs the tests on Python 3.9
+and 3.12, and runs shellcheck.
 
-### Making your own plugin
+## License
 
-1. You can fork this repo or utilize the "Use this template" button on Github.
-2. In your local fork/own plugin-repository run these commands:
-   1. ``pnpm i``
-   2. ``pnpm run build``
-   - These setup pnpm and build the frontend code for testing.
-3. Consult the [decky-frontend-lib](https://github.com/SteamDeckHomebrew/decky-frontend-lib) repository for ways to accomplish your tasks.
-   - Documentation and examples are still rough, 
-   - Decky loader primarily targets Steam Deck hardware so keep this in mind when developing your plugin.
-4. If using VSCodium/VSCode, run the `setup` and `build` and `deploy` tasks. If not using VSCodium etc. you can derive your own makefile or just manually utilize the scripts for these commands as you see fit.
-
-If you use VSCode or it's derivatives (we suggest [VSCodium](https://vscodium.com/)!) just run the `setup` and `build` tasks. It's really that simple.
-
-#### Other important information
-
-Everytime you change the frontend code (`index.tsx` etc) you will need to rebuild using the commands from step 2 above or the build task if you're using vscode or a derivative.
-
-Note: If you are receiving build errors due to an out of date library, you should run this command inside of your repository:
-
-```bash
-pnpm update @decky/ui --latest
-```
-
-### Backend support
-
-If you are developing with a backend for a plugin and would like to submit it to the [decky-plugin-database](https://github.com/SteamDeckHomebrew/decky-plugin-database) you will need to have all backend code located in ``backend/src``, with backend being located in the root of your git repository.
-When building your plugin, the source code will be built and any finished binary or binaries will be output to ``backend/out`` (which is created during CI.)
-If your buildscript, makefile or any other build method does not place the binary files in the ``backend/out`` directory they will not be properly picked up during CI and your plugin will not have the required binaries included for distribution.
-
-Example:  
-In our makefile used to demonstrate the CI process of building and distributing a plugin backend, note that the makefile explicitly creates the `out` folder (``backend/out``) and then compiles the binary into that folder. Here's the relevant snippet.
-
-```make
-hello:
-	mkdir -p ./out
-	gcc -o ./out/hello ./src/main.c
-```
-
-The CI does create the `out` folder itself but we recommend creating it yourself if possible during your build process to ensure the build process goes smoothly.
-
-Note: When locally building your plugin it will be placed into a folder called 'out' this is different from the concept described above.
-
-The out folder is not sent to the final plugin, but is then put into a ``bin`` folder which is found at the root of the plugin's directory.  
-More information on the bin folder can be found below in the distribution section below.
-
-### Distribution
-
-We recommend following the instructions found in the [decky-plugin-database](https://github.com/SteamDeckHomebrew/decky-plugin-database) on how to get your plugin up on the plugin store. This is the best way to get your plugin in front of users.
-You can also choose to do distribution via a zip file containing the needed files, if that zip file is uploaded to a URL it can then be downloaded and installed via decky-loader.
-
-Layout of a plugin zip ready for distribution:
-```
-pluginname-v1.0.0.zip (version number is optional but recommended for users sake)
-   |
-   pluginname/ <directory>
-   |  |  |
-   |  |  bin/ <directory> (optional)
-   |  |     |
-   |  |     binary (optional)
-   |  |
-   |  dist/ <directory> [required]
-   |      |
-   |      index.js [required]
-   | 
-   package.json [required]
-   plugin.json [required]
-   main.py {required if you are using the python backend of decky-loader: serverAPI}
-   README.md (optional but recommended)
-   LICENSE(.md) [required, filename should be roughly similar, suffix not needed]
-```
-
-Note regarding licenses: Including a license is required for the plugin store if your chosen license requires the license to be included alongside usage of source-code/binaries!
-
-Standard procedure for licenses is to have your chosen license at the top of the file, and to leave the original license for the plugin-template at the bottom. If this is not the case on submission to the plugin database, you will be asked to fix this discrepancy.
-
-We cannot and will not distribute your plugin on the Plugin Store if it's license requires it's inclusion but you have not included a license to be re-distributed with your plugin in the root of your git repository.
+BSD-3-Clause (see `LICENSE`), based on Steam Deck Homebrew's
+[decky-plugin-template](https://github.com/SteamDeckHomebrew/decky-plugin-template).

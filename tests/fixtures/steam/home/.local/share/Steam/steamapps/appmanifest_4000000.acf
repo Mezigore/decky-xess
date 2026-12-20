@@ -1,0 +1,13 @@
+"AppState"
+{
+	"appid"		"4000000"
+	"universe"		"1"
+	"name"		"Not Downloaded Yet"
+	"StateFlags"		"4"
+	"installdir"		"NotDownloadedYet"
+	// a comment line
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+}

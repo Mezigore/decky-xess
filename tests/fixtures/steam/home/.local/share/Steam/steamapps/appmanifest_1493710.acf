@@ -1,0 +1,13 @@
+"AppState"
+{
+	"appid"		"1493710"
+	"universe"		"1"
+	"name"		"Proton - Experimental"
+	"StateFlags"		"4"
+	"installdir"		"Proton - Experimental"
+	// a comment line
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+}
