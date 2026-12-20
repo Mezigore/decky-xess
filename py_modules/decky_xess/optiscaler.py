@@ -183,8 +183,11 @@ def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = 
 PROFILES = {
     "gow.exe": {"fakenvapi": True, "spoof": False, "api": "dx11",
                 "note": "God of War: fakenvapi for the DLSS inputs, no spoofing (OptiScaler's wiki)"},
-    "horizonzerodawn.exe": {"fakenvapi": True, "spoof": False, "api": "dx12",
-                            "note": "Horizon Zero Dawn: hides DLSS from other vendors (vendor lock)"},
+    # tested 2026-12-20 (exe 1.0.11.14): with fakenvapi and Dxgi=false the game never initialised DLSS; with
+    # Dxgi=true it offered DLSS and OptiScaler created XeSS
+    "horizonzerodawn.exe": {"fakenvapi": True, "spoof": True, "api": "dx12",
+                            "note": "Horizon Zero Dawn: DLSS shows only with GPU spoofing; foliage flicker was "
+                                    "reported on AMD and Intel (OptiScaler issue #38)"},
 }
 
 _NEEDLES = {

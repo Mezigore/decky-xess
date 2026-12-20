@@ -231,3 +231,18 @@ def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
     assert sorted(os.listdir(gdir)) == before
     spoof = optiscaler.ini_for(INI, False, spoof=True)
     assert optiscaler.ini_value(spoof, "Spoofing", "Dxgi") == "true"
+
+
+def test_proton_dxvk_that_hides_intel(tmp_path):
+    from decky_xess import shims
+    for name, data, hides in (("old", b"Detected XeSS usage, hiding Intel GPU Vendor", True),
+                              ("new", b"Detected XeSS usage ... Failed to get XeSS version info", False),
+                              ("none", b"plain dxgi", False)):
+        d = tmp_path / name / os.path.dirname(shims.DXVK_DXGI)
+        d.mkdir(parents=True)
+        (d / "dxgi.dll").write_bytes(b"MZ " + data)
+        assert shims.dxvk_hides_intel(str(tmp_path / name)) is hides
+    assert shims.dxvk_hides_intel(str(tmp_path / "missing")) is False
+    hzd = tmp_path / "HorizonZeroDawn.exe"
+    hzd.write_bytes(b"MZ D3D12CreateDevice")
+    assert optiscaler.plan_for(str(hzd))["spoof"] is True

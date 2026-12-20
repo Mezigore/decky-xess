@@ -90,3 +90,15 @@ def prefix_state(compatdata: str) -> Dict:
         controllib = "package" if file_contains(cl, CONTROLLIB_MARK) else "other"
     return {"dir": compatdata, "ready": bool(repos), "faux_dirs": faux,
             "shim": bool(shims) and all(is_shim(s) for s in shims), "controllib": controllib}
+
+
+DXVK_DXGI = os.path.join("files", "lib", "wine", "dxvk", "x86_64-windows", "dxgi.dll")
+
+
+def dxvk_hides_intel(proton_dir: str) -> bool:
+    """True for a Proton whose DXVK reports the Intel GPU as an AMD one whenever a libxess module is loaded, whatever
+    its version (DXVK before its XeSS version check, e.g. Proton 11.0's v2.7.1-504-g4ea31ab2: "Detected XeSS usage,
+    hiding Intel GPU Vendor"): XeSS then takes DP4a. Newer DXVK checks the version ("XeSS version info") and keeps
+    the Intel GPU for XeSS 2.0.2.68 and newer."""
+    f = os.path.join(proton_dir, DXVK_DXGI)
+    return file_contains(f, b"Detected XeSS usage") and not file_contains(f, b"XeSS version info")

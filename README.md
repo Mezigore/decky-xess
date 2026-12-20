@@ -57,6 +57,18 @@ Mesa 26.3.2 as the session driver and a Mesa main build (27.0-devel, `c3d4571`) 
 - God of War: 42.4 fps on the second run (the first, compiling shaders after the change, 39.6),
   against 42.2 before; Horizon Zero Dawn: 47.8 (42.4–43.0 before, other conditions).
 
+DLSS-only games, 2026-12-20 (OptiScaler 0.9.5, fakenvapi 1.4.1.0 from its archive):
+
+- A Plague Tale: Requiem with GPU spoofing (`Dxgi=true`) and without OptiPatcher: DLSS still offered,
+  and the shim's trace and the layer's self-test show XeSS on XMX (OptiScaler turns spoofing off
+  while XeSS starts).
+- God of War (DX11, Proton 11.0): with fakenvapi the game offered DLSS and its DLSS Quality ran as
+  XeSS through xess-xmx-linux's D3D11 bridge (1280×800 to 1920×1200, 48 fps against 42.2 native),
+  but on DP4a: Proton 11.0's DXVK reports the Intel GPU as AMD whenever a `libxess` module is loaded.
+  The plugin now detects such a Proton and refuses XeSS there instead of running it on DP4a.
+- Horizon Zero Dawn (DX12, Proton 11.0): with fakenvapi alone the game never initialised DLSS; with
+  `Dxgi=true` it offered DLSS and XeSS started, on DP4a for the same Proton reason.
+
 ## Install
 
 There is no release yet. To try it: build the zip (`python3 tools/package.py`, or the `decky-xess`

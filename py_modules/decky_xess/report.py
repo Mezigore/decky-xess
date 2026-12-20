@@ -6,7 +6,9 @@ from typing import Callable, Dict, List, Optional
 from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optiscaler, package, pe, session, shims, state, \
     steam, verify
 
-XESS_LATEST_BELOW = "2.0.2.68"   # xess-xmx-linux swaps in the SDK's XeSS for a game's older than this
+XESS_LATEST_BELOW = "2.0.2.68"
+PROTON_HIDES = ("this game's Proton reports the Intel GPU as AMD whenever XeSS loads (its DXVK): XeSS runs on DP4a. "
+                "Use Proton Experimental for this game")   # xess-xmx-linux swaps in the SDK's XeSS for a game's older than this
 
 
 class Context:
@@ -117,6 +119,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
 
     pdir = (g["proton"] or {}).get("dir")
     rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
+    rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None
 
     st = state.load_game(ctx.paths, appid)
@@ -164,6 +167,8 @@ def summary(rep: Dict) -> Dict:
         return {"state": "blocked", "text": "XMX is off: XeSS runs on DP4a"}
     if sup.get("ok") is False:
         return {"state": "blocked", "text": sup["reason"]}
+    if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject")):
+        return {"state": "blocked", "text": PROTON_HIDES}
     if not rep["has_xess"] and not s.get("inject"):
         return {"state": "none", "text": "This game has no XeSS" +
                 (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]

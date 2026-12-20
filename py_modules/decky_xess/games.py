@@ -218,6 +218,8 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
         raise WriteRefused(why)
     if rep["support"]["ok"] is not True:
         raise WriteRefused("XeSS on XMX is not available with this game's driver: " + rep["support"]["reason"])
+    if rep.get("proton_hides_intel"):
+        raise WriteRefused(report.PROTON_HIDES)
     cands = optiscaler.exe_candidates(rep["install_path"])
     exe_dir = opts.get("exe_dir")
     if exe_dir is None:
@@ -331,6 +333,8 @@ def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
             problems.append("XMX is off: this game's XeSS runs on DP4a")
         if rep["support"]["ok"] is False:
             problems.append(rep["support"]["reason"])
+        if rep.get("proton_hides_intel"):
+            problems.append(report.PROTON_HIDES)
         pf = rep.get("proton_files")
         if pf and pf["igdext"] == "stock":
             problems.append("%s has its own igdext64.dll back (an update?)" % pf["name"])
