@@ -42,16 +42,21 @@ class Plugin:
     async def get_plugin_settings(self):
         return await self._bg(state.load_plugin_settings, self.ctx.paths)
 
-    # --- writes (each refused unless the developer switch is on) ---
+    # --- writes (each refused in read-only mode) ---
 
-    async def set_dev_writes(self, on: bool):
+    async def set_read_only(self, on: bool):
         def save():
             s = state.load_plugin_settings(self.ctx.paths)
-            s["dev_writes"] = bool(on)
+            s["read_only"] = bool(on)
             state.save_plugin_settings(self.ctx.paths, s)
-            decky.logger.info("developer writes %s", "on" if on else "off")
+            decky.logger.info("read-only mode %s", "on" if on else "off")
             return s
         return await self._bg(save)
+
+    async def set_overlay(self, appid: int, launch_options: str, on: bool):
+        res = await self._bg(games.set_overlay, self.ctx, appid, launch_options or "", bool(on), WRAPPER_SRC)
+        decky.logger.info("set_overlay %s %s: %s", appid, on, res)
+        return res
 
     async def setup_package(self):
         res = await self._bg(games.setup_package, self.ctx, WRAPPER_SRC)

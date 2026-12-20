@@ -418,11 +418,12 @@ def undo(m: Manifest, scope: Optional[str] = None) -> List[str]:
 def remove_package(paths: Paths, m: Manifest) -> List[str]:
     """Everything the plugin set up: the changes in Steam's folders, the package, the wrapper, the download."""
     log = undo(m)
-    for d in (paths.pkg_root, paths.downloads):
+    for d in (paths.pkg_root, paths.downloads, os.path.join(paths.base, "lib")):
         if os.path.isdir(d):
             shutil.rmtree(d)
             log.append("removed " + d)
-    if os.path.isfile(paths.wrapper):
-        os.unlink(paths.wrapper)
-        log.append("removed " + paths.wrapper)
+    for p in (paths.wrapper, os.path.join(paths.bin, "decky-xess-global")):
+        if os.path.isfile(p):
+            os.unlink(p)
+            log.append("removed " + p)
     return log

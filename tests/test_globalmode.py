@@ -124,7 +124,8 @@ def test_enable_disable(g, tree):
     assert st["active"] and st["config"]["enabled"] and not st["restart_needed"]
 
     out = globalmode.disable(f, tree.steam, sd)
-    assert not os.path.exists(f.dropin) and not os.path.exists(f.path_unit) and not os.path.exists(f.lib)
+    assert not os.path.exists(f.dropin) and not os.path.exists(f.path_unit)
+    assert os.path.exists(f.cli)   # kept for the overlay of single games; remove_package deletes it
     assert shims.proton_state(tree.proton)["igdext"] == "stock" and not shims.prefix_state(tree.compatdata(1091500))["shim"]
     assert installer.Manifest(f.paths.manifest).scoped("global") == []
     assert "global XMX mode off" in open(f.session_env).read() and out["restart_needed"]
@@ -169,7 +170,7 @@ def test_games_inject_flow(g, tree, tmp_path):
     paths = g["paths"]
     ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
                          proc=os.path.join(tree.root, "noproc"))
-    state.save_plugin_settings(paths, {"dev_writes": True})
+    state.save_plugin_settings(paths, {"read_only": False})
     specs, fetch, runner = make_tools(tmp_path)
     games.setup_tools(ctx, fetch=fetch, runner=runner, specs=specs)
     plague(tree)

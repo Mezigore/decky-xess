@@ -15,6 +15,7 @@ import {
   DllInfo,
   EnableResult,
   GameEntry,
+  GlobalStatus,
   Report,
   confirmOptions,
   disableGame,
@@ -23,13 +24,20 @@ import {
   enableInject,
   gameReport,
   getPluginSettings,
+  globalDisable,
+  globalEnable,
+  globalStatus,
   launchCheck,
   listGames,
+  restartGameMode,
   runResult,
-  setDevWrites,
+  setOverlay,
+  setReadOnly,
+  setupPackage,
+  setupTools,
   updateGameSettings,
 } from "./backend";
-import { GlobalSection } from "./global";
+import { GlobalAdvanced } from "./global";
 import { onAppLifetime, readLaunchOptions, runningAppId, writeLaunchOptions } from "./steam";
 
 const RUNNING = -1;
@@ -204,70 +212,175 @@ async function writeAndConfirm(id: number, res: { options: string; changed: bool
   return null;
 }
 
-/** Per game: OptiScaler in place of DLSS/FSR, XMX through the wrapper when the global mode is off, settings. */
-function ChangesSection(props: { r: Report | null; running: number | null; dev: boolean; onChanged: () => void }) {
-  const { r, running, dev, onChanged } = props;
-  const [busy, setBusy] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [fg, setFg] = useState(0);
-  const [latest, setLatest] = useState(false);
-  const [exeDir, setExeDir] = useState(0);
-  const [patcher, setPatcher] = useState(false);
+type Act = (label: string, fn: () => Promise<string>) => Promise<void>;
 
+/** The four things a player needs: the status line and three switches. */
+function MainSection(props: {
+  r: Report | null;
+  g: GlobalStatus | null;
+  choice: number;
+  running: number | null;
+  exeDir: number;
+  patcher: boolean;
+  busy: string | null;
+  status: string | null;
+  act: Act;
+}) {
+  const { r, g, choice, running, exeDir, patcher, busy, status, act } = props;
+  const sum = r?.found ? r.summary : null;
+  const color =
+    sum?.state === "active" || sum?.state === "ready" ? "#6bd66b" : sum?.state === "none" ? undefined : "#ff6b6b";
+  const ac = r?.files?.anticheat ?? [];
+  const injectOn = !!r?.settings?.inject;
+  const overlayOn = !!r?.settings?.overlay;
+  const injectWhy = !r?.found
+    ? null
+    : ac.length
+      ? `Not with anti-cheat (${ac.map((a) => a.name).join(", ")}).`
+      : !r.has_dlss_fsr
+        ? r.has_xess
+          ? "The game has XeSS of its own."
+          : "The game has no DLSS or FSR."
+        : null;
+
+  const switchGlobal = (on: boolean) =>
+    act(on ? "Switching on…" : "Switching off…", async () => {
+      if (!g) return "No status yet.";
+      if (on && !g.package.ready) {
+        const s = await setupPackage();
+        if (s.error) return s.error;
+      }
+      const c = g.choices[choice] ?? g.choices[0];
+      const res = on ? await globalEnable({ kind: c.kind, icd: c.icd }) : await globalDisable();
+      return res.error ?? "Restart Game Mode to apply.";
+    });
+
+  const switchInject = (on: boolean) =>
+    act(on ? "Putting OptiScaler in…" : "Taking OptiScaler out…", async () => {
+      if (!r) return "No game.";
+      const id = r.appid;
+      if (on && !r.injection?.tools.optiscaler) {
+        const t = await setupTools();
+        if (t.error) return t.error;
+      }
+      const opts = await readLaunchOptions(id, 3000, true);
+      if (opts === null) return "Steam did not give the launch options; nothing changed.";
+      const res = on
+        ? await enableInject(id, opts, { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher }, id === running)
+        : await disableInject(id, opts, id === running);
+      if (res.error) return res.error;
+      const err = await writeAndConfirm(id, res, !on && res.changed);
+      if (err) return err;
+      return on ? "On: choose DLSS (or FSR) in the game's menu; it runs as XeSS." : "Off.";
+    });
+
+  const switchOverlay = (on: boolean) =>
+    act(on ? "Switching the line on…" : "Switching the line off…", async () => {
+      if (!r) return "No game.";
+      const id = r.appid;
+      const opts = await readLaunchOptions(id, 3000, true);
+      if (opts === null) return "Steam did not give the launch options; nothing changed.";
+      const res = await setOverlay(id, opts, on);
+      if (res.error) return res.error;
+      const err = await writeAndConfirm(id, res, !on && res.changed);
+      if (err) return err;
+      return on ? "From the game's next start (Shift+F12 hides it)." : "Off from the next start.";
+    });
+
+  return (
+    <PanelSection>
+      {sum && (
+        <PanelSectionRow>
+          <Field label={sum.text} focusable={true} highlightOnFocus={false}>
+            <span style={{ color, fontSize: "20px" }}>●</span>
+          </Field>
+        </PanelSectionRow>
+      )}
+      {g && (
+        <PanelSectionRow>
+          <ToggleField
+            label="XMX for every game"
+            description={
+              g.check?.ok === false && g.config.enabled
+                ? `Off in this session: ${g.check.reason}`
+                : g.restart_needed
+                  ? "Restart Game Mode to apply."
+                  : undefined
+            }
+            checked={g.config.enabled}
+            disabled={!!busy}
+            onChange={switchGlobal}
+          />
+        </PanelSectionRow>
+      )}
+      {g?.restart_needed && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={!!busy}
+            onClick={() =>
+              act("Restarting…", async () => {
+                const x = await restartGameMode();
+                return x.error ?? "Restarting Game Mode.";
+              })
+            }
+          >
+            Restart Game Mode
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      {r?.found && (
+        <PanelSectionRow>
+          <ToggleField
+            label="XeSS in place of DLSS/FSR"
+            description={injectOn ? undefined : injectWhy ?? undefined}
+            checked={injectOn}
+            disabled={!!busy || (!injectOn && !!injectWhy)}
+            onChange={switchInject}
+          />
+        </PanelSectionRow>
+      )}
+      {r?.found && (
+        <PanelSectionRow>
+          <ToggleField
+            label="Upscaler overlay"
+            description={overlayOn ? "A line in the bottom-right corner of this game." : undefined}
+            checked={overlayOn}
+            disabled={!!busy}
+            onChange={switchOverlay}
+          />
+        </PanelSectionRow>
+      )}
+      {(busy || status) && <Row label={busy ? "Working" : "Result"} desc={busy ?? status} />}
+    </PanelSection>
+  );
+}
+
+/** Advanced, per game: where OptiScaler goes, XMX for one game, frame generation, newer XeSS. */
+function AdvancedGame(props: {
+  r: Report;
+  running: number | null;
+  exeDir: number;
+  setExeDir: (i: number) => void;
+  patcher: boolean;
+  setPatcher: (v: boolean) => void;
+  busy: string | null;
+  act: Act;
+}) {
+  const { r, running, exeDir, setExeDir, patcher, setPatcher, busy, act } = props;
+  const [fg, setFg] = useState(r.settings?.fg ?? 0);
+  const [latest, setLatest] = useState(!!r.settings?.xess_latest);
   useEffect(() => {
-    setFg(r?.settings?.fg ?? 0);
-    setLatest(!!r?.settings?.xess_latest);
-    setPatcher(r?.settings?.inject ? !!r.settings.optipatcher : !!r?.injection?.optipatcher_listed);
-    setExeDir(0);
-    setStatus(null);
-  }, [r?.appid, r?.settings?.fg, r?.settings?.xess_latest, r?.settings?.inject]);
-
-  if (!dev || !r?.found) return null;
-
-  const act = async (label: string, fn: () => Promise<string>) => {
-    setBusy(label);
-    setStatus(null);
-    try {
-      setStatus(await fn());
-    } catch (e) {
-      setStatus(String(e));
-    } finally {
-      setBusy(null);
-      onChanged();
-    }
-  };
-
+    setFg(r.settings?.fg ?? 0);
+    setLatest(!!r.settings?.xess_latest);
+  }, [r.appid, r.settings?.fg, r.settings?.xess_latest]);
   const id = r.appid;
   const globalOn = !!r.global?.config.enabled;
   const xmxOn = !!r.settings?.xmx && r.route === "plugin";
   const injectOn = !!r.settings?.inject;
   const inj = r.injection;
-  const ac = r.files?.anticheat ?? [];
   const pkg = r.package;
   const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
-  const injectBlock = ac.length
-    ? `Anti-cheat found (${ac.map((a) => a.name).join(", ")}): no injection.`
-    : !inj?.tools.optiscaler
-      ? "Set up OptiScaler above first."
-      : !globalOn && !xmxOn
-        ? "Switch on XMX for every game (or XMX for this game) first: without XMX XeSS would run on DP4a."
-        : r.support?.ok !== true
-          ? r.support?.reason
-          : null;
-
-  const switchInject = (on: boolean) =>
-    act(on ? "Putting OptiScaler in…" : "Taking OptiScaler out…", async () => {
-      const opts = await readLaunchOptions(id, 3000, true);
-      if (opts === null) return "Steam did not give the launch options; nothing changed.";
-      const res = on
-        ? await enableInject(id, opts, { exe_dir: inj?.candidates[exeDir]?.dir, optipatcher: patcher }, id === running)
-        : await disableInject(id, opts, id === running);
-      if (res.error) return res.error;
-      const err = await writeAndConfirm(id, res, !on && res.changed);
-      if (err) return err;
-      return (on ? "OptiScaler is in: choose DLSS (or FSR) in the game's menu; it runs as XeSS on XMX. " : "OptiScaler is out. ") +
-        (res.notes ?? []).join(" ");
-    });
 
   const switchXmx = (on: boolean) =>
     act(on ? "Switching on…" : "Switching off…", async () => {
@@ -280,7 +393,7 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
       const err = await writeAndConfirm(id, res, !on && res.changed);
       if (err) return err;
       const notes = on && (res as EnableResult).notes?.length ? ` ${(res as EnableResult).notes.join(" ")}` : "";
-      return (on ? `XeSS on XMX is on for ${r.name} from its next start.` : `XeSS on XMX is off for ${r.name}.`) + notes;
+      return (on ? `XMX for ${r.name} only: on from its next start.` : "Off.") + notes;
     });
 
   const saveSettings = (next: { fg: number; xess_latest: boolean }) => {
@@ -295,24 +408,11 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
 
   return (
     <PanelSection title="This game">
-      <PanelSectionRow>
-        <ToggleField
-          label="XeSS in place of DLSS or FSR"
-          description={
-            injectOn
-              ? `OptiScaler in ${short(inj?.dir ?? r.settings?.inject_dir, r.home)}${r.settings?.optipatcher ? " with OptiPatcher" : ""}.`
-              : injectBlock ?? "OptiScaler as the game's dxgi.dll, set to XeSS, GPU spoofing off, frame generation off."
-          }
-          checked={injectOn}
-          disabled={!!busy || (!injectOn && !!injectBlock)}
-          onChange={switchInject}
-        />
-      </PanelSectionRow>
-      {!injectOn && !injectBlock && inj && inj.candidates.length > 0 && (
+      {!injectOn && inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
             <DropdownItem
-              label="Game folder"
+              label="OptiScaler's folder"
               description="Where the game's executable is: OptiScaler goes next to it."
               rgOptions={inj.candidates.map((c, i) => ({ data: i, label: `${c.dir || "."}/${c.exe}` }))}
               selectedOption={exeDir}
@@ -325,7 +425,7 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
               label="OptiPatcher"
               description={
                 inj.optipatcher_listed
-                  ? "This game is in OptiPatcher's list: DLSS appears in its menu without GPU spoofing."
+                  ? "In OptiPatcher's list: DLSS appears without GPU spoofing."
                   : "Not in the plugin's list of OptiPatcher games."
               }
               checked={patcher}
@@ -341,7 +441,7 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
             label="XMX for this game only"
             description={
               xmxOn || canXmx
-                ? "Through xess-xmx-linux's xmx-stock.sh in this game's launch options (when XMX for every game is off)."
+                ? "Through xess-xmx-linux's xmx-stock.sh in this game's launch options."
                 : r.route === "manual"
                   ? "The launch options run xess-xmx-linux's own wrapper; take it out first."
                   : !pkg?.managed || !pkg?.ready
@@ -352,18 +452,6 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
             disabled={!!busy || (!xmxOn && !canXmx)}
             onChange={switchXmx}
           />
-        </PanelSectionRow>
-      )}
-      {(xmxOn || injectOn) && (r.proton_files?.igdext === "stock" || (r.prefix_files && !r.prefix_files.shim)) && (
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            disabled={!!busy}
-            description="Proton's own igdext64.dll is back (a Proton update?): XeSS cannot reach XMX until the shim is in place again."
-            onClick={() => (injectOn ? switchInject(true) : switchXmx(true))}
-          >
-            Put the shim back
-          </ButtonItem>
         </PanelSectionRow>
       )}
       <PanelSectionRow>
@@ -385,7 +473,6 @@ function ChangesSection(props: { r: Report | null; running: number | null; dev: 
           onChange={(v) => saveSettings({ fg, xess_latest: v })}
         />
       </PanelSectionRow>
-      {(busy || status) && <Row label={busy ? "Working" : "Result"} desc={busy ?? status} />}
     </PanelSection>
   );
 }
@@ -398,15 +485,33 @@ function Content() {
   const [loading, setLoading] = useState(false);
   const [optionsUnread, setOptionsUnread] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dev, setDev] = useState(false);
+  const [readOnly, setReadOnlyState] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [g, setG] = useState<GlobalStatus | null>(null);
+  const [driver, setDriver] = useState(0);
+  const [exeDir, setExeDir] = useState(0);
+  const [patcher, setPatcher] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
   const appId = choice === RUNNING ? running : choice;
 
+  const loadGlobal = async () => {
+    const s = await globalStatus();
+    if (s.error) return;
+    setG(s);
+    const i = s.choices.findIndex(
+      (c) => c.kind === s.config.driver.kind && (c.kind === "system" || c.icd === s.config.driver.icd),
+    );
+    if (s.config.enabled) setDriver(i >= 0 ? i : 0);
+  };
+
   useEffect(() => {
-    getPluginSettings().then((s) => setDev(!!s.dev_writes));
-    listGames().then((g) => {
-      if (Array.isArray(g)) setGames(g);
-      else setError(g.error);
+    getPluginSettings().then((s) => setReadOnlyState(!!s.read_only));
+    loadGlobal();
+    listGames().then((x) => {
+      if (Array.isArray(x)) setGames(x);
+      else setError(x.error);
     });
     const reg = onAppLifetime(() => setTimeout(() => setRunning(runningAppId()), 500));
     return () => reg.unregister();
@@ -414,6 +519,7 @@ function Content() {
 
   const refresh = useCallback(async () => {
     setError(null);
+    loadGlobal();
     if (appId == null) {
       setReport(null);
       return;
@@ -435,11 +541,29 @@ function Content() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+  useEffect(() => {
+    setExeDir(0);
+    setPatcher(!!report?.injection?.optipatcher_listed);
+    setStatus(null);
+  }, [report?.appid]);
 
-  const runningName = games.find((g) => g.appid === running)?.name;
+  const act: Act = async (label, fn) => {
+    setBusy(label);
+    setStatus(null);
+    try {
+      setStatus(await fn());
+    } catch (e) {
+      setStatus(String(e));
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  const runningName = games.find((x) => x.appid === running)?.name;
   const options = [
     { data: RUNNING, label: running ? `Running: ${runningName ?? running}` : "Running game (none)" },
-    ...games.map((g) => ({ data: g.appid, label: g.name })),
+    ...games.map((x) => ({ data: x.appid, label: x.name })),
   ];
 
   return (
@@ -454,40 +578,71 @@ function Content() {
           />
         </PanelSectionRow>
         {error && <Row label="Error" desc={error} />}
-        {optionsUnread && <Row label="Launch options" desc="Steam did not answer: shown as empty." />}
         {appId == null && <Row label="No game" desc="Start a game or pick one above." />}
         {report && !report.found && <Row label="Not found" desc={report.error} />}
       </PanelSection>
-      {report && report.found && (
-        <>
-          <DriverSection r={report} />
-          <GameSection r={report} />
-          <PackageSection r={report} />
-          <LastRunSection r={report} />
-        </>
-      )}
-      <ChangesSection r={report} running={running} dev={dev} onChanged={refresh} />
-      <GlobalSection dev={dev} onChanged={refresh} />
-      <PanelSection title="Developer">
-        <PanelSectionRow>
-          <ToggleField
-            label="Developer: enable writes"
-            description="Off by default. Lets the plugin download xess-xmx-linux and OptiScaler, change files in Protons, prefixes and game folders, Game Mode's environment, and launch options."
-            checked={dev}
-            onChange={async (v) => {
-              const s = await setDevWrites(v);
-              setDev(!!s.dev_writes);
-            }}
-          />
-        </PanelSectionRow>
-      </PanelSection>
+      <MainSection
+        r={report}
+        g={g}
+        choice={driver}
+        running={running}
+        exeDir={exeDir}
+        patcher={patcher}
+        busy={busy}
+        status={status}
+        act={act}
+      />
       <PanelSection>
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => refresh()} disabled={loading}>
-            {loading ? "Reading…" : "Refresh"}
+          <ButtonItem layout="below" onClick={() => setAdvanced(!advanced)}>
+            {advanced ? "Advanced ▾" : "Advanced ▸"}
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+      {advanced && (
+        <>
+          {report && report.found && (
+            <AdvancedGame
+              r={report}
+              running={running}
+              exeDir={exeDir}
+              setExeDir={setExeDir}
+              patcher={patcher}
+              setPatcher={setPatcher}
+              busy={busy}
+              act={act}
+            />
+          )}
+          {g && <GlobalAdvanced st={g} choice={driver} setChoice={setDriver} onChanged={refresh} />}
+          {report && report.found && (
+            <>
+              <DriverSection r={report} />
+              <GameSection r={report} />
+              <PackageSection r={report} />
+              <LastRunSection r={report} />
+            </>
+          )}
+          <PanelSection title="Plugin">
+            {optionsUnread && <Row label="Launch options" desc="Steam did not answer: shown as empty." />}
+            <PanelSectionRow>
+              <ToggleField
+                label="Read-only mode"
+                description="The plugin only reads: every switch is refused. Off by default."
+                checked={readOnly}
+                onChange={async (v) => {
+                  const s = await setReadOnly(v);
+                  setReadOnlyState(!!s.read_only);
+                }}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={() => refresh()} disabled={loading}>
+                {loading ? "Reading…" : "Refresh"}
+              </ButtonItem>
+            </PanelSectionRow>
+          </PanelSection>
+        </>
+      )}
     </>
   );
 }

@@ -49,6 +49,7 @@ export interface GameSettings {
   inject: boolean;
   inject_dir: string;
   optipatcher: boolean;
+  overlay: boolean;
 }
 
 export interface Report {
@@ -99,17 +100,21 @@ export interface Report {
   last_run?: LastRun;
   global?: GlobalState;
   injection?: Injection;
+  has_dlss_fsr?: boolean;
+  has_xess?: boolean;
+  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string };
 }
 
 export interface PluginSettings {
-  dev_writes: boolean;
+  read_only: boolean;
   error?: string;
 }
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
 export const gameReport = callable<[appid: number, launchOptions: string, running: boolean], Report>("game_report");
 export const getPluginSettings = callable<[], PluginSettings>("get_plugin_settings");
-export const setDevWrites = callable<[on: boolean], PluginSettings>("set_dev_writes");
+export const setReadOnly = callable<[on: boolean], PluginSettings>("set_read_only");
+export const setOverlay = callable<[appid: number, launchOptions: string, on: boolean], EnableResult>("set_overlay");
 
 export interface Result {
   error?: string;

@@ -24,11 +24,15 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
   of Game Mode, on the system's Mesa or a driver you pick.
 - **XeSS in place of DLSS or FSR** per game: OptiScaler as the game's `dxgi.dll`, set to XeSS on XMX.
 - **XMX for one game** through xess-xmx-linux's `xmx-stock.sh`, when the global mode is off.
+- **Upscaler overlay** per game: one line in the bottom-right corner, e.g.
+  `DLSS→XeSS 2.0.2 (XMX) · Quality · 1280×800 → 1920×1200`.
 - **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS
   and FSR libraries, anti-cheat, and the result of its last run. After each run a notice says whether
   XeSS ran on XMX; at a start, what keeps it from XMX.
 
-Every change is behind the panel's "Developer: enable writes" switch, which is off by default.
+The panel's main view has one status line and three switches (XMX for every game, XeSS in place of
+DLSS/FSR, the overlay); everything else is under **Advanced**, closed by default, including a
+read-only mode (off by default) in which the plugin changes nothing.
 
 ## Tested
 
@@ -57,7 +61,7 @@ from ZIP file". Releases built by CI will give a URL for "Install plugin from UR
 
 ## What the plugin changes
 
-Nothing until "Developer: enable writes" is on. Everything it downloads is pinned by version and
+Nothing until you use a switch (and nothing in read-only mode). Everything it downloads is pinned by version and
 sha256 and checked before use; everything it changes in Steam's folders is listed in
 `~/.local/share/decky-xess/installed.json` and undone file by file (a file goes back only when it is
 still the one the plugin wrote).
@@ -93,6 +97,17 @@ still the one the plugin wrote).
    `VK_DRIVER_FILES=<icd> intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=<file> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
 5. **XMX for one game**: the shim in that game's Proton and prefix, the wrapper in its launch
    options with `XMX_STOCK_ICD=` next to a `VK_DRIVER_FILES=` of the game's own.
+
+6. **Upscaler overlay** for a game: the launch wrapper in its launch options; at the game's start it
+   loads MangoHud in the game (`MANGOHUD=1`) with the plugin's own config
+   (`~/.local/share/decky-xess/run/overlay.conf`: `legacy_layout=0`, `position=bottom-right`, one
+   `exec` line, which MangoHud runs again at each sampling) and starts an updater that keeps
+   `run/overlay-<appid>.txt` current while the game runs. Steam's performance overlay (mangoapp, its
+   own config) is left alone; Shift+F12 hides the line. Its sources: for a game with OptiScaler,
+   OptiScaler's log (render and display resolution, quality, XeSS version; its own FPS overlay shows
+   no resolution); for a game with its own XeSS, the XeSS version only, as nothing reports its
+   resolutions ("render size not reported"); XMX or DP4a from the layer's self-test answer.
+   Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
 **No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in
 this start (XMX off in the session, package or compiler missing, Proton's own `igdext64.dll` back

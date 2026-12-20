@@ -18,14 +18,17 @@ def ctx(tree):
 
 
 def writes_on(ctx):
-    state.save_plugin_settings(ctx.paths, {"dev_writes": True})
+    state.save_plugin_settings(ctx.paths, {"read_only": False})
 
 
-def test_writes_off_by_default(ctx):
-    with pytest.raises(games.WriteRefused, match="writes are off"):
+def test_read_only_mode_refuses(ctx):
+    state.save_plugin_settings(ctx.paths, {"read_only": True})
+    with pytest.raises(games.WriteRefused, match="read-only"):
         games.enable(ctx, 1091500, "", {}, WRAPPER)
-    with pytest.raises(games.WriteRefused, match="writes are off"):
+    with pytest.raises(games.WriteRefused, match="read-only"):
         games.setup_package(ctx, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="read-only"):
+        games.set_overlay(ctx, 1091500, "", True, WRAPPER)
     assert not os.path.exists(ctx.paths.manifest)
 
 
@@ -43,7 +46,7 @@ def test_enable_confirm_disable(ctx, tree):
     assert shims.prefix_state(tree.compatdata(1091500))["shim"]
     c = state.read_conf(state.conf_path(ctx.paths, 1091500))
     assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest", "INJECT": "0",
-                 "INJECT_DIR": "", "REQUIRE_XMX": "1"}
+                 "INJECT_DIR": "", "REQUIRE_XMX": "1", "OVERLAY": "0"}
     assert games.enabled_games(ctx) == [1091500]
 
     assert games.confirm(ctx, 1091500, orig)["ok"] is False      # Steam did not take it

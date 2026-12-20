@@ -135,4 +135,32 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
         if injected else [],
         "log": optiscaler.log_summary(injected),
     }
+    fams = {d["family"] for d in files["dlls"]}
+    rep["has_dlss_fsr"] = bool(fams & {"dlss", "fsr"})
+    rep["has_xess"] = "xess" in fams
+    rep["summary"] = summary(rep)
     return rep
+
+
+def summary(rep: Dict) -> Dict:
+    """The one status line of the panel's main view: ready, active in the last run, or why not."""
+    g, s, sup, lr = rep["global"], rep["settings"], rep["support"], rep["last_run"]
+    chk = g.get("check") or {}
+    if g["config"]["enabled"] and chk.get("ok") is False:
+        return {"state": "blocked", "text": "XMX is off in this session: %s" % chk.get("reason")}
+    if not g["active"] and not s.get("xmx"):
+        if g["config"]["enabled"]:
+            return {"state": "blocked", "text": "Restart Game Mode to switch XMX on"}
+        return {"state": "blocked", "text": "XMX is off: XeSS runs on DP4a"}
+    if sup.get("ok") is False:
+        return {"state": "blocked", "text": sup["reason"]}
+    if not rep["has_xess"] and not s.get("inject"):
+        return {"state": "none", "text": "This game has no XeSS" +
+                (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]
+                 else "")}
+    st = lr.get("status")
+    if st == "xmx":
+        return {"state": "active", "text": "XeSS on XMX: active in the last run"}
+    if st in ("no_canary", "compile_failed", "refused"):
+        return {"state": "failed", "text": "Last run: " + lr["text"]}
+    return {"state": "ready", "text": "XeSS on XMX: ready"}

@@ -10,7 +10,7 @@ from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
 DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
-                    "optipatcher": False}
+                    "optipatcher": False, "overlay": False}
 
 
 def _read_json(path: str) -> Optional[Dict]:
@@ -23,8 +23,9 @@ def _read_json(path: str) -> Optional[Dict]:
 
 
 def load_plugin_settings(paths: Paths) -> Dict:
+    """read_only: the plugin changes nothing (Advanced; off by default)."""
     data = _read_json(paths.settings) or {}
-    return {"dev_writes": bool(data.get("dev_writes", False))}
+    return {"read_only": bool(data.get("read_only", False))}
 
 
 def save_plugin_settings(paths: Paths, settings: Dict) -> None:
@@ -60,6 +61,7 @@ def check_settings(settings: Dict) -> Dict:
     out["inject"] = bool(settings.get("inject", False))
     out["inject_dir"] = str(settings.get("inject_dir") or "")
     out["optipatcher"] = bool(settings.get("optipatcher", False))
+    out["overlay"] = bool(settings.get("overlay", False))
     if "\n" in out["inject_dir"]:
         raise ValueError("game folder with a line break")
     return out
@@ -85,6 +87,7 @@ def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_x
         "INJECT=%d" % (1 if settings.get("inject") else 0),
         "INJECT_DIR=%s" % (settings.get("inject_dir") or ""),
         "REQUIRE_XMX=%d" % (1 if require_xmx else 0),
+        "OVERLAY=%d" % (1 if settings.get("overlay") else 0),
     ]
     path = conf_path(paths, appid)
     atomic_write(path, "\n".join(lines) + "\n")

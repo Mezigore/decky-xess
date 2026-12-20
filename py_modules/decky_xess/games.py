@@ -4,14 +4,14 @@ FSR), for every game (the global XMX mode), and the downloads.
 Only the frontend can write Steam's launch options (SteamClient.Apps.SetAppLaunchOptions). So a switch that
 changes them has two steps: the functions here do the file work, keep what they did in the game's state and
 return the new string; the frontend writes it, reads it back and passes that to confirm(). Every write here needs
-the developer switch ("enable writes"), which is off by default."""
+that the read-only mode (Advanced, off by default) is off."""
 
 import glob
 import json
 import os
 from typing import Dict, List, Optional
 
-from . import globalmode, installer, launchopts, optiscaler, report, session, state, verify
+from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, verify
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
 
@@ -21,8 +21,8 @@ class WriteRefused(RuntimeError):
 
 
 def require_writes(ctx: report.Context) -> None:
-    if not state.load_plugin_settings(ctx.paths)["dev_writes"]:
-        raise WriteRefused("writes are off: switch on \"Developer: enable writes\" first")
+    if state.load_plugin_settings(ctx.paths)["read_only"]:
+        raise WriteRefused("read-only mode is on (Advanced): the plugin changes nothing")
 
 
 def _intel_first64(icds: List[Dict]) -> List[str]:
@@ -83,6 +83,34 @@ def _write_conf(ctx: report.Context, appid: int, s: Dict) -> None:
     state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=True)
 
 
+# --- the upscaler line in the game's corner ------------------------------------------------------------------------
+
+def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, wrapper_src: str) -> Dict:
+    """The upscaler line for one game, from its next start: the launch wrapper starts MangoHud with the plugin's
+    config and the updater. Switching it off takes the wrapper out again when nothing else needs it."""
+    require_writes(ctx)
+    st = state.load_game(ctx.paths, appid)
+    s = state.check_settings(dict(st["settings"], overlay=bool(on)))
+    if on:
+        rep = report.game_report(ctx, appid, launch_options)
+        if not rep.get("found"):
+            raise WriteRefused(rep.get("error") or "game not found")
+        installer.install_wrapper(wrapper_src, ctx.paths)
+        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
+        overlay.install(ctx.paths)
+        res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
+        _write_conf(ctx, appid, s)
+    elif s["xmx"] or s["inject"]:
+        _write_conf(ctx, appid, s)
+        res = {"options": launch_options, "changed": False}
+    else:
+        state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=False)
+        res = _wrapper_off(ctx, st, launch_options)
+    st["settings"] = s
+    state.save_game(ctx.paths, st)
+    return res
+
+
 # --- XeSS on XMX for one game (xmx-stock.sh), when the global mode is not used ----------------------------------
 
 def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict, wrapper_src: str,
@@ -120,7 +148,7 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     st["settings"]["xmx"] = False
-    if st["settings"]["inject"]:
+    if st["settings"]["inject"] or st["settings"]["overlay"]:
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
         return {"options": launch_options, "changed": False}
@@ -220,7 +248,7 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
     st = state.load_game(ctx.paths, appid)
     log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
     st["settings"].update(inject=False, inject_dir="", optipatcher=False)
-    if st["settings"]["xmx"]:
+    if st["settings"]["xmx"] or st["settings"]["overlay"]:
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
         return {"options": launch_options, "changed": False, "notes": log}
@@ -331,7 +359,8 @@ def enabled_games(ctx: report.Context) -> List[int]:
             continue
         o = data.get("options") or {}
         s = data.get("settings") or {}
-        if any(o.get(k) is not None for k in ("applied", "pending", "removing")) or s.get("inject"):
+        if any(o.get(k) is not None for k in ("applied", "pending", "removing")) or s.get("inject") or \
+                s.get("overlay"):
             out.append(int(os.path.basename(p)[:-5]))
     return sorted(out)
 

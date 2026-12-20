@@ -253,6 +253,7 @@ def cli_text(lib: str) -> str:
 #   reshim [SECONDS] put the shim into new or updated Protons and new prefixes (decky-xess-shim.service)
 #   status           print the last check's result
 #   off              switch the global mode off (for SSH: then restart Game Mode)
+#   overlay APPID PID  keep the game's upscaler line current while PID lives (started by decky-xess-run)
 import os, sys, json
 sys.path.insert(0, %r)
 from decky_xess import globalmode, package, steam
@@ -269,6 +270,9 @@ elif cmd == "reshim":
         print(json.dumps(globalmode.reshim(f, root, float(sys.argv[2]) if len(sys.argv) > 2 else 0)))
 elif cmd == "off":
     print(json.dumps(globalmode.disable(f, steam.find_steam_root(home)), indent=2))
+elif cmd == "overlay":
+    from decky_xess import overlay
+    overlay.run_updater(paths, int(sys.argv[2]), int(sys.argv[3]), steam.find_steam_root(home))
 else:
     print(json.dumps(globalmode.read_status(f), indent=2))
 ''' % lib
@@ -278,8 +282,8 @@ def _unit_path(p: str) -> str:
     return p.replace("%", "%%")
 
 
-def install_units(f: Files, steam_root: str, src_lib: str) -> None:
-    # the plugin's Python code where the units can run it without Decky
+def install_cli(f: Files, src_lib: str) -> None:
+    """The plugin's Python code and decky-xess-global, where units and the launch wrapper run them without Decky."""
     dest = os.path.join(f.lib, "decky_xess")
     tmp = dest + ".new"
     import shutil
@@ -288,6 +292,10 @@ def install_units(f: Files, steam_root: str, src_lib: str) -> None:
     shutil.rmtree(dest, ignore_errors=True)
     os.replace(tmp, dest)
     atomic_write(f.cli, cli_text(f.lib), 0o755)
+
+
+def install_units(f: Files, steam_root: str, src_lib: str) -> None:
+    install_cli(f, src_lib)
     cli = _unit_path(f.cli)
     atomic_write(f.dropin, "\n".join([
         "# decky-xess: XeSS on XMX for every game of Game Mode. The check writes the environment file at each start",
@@ -322,7 +330,8 @@ def install_units(f: Files, steam_root: str, src_lib: str) -> None:
 
 def remove_units(f: Files) -> List[str]:
     gone = []
-    for p in (f.dropin, f.path_unit, f.service_unit, f.cli):
+    # decky-xess-global and the code stay: the upscaler overlay of single games uses them too (remove_package)
+    for p in (f.dropin, f.path_unit, f.service_unit):
         if os.path.exists(p):
             os.unlink(p)
             gone.append(p)
@@ -330,10 +339,6 @@ def remove_units(f: Files) -> List[str]:
         os.rmdir(f.dropin_dir)
     except OSError:
         pass
-    import shutil
-    if os.path.isdir(f.lib):
-        shutil.rmtree(f.lib)
-        gone.append(f.lib)
     return gone
 
 
