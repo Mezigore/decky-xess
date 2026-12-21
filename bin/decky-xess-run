@@ -13,8 +13,10 @@
 #   OVERLAY=1      the upscaler line in the bottom-right corner: MangoHud in the game with the plugin's config for
 #                  it (run/overlay-<app id>.conf), which decky-xess-global's updater rewrites while the game runs
 #                  (MangoHud reloads a changed config); not when the launch options set MANGOHUD_CONFIG
-#   XESS_FG=<2..4> frame generation multiplier, XESS=latest the XeSS SDK's libraries for the run (only when the
-#                  launch options do not set them themselves)
+#   XESS_FG=<2..4> frame generation multiplier, XESS=latest the XeSS SDK's libraries for the run, FSR=xess the
+#                  game's FSR 3.1 upscaling and frame generation on XeSS and XeSS-FG (xess-xmx-linux's Proton hook);
+#                  only when the launch options do not set them themselves; with the global mode they need nothing
+#                  else switched on
 # With xmx-stock.sh, an unset XMX_STOCK_ICD becomes the Intel ICDs of VK_DRIVER_FILES / VK_ICD_FILENAMES (the
 # driver the game would load anyway; without it xmx-stock.sh would put the system's Intel driver in front as well).
 # Each start is noted in runs/<app id>.run (time, result), which the plugin's last-run check reads.
@@ -96,7 +98,7 @@ esac
 conf="$base/games/$id.conf"
 [ -f "$conf" ] || unchanged "no settings for app $id"
 
-xmx=0 fg="" xess="" inject=0 inject_dir="" overlay=0
+xmx=0 fg="" xess="" fsr="" inject=0 inject_dir="" overlay=0
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in '' | '#'*) continue ;; esac
   key=${line%%=*}
@@ -106,6 +108,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     PKG) pkg=$val ;;
     XESS_FG) fg=$val ;;
     XESS) xess=$val ;;
+    FSR) fsr=$val ;;
     INJECT) inject=$val ;;
     INJECT_DIR) inject_dir=$val ;;
     REQUIRE_XMX) [ "$val" = 1 ] && require=1 ;;
@@ -113,10 +116,33 @@ while IFS= read -r line || [ -n "$line" ]; do
   esac
 done < "$conf"
 
+run_env() { # frame generation and the XeSS libraries for the run, unless the launch options set them
+  case "$fg" in
+    2 | 3 | 4) [ -n "${XESS_FG:-}" ] || export XESS_FG="$fg" ;;
+    '') ;;
+    *) say "XESS_FG=$fg in $conf ignored (2 to 4)" ;;
+  esac
+  case "$xess" in
+    latest) [ -n "${XESS:-}" ] || export XESS=latest ;;
+    '') ;;
+    *) say "XESS=$xess in $conf ignored (latest)" ;;
+  esac
+  case "$fsr" in
+    xess) [ -n "${FSR:-}" ] || export FSR=xess ;;
+    '') ;;
+    *) say "FSR=$fsr in $conf ignored (xess)" ;;
+  esac
+}
+
 if [ "$xmx" != 1 ] && [ "$inject" != 1 ]; then
-  if [ "$overlay" = 1 ]; then
-    record "overlay"
+  if [ "$overlay" = 1 ] || [ -n "$fg" ]; then
+    run_env
+    what=""
+    [ -n "$fg" ] && what="fg"
+    [ "$overlay" = 1 ] && what="overlay${what:++$what}"
+    record "$what"
     overlay_on
+    [ -n "$fg" ] && say "app $id: ${XESS_FG:+XESS_FG=$XESS_FG}${FSR:+, FSR=$FSR} (XMX from the session's layer)"
     exec "${cmd[@]}"
   fi
   require=0
@@ -160,16 +186,7 @@ if [ "$inject" = 1 ]; then
   export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 fi
 
-case "$fg" in
-  2 | 3 | 4) [ -n "${XESS_FG:-}" ] || export XESS_FG="$fg" ;;
-  '') ;;
-  *) say "XESS_FG=$fg in $conf ignored (2 to 4)" ;;
-esac
-case "$xess" in
-  latest) [ -n "${XESS:-}" ] || export XESS=latest ;;
-  '') ;;
-  *) say "XESS=$xess in $conf ignored (latest)" ;;
-esac
+run_env
 
 what=""
 [ "$inject" = 1 ] && what="+optiscaler"

@@ -10,7 +10,7 @@ from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
 DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
-                    "optipatcher": False, "overlay": False, "spoof": False}
+                    "optipatcher": False, "overlay": False, "spoof": False, "fsr_xess": False}
 
 
 def _read_json(path: str) -> Optional[Dict]:
@@ -63,6 +63,7 @@ def check_settings(settings: Dict) -> Dict:
     out["optipatcher"] = bool(settings.get("optipatcher", False))
     out["overlay"] = bool(settings.get("overlay", False))
     out["spoof"] = bool(settings.get("spoof", False))
+    out["fsr_xess"] = bool(settings.get("fsr_xess", False))
     if "\n" in out["inject_dir"]:
         raise ValueError("game folder with a line break")
     return out
@@ -85,6 +86,7 @@ def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_x
         "PKG=%s" % pkg_dir,
         "XESS_FG=%s" % (settings["fg"] if settings.get("fg") else ""),
         "XESS=%s" % ("latest" if settings.get("xess_latest") else ""),
+        "FSR=%s" % ("xess" if settings.get("fsr_xess") else ""),
         "INJECT=%d" % (1 if settings.get("inject") else 0),
         "INJECT_DIR=%s" % (settings.get("inject_dir") or ""),
         "REQUIRE_XMX=%d" % (1 if require_xmx else 0),

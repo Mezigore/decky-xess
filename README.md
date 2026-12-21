@@ -24,6 +24,10 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
   of Game Mode, on the system's Mesa or a driver you pick.
 - **XeSS in place of DLSS or FSR** per game: OptiScaler as the game's `dxgi.dll`, set to XeSS on XMX.
 - **XMX for one game** through xess-xmx-linux's `xmx-stock.sh`, when the global mode is off.
+- **Frame generation** per game (Advanced, off by default, 2× to 4×): the game's own XeSS frame
+  generation, or XeSS-FG in place of a game's FSR 3.1 frame generation (xess-xmx-linux's `FSR=xess`;
+  for FSR 3.1.0 to 3.1.3 in one DLL its `tools/get-ffx.sh` fetches AMD's FidelityFX loader, pinned by
+  sha256). Needs the global mode (or XMX for the game); not together with OptiScaler in the game.
 - **Upscaler overlay** per game: one line in the bottom-right corner, e.g.
   `DLSS→XeSS 2.0.2 (XMX) · Quality · 1280×800 → 1920×1200`.
 - **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS

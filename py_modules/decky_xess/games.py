@@ -81,6 +81,11 @@ def _pkg_dir(ctx: report.Context) -> str:
     return ctx.paths.pkg_dir()
 
 
+def _global_enabled(ctx: report.Context) -> bool:
+    """Frame generation alone keeps the wrapper only with the global mode: without it there is no XMX."""
+    return bool(globalmode.load_config(globalmode.Files(ctx.paths))["enabled"])
+
+
 def _write_conf(ctx: report.Context, appid: int, s: Dict) -> None:
     state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=True)
 
@@ -102,7 +107,7 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
         overlay.install(ctx.paths, appid)
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
         _write_conf(ctx, appid, s)
-    elif s["xmx"] or s["inject"]:
+    elif s["xmx"] or s["inject"] or s["fg"]:
         _write_conf(ctx, appid, s)
         res = {"options": launch_options, "changed": False}
     else:
@@ -111,6 +116,47 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
     st["settings"] = s
     state.save_game(ctx.paths, st)
     return res
+
+
+# --- frame generation ------------------------------------------------------------------------------------------------
+
+def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, fg: int, wrapper_src: str,
+                         runner=None) -> Dict:
+    """The frame generation multiplier for one game (XESS_FG), from its next start. In a game whose frame generation
+    is FSR 3.1's, XeSS-FG takes its place (FSR=xess; not with OptiScaler in the game). The launch wrapper goes in
+    when nothing else put it there, and out again with 0 when nothing else needs it."""
+    require_writes(ctx)
+    st = state.load_game(ctx.paths, appid)
+    s = state.check_settings(dict(st["settings"], fg=fg))
+    rep = report.game_report(ctx, appid, launch_options)
+    if not rep.get("found"):
+        raise WriteRefused(rep.get("error") or "game not found")
+    route = rep["fg"]
+    if s["fg"] and not route["route"]:
+        raise WriteRefused(route["text"])
+    why = xmx_available(ctx, st) if s["fg"] else None
+    if why:
+        raise WriteRefused(why)
+    s["fsr_xess"] = bool(s["fg"] and route["route"] == "fsr" and not s["inject"])
+    notes: List[str] = []
+    if s["fsr_xess"] and route.get("single"):
+        try:
+            notes += installer.fetch_ffx(_pkg_dir(ctx), **({"runner": runner} if runner else {}))
+        except installer.SetupError as e:
+            raise WriteRefused(str(e))
+    if s["fg"]:
+        installer.install_wrapper(wrapper_src, ctx.paths)
+        res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
+        _write_conf(ctx, appid, s)
+    elif s["xmx"] or s["inject"] or s["overlay"]:
+        _write_conf(ctx, appid, s)
+        res = {"options": launch_options, "changed": False}
+    else:
+        state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=False)
+        res = _wrapper_off(ctx, st, launch_options)
+    st["settings"] = s
+    state.save_game(ctx.paths, st)
+    return dict(res, notes=notes)
 
 
 # --- XeSS on XMX for one game (xmx-stock.sh), when the global mode is not used ----------------------------------
@@ -150,7 +196,7 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     st["settings"]["xmx"] = False
-    if st["settings"]["inject"] or st["settings"]["overlay"]:
+    if st["settings"]["inject"] or st["settings"]["overlay"] or (st["settings"]["fg"] and _global_enabled(ctx)):
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
         return {"options": launch_options, "changed": False}
@@ -238,8 +284,9 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
                                 optipatcher, m, plan, bridge)
     except installer.SetupError as e:
         raise WriteRefused(str(e))
+    # OptiScaler and the package's FidelityFX DLLs would both take the game's FSR: injection wins
     s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
-                                  spoof=plan["spoof"]))
+                                  spoof=plan["spoof"], fsr_xess=False))
     installer.install_wrapper(wrapper_src, ctx.paths)
     out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
     _write_conf(ctx, appid, s)
@@ -278,7 +325,7 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
     log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
     st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
     restore = {"compat_restore": compat["previous"]} if compat else {}
-    if st["settings"]["xmx"] or st["settings"]["overlay"]:
+    if st["settings"]["xmx"] or st["settings"]["overlay"] or st["settings"]["fg"]:
         _write_conf(ctx, appid, st["settings"])
         state.save_game(ctx.paths, st)
         return dict({"options": launch_options, "changed": False, "notes": log}, **restore)

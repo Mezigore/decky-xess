@@ -142,6 +142,21 @@ def fetch_components(pkg_dir: str, runner: Runner = run) -> List[str]:
     return done
 
 
+def fetch_ffx(pkg_dir: str, runner: Runner = run) -> List[str]:
+    """AMD's FidelityFX loader and providers (the package's tools/get-ffx.sh, pinned by sha256 there), which a game
+    with FSR 3.1.0 to 3.1.3 in one amd_fidelityfx_dx12.dll needs for FSR=xess; run only when missing."""
+    loader = os.path.join(pkg_dir, "ffx", "amd_fidelityfx_loader_dx12.dll")
+    if os.path.isfile(loader):
+        return []
+    script = os.path.join(pkg_dir, "tools", "get-ffx.sh")
+    if not os.path.isfile(script):
+        raise SetupError("this xess-xmx-linux has no tools/get-ffx.sh")
+    rc, out = runner(["bash", script, pkg_dir], timeout=600)
+    if rc != 0 or not os.path.isfile(loader):
+        raise SetupError("tools/get-ffx.sh failed (exit %d): %s" % (rc, out.strip()[-400:]))
+    return ["AMD's FidelityFX loader (FSR SDK 2.4.0) fetched into %s" % os.path.dirname(loader)]
+
+
 def install_wrapper(src: str, paths: Paths) -> str:
     with open(src, "rb") as f:
         data = f.read()

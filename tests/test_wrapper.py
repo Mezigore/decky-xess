@@ -188,3 +188,15 @@ def test_overlay_only(setup):
     assert out.split() == ["GAME", "1", os.path.join(paths.base, "run", "overlay-1091500.conf")]
     rc, out, err = run(tree, [game], MANGOHUD_CONFIG="no_display")
     assert out.split() == ["GAME"] and "MANGOHUD_CONFIG is set" in err
+
+
+def test_frame_generation_only(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, xmx=False, fg=3, fsr_xess=True)
+    show = '#!/bin/bash\necho "GAME $XESS_FG $FSR" > "$OUT"\n'
+    with open(game, "w") as f:
+        f.write(show)
+    rc, out, err = run(tree, [game], VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")
+    assert rc == 0 and out.split() == ["GAME", "3", "xess"] and result(paths) == "fg"
+    rc, out, err = run(tree, [game], XESS_FG="4", FSR="off")      # the launch options win
+    assert out.split() == ["GAME", "4", "off"]

@@ -106,6 +106,7 @@ export interface Report {
   proton_hides_intel?: boolean;
   has_xess?: boolean;
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string; hint?: string };
+  fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
 }
 
 export interface PluginSettings {
@@ -125,6 +126,9 @@ export const forgetCompatTool = callable<[appid: number], Result>("forget_compat
 export const getPluginSettings = callable<[], PluginSettings>("get_plugin_settings");
 export const setReadOnly = callable<[on: boolean], PluginSettings>("set_read_only");
 export const setOverlay = callable<[appid: number, launchOptions: string, on: boolean], EnableResult>("set_overlay");
+export const setFrameGeneration = callable<[appid: number, launchOptions: string, fg: number], EnableResult>(
+  "set_frame_generation",
+);
 
 export interface Result {
   error?: string;

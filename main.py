@@ -75,6 +75,12 @@ class Plugin:
         decky.logger.info("set_overlay %s %s: %s", appid, on, res)
         return res
 
+    async def set_frame_generation(self, appid: int, launch_options: str, fg: int):
+        res = await self._bg(games.set_frame_generation, self.ctx, appid, launch_options or "", int(fg or 0),
+                             WRAPPER_SRC)
+        decky.logger.info("set_frame_generation %s %s: %s", appid, fg, res)
+        return res
+
     async def setup_package(self):
         res = await self._bg(games.setup_package, self.ctx, WRAPPER_SRC)
         decky.logger.info("setup_package: %s", res)

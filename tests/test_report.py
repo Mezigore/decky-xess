@@ -206,3 +206,13 @@ def test_fsr_inside_the_executable_counts_as_fsr(tree):
     assert r["has_dlss_fsr"] and len(exe) == 1 and exe[0]["family"] == "fsr"
     assert exe[0]["name"] == "FSR 2 in APlagueTaleRequiem_x64.exe" and exe[0]["version"] is None
     json.dumps(r)
+
+
+def test_fsr_in_the_exe_only_without_an_fsr_library(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    ctx = ctx_for(tree, sysicd)
+    with open(os.path.join(tree.common, "Cyberpunk 2077", "bin", "x64", "Cyberpunk2077.exe"), "wb") as f:
+        f.write(b"MZ D3D12CreateDevice\0ffxFsr3UpscalerContextCreate\0")   # Silent Hill 2's exe has it too
+    r = report.game_report(ctx, 1091500, "")
+    assert not [d for d in r["files"]["dlls"] if d.get("in_exe")]
+    assert r["fg"] == {"route": "fsr", "single": True, "text": r["fg"]["text"]}

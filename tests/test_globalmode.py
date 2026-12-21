@@ -313,3 +313,45 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
                                      settings=dict(state.DEFAULT_SETTINGS, inject_dir=os.path.join(folder, "x64"))))
     games.forget_uninstalled(ctx, 1182900, remove_folder=True)
     assert not os.path.exists(folder) and os.path.isdir(tree.common)
+
+
+def test_frame_generation_in_the_global_mode(g, tree):
+    """Silent Hill 2 (2026-12-21): FSR 3.1.1 in one amd_fidelityfx_dx12.dll, no XeSS-FG of its own; FSR=xess
+    XESS_FG=<n> runs its FSR frame generation on XeSS-FG; the wrapper puts both in without XMX or injection."""
+    ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
+                         proc=os.path.join(tree.root, "noproc"))
+    wrapper = os.path.join(ROOT, "bin", "decky-xess-run")
+    calls = []
+
+    def runner(cmd, timeout=None):
+        calls.append(cmd)
+        d = os.path.join(cmd[2], "ffx")
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "amd_fidelityfx_loader_dx12.dll"), "w").close()
+        return 0, "ok"
+
+    os.makedirs(os.path.join(g["pkg"], "tools"), exist_ok=True)
+    open(os.path.join(g["pkg"], "tools", "get-ffx.sh"), "w").close()
+    with pytest.raises(games.WriteRefused):              # no global mode, no XMX for the game: no XMX at all
+        games.set_frame_generation(ctx, 1091500, "", 2, os.path.join(ROOT, "bin", "decky-xess-run"), runner=runner)
+    games.global_enable(ctx, {"kind": "system"}, runner=Systemd())
+    globalmode.run_check(globalmode.Files(g["paths"]), g["sysicd"], g["drm"], Systemd())
+    rep = report.game_report(ctx, 1091500, "")          # the fixture's Cyberpunk: amd_fidelityfx_dx12.dll
+    assert rep["fg"]["route"] == "fsr" and rep["fg"]["single"]
+    opts = "VK_DRIVER_FILES=/x.json %command% --launcher-skip"
+    res = games.set_frame_generation(ctx, 1091500, opts, 3, wrapper, runner=runner)
+    assert res["changed"] and g["paths"].wrapper + " %command%" in res["options"] and res["notes"]
+    assert calls and calls[0][1].endswith("tools/get-ffx.sh")
+    games.confirm(ctx, 1091500, res["options"])
+    conf = state.read_conf(state.conf_path(g["paths"], 1091500))
+    assert conf["XESS_FG"] == "3" and conf["FSR"] == "xess" and conf["XMX"] == "0" and conf["INJECT"] == "0"
+    res2 = games.set_frame_generation(ctx, 1091500, res["options"], 2, wrapper, runner=runner)
+    assert not res2["changed"] and len(calls) == 1      # the loader is there: not fetched again
+    off = games.set_frame_generation(ctx, 1091500, res["options"], 0, wrapper, runner=runner)
+    assert off["options"] == opts
+    games.confirm(ctx, 1091500, opts)
+    assert state.read_conf(state.conf_path(g["paths"], 1091500)).get("FSR", "") == ""
+    # FSR 2 only (A Plague Tale): no frame generation XeSS-FG can take over
+    assert report.game_report(ctx, 1182900, "")["fg"]["route"] is None
+    with pytest.raises(games.WriteRefused, match="No frame generation"):
+        games.set_frame_generation(ctx, 1182900, "", 2, wrapper, runner=runner)

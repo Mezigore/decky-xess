@@ -93,8 +93,10 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
 
     files = gamefiles.scan(g["install_path"])
-    files["dlls"] += _exe_upscalers(g["install_path"])
+    if not any(d["family"] == "fsr" for d in files["dlls"]):
+        files["dlls"] += _exe_upscalers(g["install_path"])
     rep["files"] = files
+    rep["fg"] = fg_route(files)
     rep["xess_latest"] = xess_latest_check(files)
 
     pkg = resolve_package(ctx, launch_options)
@@ -163,6 +165,22 @@ def _plan(install_path: str, appid: int) -> Optional[Dict]:
     p = optiscaler.plan_for(os.path.join(install_path, c[0]["dir"], c[0]["exe"]), appid)
     p.pop("found", None)
     return p
+
+
+def fg_route(files: Dict) -> Dict:
+    """The frame generation XeSS-FG can run in (xess-xmx-linux, docs/frame-generation.md): the game's own XeSS-FG,
+    or the game's FSR 3.1+ frame generation through the package's FidelityFX DLLs (FSR=xess). FSR 3.1.0 to 3.1.3
+    ships one amd_fidelityfx_dx12.dll, which needs AMD's loader next to them (single)."""
+    names = {d["name"].lower() for d in files["dlls"] if not d.get("in_exe")}
+    if "libxess_fg.dll" in names:
+        return {"route": "xess", "text": "The game's own XeSS frame generation: switch it on in its menu"}
+    single = "amd_fidelityfx_dx12.dll" in names and "amd_fidelityfx_loader_dx12.dll" not in names
+    if single or "amd_fidelityfx_framegeneration_dx12.dll" in names:
+        return {"route": "fsr", "single": single,
+                "text": "XeSS-FG in place of the game's FSR frame generation: choose FSR and frame generation in "
+                        "its menu (FSR upscaling runs on XeSS)"}
+    return {"route": None, "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame "
+                                   "generation)"}
 
 
 def _exe_upscalers(install_path: str) -> List[Dict]:

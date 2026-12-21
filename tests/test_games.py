@@ -45,7 +45,7 @@ def test_enable_confirm_disable(ctx, tree):
     assert shims.proton_state(tree.proton, ctx.paths.pkg_dir())["igdext"] == "shim"
     assert shims.prefix_state(tree.compatdata(1091500))["shim"]
     c = state.read_conf(state.conf_path(ctx.paths, 1091500))
-    assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest", "INJECT": "0",
+    assert c == {"XMX": "1", "PKG": ctx.paths.pkg_dir(), "XESS_FG": "3", "XESS": "latest", "FSR": "", "INJECT": "0",
                  "INJECT_DIR": "", "REQUIRE_XMX": "1", "OVERLAY": "0"}
     assert games.enabled_games(ctx) == [1091500]
 

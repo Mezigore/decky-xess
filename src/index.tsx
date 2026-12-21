@@ -34,6 +34,7 @@ import {
   rememberCompatTool,
   restartGameMode,
   runResult,
+  setFrameGeneration,
   setOverlay,
   setReadOnly,
   setupPackage,
@@ -451,6 +452,19 @@ function AdvancedGame(props: {
       return (on ? `XMX for ${r.name} only: on from its next start.` : "Off.") + notes;
     });
 
+  const switchFg = (n: number) =>
+    act("Saving…", async () => {
+      const opts = await readLaunchOptions(id, 3000, true);
+      if (opts === null) return "Steam did not give the launch options; nothing changed.";
+      const res = await setFrameGeneration(id, opts, n);
+      if (res.error) return res.error;
+      const err = await writeAndConfirm(id, res, n === 0 && res.changed);
+      if (err) return err;
+      setFg(n);
+      const notes = res.notes?.length ? ` ${res.notes.join(" ")}` : "";
+      return (n ? `${n}× from the next start.` : "The game's choice from the next start.") + notes;
+    });
+
   const saveSettings = (next: { fg: number; xess_latest: boolean }) => {
     setFg(next.fg);
     setLatest(next.xess_latest);
@@ -531,11 +545,11 @@ function AdvancedGame(props: {
       <PanelSectionRow>
         <DropdownItem
           label="Frame generation"
-          description="At most 4×. The game's menu still switches it on and off."
+          description={`${r.fg?.text ?? ""}. At most 4×; the game's menu still switches it on and off.`}
           rgOptions={FG_OPTIONS}
           selectedOption={fg}
-          disabled={!!busy}
-          onChange={(o) => saveSettings({ fg: o.data as number, xess_latest: latest })}
+          disabled={!!busy || (!r.fg?.route && fg === 0)}
+          onChange={(o) => switchFg(o.data as number)}
         />
       </PanelSectionRow>
       <PanelSectionRow>
