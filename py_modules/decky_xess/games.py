@@ -382,8 +382,13 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
                                            "GPU spoofing in Advanced may show it")
         else:
             status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
+    # the XMX check alone also passes in a run that loads XeSS without upscaling with it; OptiScaler's log of this
+    # run says whether it created XeSS
+    used = bool(rep["settings"].get("inject") and opti.get("upscaler") and opti.get("mtime", 0) >= since)
+    if status == "xmx" and used:
+        text = "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test"
     return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": status, "text": text,
-            "optiscaler": opti}
+            "used": used, "optiscaler": opti}
 
 
 def enabled_games(ctx: report.Context) -> List[int]:

@@ -226,6 +226,7 @@ export interface RunResult extends Result {
   expects: boolean;
   status?: string;
   text?: string;
+  used?: boolean;
   optiscaler?: { log: string | null; lines: string[]; xess: boolean };
 }
 

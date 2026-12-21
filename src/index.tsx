@@ -814,7 +814,12 @@ function watchRuns() {
       const r = await runResult(appId, since - 5);
       if (!r.expects || r.error) return;
       if (r.status === "xmx") {
-        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: the XMX check passed; XeSS runs on XMX when the game uses it.` });
+        toaster.toast({
+          title: "XeSS (XMX)",
+          body: r.used
+            ? `${r.name}: XeSS ran on XMX.`
+            : `${r.name}: the XMX check passed; XeSS runs on XMX when the game uses it.`,
+        });
       } else if (r.status === "not_used") {
         toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: ${r.text}` });
       } else {
