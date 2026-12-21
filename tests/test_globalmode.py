@@ -288,7 +288,11 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
     left = games.uninstalled_games(ctx)
     assert [x["appid"] for x in left] == [1182900] and left[0]["folder"] == os.path.realpath(folder)
     assert left[0]["folder_size"] > 0 and any(p.endswith("dxgi.dll") for p in left[0]["plugin_files"])
+    os.makedirs(g["paths"].cache, exist_ok=True)
+    with open(verify.hook_log_path(g["paths"], 1182900), "w") as f:
+        f.write("XESS=latest: libxess.dll 1.1.0.21 -> 2.0.2.68\n")
     out = games.forget_uninstalled(ctx, 1182900)          # the plugin's files only
+    assert not os.path.exists(verify.hook_log_path(g["paths"], 1182900))
     assert os.path.isfile(os.path.join(folder, "vkd3d-proton.cache"))
     assert not os.path.exists(os.path.join(folder, "x64", "dxgi.dll"))
     assert out["options_reset"] == "" and out["compat_reset"] == ""

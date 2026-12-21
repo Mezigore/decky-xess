@@ -150,6 +150,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     fams = {d["family"] for d in files["dlls"]}
     rep["has_dlss_fsr"] = bool(fams & {"dlss", "fsr"})
     rep["has_xess"] = "xess" in fams
+    rep["xess_needs_dx12"] = _xess_needs_dx12(g["install_path"], files)
     rep["summary"] = summary(rep)
     return rep
 
@@ -161,6 +162,23 @@ def _plan(install_path: str, appid: int) -> Optional[Dict]:
     p = optiscaler.plan_for(os.path.join(install_path, c[0]["dir"], c[0]["exe"]), appid)
     p.pop("found", None)
     return p
+
+
+def _xess_needs_dx12(install_path: str, files: Dict) -> bool:
+    """The game ships XeSS for DX12 only (libxess.dll, no libxess_dx11.dll) but its executable can also run
+    DX11: its XeSS option is greyed out in DX11 (Shadow of the Tomb Raider starts in DX11 on this GPU)."""
+    names = {d["name"].lower() for d in files["dlls"]}
+    if "libxess.dll" not in names or "libxess_dx11.dll" in names:
+        return False
+    c = optiscaler.exe_candidates(install_path)[:1]
+    if not c:
+        return False
+    found = optiscaler.scan_exe(os.path.join(install_path, c[0]["dir"], c[0]["exe"]))
+    return found["d3d11"] and found["d3d12"]
+
+
+DX12_HINT = "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its " \
+            "settings"
 
 
 def summary(rep: Dict) -> Dict:
@@ -182,8 +200,12 @@ def summary(rep: Dict) -> Dict:
                 (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]
                  else "")}
     st = lr.get("status")
-    if st == "xmx":
-        return {"state": "active", "text": "XeSS on XMX: active in the last run"}
     if st in ("no_canary", "compile_failed", "refused"):
         return {"state": "failed", "text": "Last run: " + lr["text"]}
-    return {"state": "ready", "text": "XeSS on XMX: ready"}
+    # the XMX check (the layer answers XeSS's self-test) passes when XeSS loads, also in a run that never
+    # upscales with it (Shadow of the Tomb Raider in DX11, 2026-12-21)
+    out = {"state": "active", "text": "XeSS on XMX: the last run passed the XMX check"} if st == "xmx" else \
+        {"state": "ready", "text": "XeSS on XMX: ready"}
+    if rep.get("xess_needs_dx12") and not s.get("inject"):
+        out["hint"] = DX12_HINT
+    return out

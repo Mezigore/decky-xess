@@ -158,3 +158,34 @@ def test_summary_names_a_proton_that_hides_intel(tree):
     rep = report.game_report(ctx, 1182900, "")   # DLSS only
     assert rep["proton_hides_intel"] is True
     assert rep["summary"]["text"] in (report.PROTON_HIDES, "Restart Game Mode to switch XMX on")
+
+
+def test_dx12_hint_for_a_game_that_also_runs_dx11(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    ctx = ctx_for(tree, sysicd)
+    x64 = os.path.join(tree.common, "Cyberpunk 2077", "bin", "x64")
+    exe = os.path.join(x64, "Cyberpunk2077.exe")
+    with open(exe, "wb") as f:      # imports both, as Shadow of the Tomb Raider's SOTTR.exe
+        f.write(b"MZ" + b"\0" * 64 + b"D3D11CreateDevice\0D3D12CreateDevice\0")
+    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is True
+    with open(os.path.join(x64, "libxess_dx11.dll"), "wb") as f:
+        f.write(b"MZ")
+    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is False
+    os.unlink(os.path.join(x64, "libxess_dx11.dll"))
+    with open(exe, "wb") as f:      # DX12 only
+        f.write(b"MZ" + b"\0" * 80 + b"D3D12CreateDevice\0")
+    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is False
+
+
+def test_summary_wording_and_hint():
+    rep = {"global": {"config": {"enabled": True}, "check": {"ok": True}, "active": True}, "settings": {},
+           "support": {"ok": True}, "last_run": {"status": "never"}, "has_xess": True, "has_dlss_fsr": False,
+           "files": {"anticheat": []}, "xess_needs_dx12": True}
+    assert report.summary(rep) == {"state": "ready", "text": "XeSS on XMX: ready", "hint": report.DX12_HINT}
+    rep["last_run"] = {"status": "xmx"}
+    s = report.summary(rep)
+    assert s["state"] == "active" and s["text"] == "XeSS on XMX: the last run passed the XMX check"
+    rep["settings"] = {"inject": True}      # OptiScaler brings its own XeSS
+    assert "hint" not in report.summary(rep)
+    rep["settings"], rep["xess_needs_dx12"] = {}, False
+    assert "hint" not in report.summary(rep)

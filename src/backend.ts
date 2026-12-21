@@ -104,7 +104,7 @@ export interface Report {
   has_dlss_fsr?: boolean;
   proton_hides_intel?: boolean;
   has_xess?: boolean;
-  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string };
+  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string; hint?: string };
 }
 
 export interface PluginSettings {

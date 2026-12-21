@@ -332,7 +332,7 @@ function MainSection(props: {
     <PanelSection>
       {sum && (
         <PanelSectionRow>
-          <Field label={sum.text} focusable={true} highlightOnFocus={false}>
+          <Field label={sum.text} description={sum.hint} focusable={true} highlightOnFocus={false}>
             <span style={{ color, fontSize: "20px" }}>●</span>
           </Field>
         </PanelSectionRow>
@@ -794,7 +794,7 @@ function Content() {
   );
 }
 
-/** After each run: whether XeSS ran on XMX; at each start: what keeps it from XMX. Never silent. */
+/** After each run: whether the XMX check passed; at each start: what keeps XeSS from XMX. Never silent. */
 function watchRuns() {
   const starts = new Map<number, number>();
   return onAppLifetime(async (appId, isRunning) => {
@@ -814,7 +814,7 @@ function watchRuns() {
       const r = await runResult(appId, since - 5);
       if (!r.expects || r.error) return;
       if (r.status === "xmx") {
-        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: XeSS ran on XMX.` });
+        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: the XMX check passed; XeSS runs on XMX when the game uses it.` });
       } else if (r.status === "not_used") {
         toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: ${r.text}` });
       } else {

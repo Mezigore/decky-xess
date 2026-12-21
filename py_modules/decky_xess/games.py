@@ -511,7 +511,7 @@ def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = Fa
         log.append("removed " + folder)
     from . import overlay
     for p in (state.game_path(ctx.paths, appid), state.conf_path(ctx.paths, appid), verify.run_path(ctx.paths, appid),
-              overlay.config_path(ctx.paths, appid)):
+              overlay.config_path(ctx.paths, appid), verify.hook_log_path(ctx.paths, appid)):
         if os.path.exists(p):
             os.unlink(p)
             log.append("removed " + p)

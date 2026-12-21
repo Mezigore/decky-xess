@@ -28,7 +28,8 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
   `DLSS→XeSS 2.0.2 (XMX) · Quality · 1280×800 → 1920×1200`.
 - **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS
   and FSR libraries, anti-cheat, and the result of its last run. After each run a notice says whether
-  XeSS ran on XMX; at a start, what keeps it from XMX.
+  the XMX check passed (the layer answered XeSS's self-test, which also happens in a run that loads XeSS
+  without upscaling with it); at a start, what keeps it from XMX.
 
 The panel's main view has one status line and three switches (XMX for every game, XeSS in place of
 DLSS/FSR, the overlay); everything else is under **Advanced**, closed by default, including a

@@ -18,6 +18,11 @@ def run_path(paths: Paths, appid: int) -> str:
     return os.path.join(paths.runs, "%d.run" % int(appid))
 
 
+def hook_log_path(paths: Paths, appid: int) -> str:
+    """The Proton hook's log of xess-xmx-linux for the game (what it changed at each start)."""
+    return os.path.join(paths.cache, "hook-%d.log" % int(appid))
+
+
 def _last_line(path: str) -> Optional[str]:
     try:
         with open(path, "rb") as f:
@@ -49,7 +54,7 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
     canary = mtime(os.path.join(kdir, "anv_canary")) if kdir else None
     failed = [n for n in ("compile_failed.txt", "compile_failed_heap.txt")
               if kdir and os.path.isfile(os.path.join(kdir, n))]
-    hook = os.path.join(paths.cache, "hook-%d.log" % int(appid))
+    hook = hook_log_path(paths, appid)
     hook_t = mtime(hook)
     out = {
         "start": start, "start_text": _when(start), "result": rec.get("RESULT"),
@@ -65,7 +70,7 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
     elif failed:
         out["status"], out["text"] = "compile_failed", "kernels did not compile (%s): XeSS on DP4a" % failed[0]
     elif start and canary and canary >= start - 2:
-        out["status"], out["text"] = "xmx", "XMX ran (self-test answered %s)" % _when(canary)
+        out["status"], out["text"] = "xmx", "XMX check passed (the layer answered XeSS's self-test %s)" % _when(canary)
     elif start:
         out["status"], out["text"] = "no_canary", ("no XMX self-test since the launch at %s: XeSS ran on DP4a "
                                                    "or the game did not start XeSS" % _when(start))
