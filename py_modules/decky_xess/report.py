@@ -93,6 +93,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
 
     files = gamefiles.scan(g["install_path"])
+    files["dlls"] += _exe_upscalers(g["install_path"])
     rep["files"] = files
     rep["xess_latest"] = xess_latest_check(files)
 
@@ -162,6 +163,22 @@ def _plan(install_path: str, appid: int) -> Optional[Dict]:
     p = optiscaler.plan_for(os.path.join(install_path, c[0]["dir"], c[0]["exe"]), appid)
     p.pop("found", None)
     return p
+
+
+def _exe_upscalers(install_path: str) -> List[Dict]:
+    """FSR 2/3 inside the game's executable (no FSR library in the folder; The Callisto Protocol), listed with the
+    libraries so that the panel shows it and offers XeSS in its place."""
+    c = optiscaler.exe_candidates(install_path)[:1]
+    if not c:
+        return []
+    found = optiscaler.scan_exe(os.path.join(install_path, c[0]["dir"], c[0]["exe"]))
+    out = []
+    for k, label in (("ffx_fsr2", "FSR 2"), ("ffx_fsr3", "FSR 3")):
+        if found.get(k):
+            out.append({"family": "fsr", "name": "%s in %s" % (label, c[0]["exe"]), "what": label + ", in the executable",
+                        "path": os.path.join(c[0]["dir"], c[0]["exe"]), "version": None, "product_version": None,
+                        "in_exe": True})
+    return out
 
 
 def _xess_needs_dx12(install_path: str, files: Dict) -> bool:

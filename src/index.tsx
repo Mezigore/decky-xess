@@ -72,7 +72,7 @@ function Row(props: { label: string; value?: ReactNode; desc?: ReactNode }) {
 function dllLine(dlls: DllInfo[], family: string): string {
   const seen = new Map<string, number>();
   for (const d of dlls.filter((x) => x.family === family)) {
-    const key = `${d.name} ${d.version ?? "(no version)"}`;
+    const key = d.in_exe ? d.name : `${d.name} ${d.version ?? "(no version)"}`;
     seen.set(key, (seen.get(key) ?? 0) + 1);
   }
   if (seen.size === 0) return "none";

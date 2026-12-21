@@ -189,3 +189,20 @@ def test_summary_wording_and_hint():
     assert "hint" not in report.summary(rep)
     rep["settings"], rep["xess_needs_dx12"] = {}, False
     assert "hint" not in report.summary(rep)
+
+
+def test_fsr_inside_the_executable_counts_as_fsr(tree):
+    sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
+    ctx = ctx_for(tree, sysicd)
+    x64 = os.path.join(tree.common, "APlagueTaleRequiem", "x64")
+    for f in os.listdir(x64):                       # no FSR or DLSS library left
+        os.unlink(os.path.join(x64, f))
+    r = report.game_report(ctx, 1182900, "")
+    assert not r["has_dlss_fsr"] and not [d for d in r["files"]["dlls"] if d.get("in_exe")]
+    with open(os.path.join(x64, "APlagueTaleRequiem_x64.exe"), "wb") as f:
+        f.write(b"MZ D3D12CreateDevice\0ffxFsr2ContextCreate\0")
+    r = report.game_report(ctx, 1182900, "")
+    exe = [d for d in r["files"]["dlls"] if d.get("in_exe")]
+    assert r["has_dlss_fsr"] and len(exe) == 1 and exe[0]["family"] == "fsr"
+    assert exe[0]["name"] == "FSR 2 in APlagueTaleRequiem_x64.exe" and exe[0]["version"] is None
+    json.dumps(r)

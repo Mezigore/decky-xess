@@ -14,6 +14,7 @@ export interface DllInfo {
   path: string;
   version: string | null;
   product_version: string | null;
+  in_exe?: boolean;
 }
 
 export interface Mesa {

@@ -163,9 +163,11 @@ def ini_value(text: str, section: str, key: str) -> Optional[str]:
     return None
 
 
-def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = False) -> str:
+def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = False,
+            extra: Optional[List] = None) -> str:
+    """extra: a profile's own (section, key, value) settings."""
     text = template
-    for section, key, value in INI_SETTINGS:
+    for section, key, value in list(INI_SETTINGS) + [tuple(x) for x in extra or []]:
         text = set_ini(text, section, key, value)
     if dx11:
         # native DX11 XeSS through xess-xmx-linux's D3D11 -> D3D12 bridge (the game folder's libxess_dx11.dll);
@@ -188,6 +190,11 @@ PROFILES = {
     "horizonzerodawn.exe": {"fakenvapi": True, "spoof": True, "api": "dx12",
                             "note": "Horizon Zero Dawn: DLSS shows only with GPU spoofing; foliage flicker was "
                                     "reported on AMD and Intel (OptiScaler issue #38)"},
+    # FSR 2 linked into the executable, which exports its API (ffxFsr2ContextCreate ...): OptiScaler's FSR 2
+    # inputs find it there; its wiki page: XeSS needs auto exposure, Dxgi=false on Intel
+    "thecallistoprotocol-win64-shipping.exe": {"ini": [("InitFlags", "AutoExposure", "true")],
+                                               "note": "The Callisto Protocol: FSR 2 from the game's executable; "
+                                                       "XeSS with auto exposure (OptiScaler's wiki)"},
 }
 
 _NEEDLES = {
@@ -197,6 +204,9 @@ _NEEDLES = {
     "nvapi": b"nvapi64.dll",
     "d3d11": b"D3D11CreateDevice",
     "d3d12": b"D3D12CreateDevice",
+    # FSR 2/3 linked into the executable: the API's names are there when it exports them (Unreal's FSR plugin)
+    "ffx_fsr2": b"ffxFsr2ContextCreate",
+    "ffx_fsr3": b"ffxFsr3UpscalerContextCreate",
 }
 
 
@@ -253,6 +263,7 @@ def plan_for(exe: str, appid: Optional[int] = None, spoof: Optional[bool] = None
         "fakenvapi": prof.get("fakenvapi", found["nvapi"] and not found["streamline"]),
         "spoof": bool(prof.get("spoof", False) if spoof is None else spoof),
         "optipatcher": appid in OPTIPATCHER_GAMES if appid is not None else False,
+        "ini": [list(x) for x in prof.get("ini", [])],
     }
     plan["dx11"] = api == "dx11"
     return plan
@@ -301,7 +312,7 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     installer.put_file(os.path.join(src, "OptiScaler.dll"), os.path.join(d, "dxgi.dll"), sc, m)
     done.append("dxgi.dll")
     with open(os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
-        ini = ini_for(f.read(), optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")))
+        ini = ini_for(f.read(), optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")), plan.get("ini"))
     ini_path = os.path.join(d, "OptiScaler.ini")
     if not any(a["path"] == ini_path for a in m.scoped(sc)):
         installer.put_text(ini, ini_path, sc, m)

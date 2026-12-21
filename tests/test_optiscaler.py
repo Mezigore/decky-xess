@@ -201,7 +201,15 @@ def test_plan_from_profile_and_exe(tmp_path):
     sl = tmp_path / "Sl.exe"
     sl.write_bytes(b"MZ NVSDK_NGX_D3D12_Init nvapi64.dll sl.interposer.dll D3D12CreateDevice")
     p = optiscaler.plan_for(str(sl))
-    assert p["api"] == "dx12" and not p["fakenvapi"]
+    assert p["api"] == "dx12" and not p["fakenvapi"] and p["ini"] == []
+    # The Callisto Protocol: FSR 2 exported by the executable, auto exposure for XeSS (its profile)
+    cp = tmp_path / "TheCallistoProtocol-Win64-Shipping.exe"
+    cp.write_bytes(b"MZ D3D12CreateDevice\0ffxFsr2ContextCreate\0ffxFsr2ContextDispatch\0")
+    p = optiscaler.plan_for(str(cp))
+    assert p["found"]["ffx_fsr2"] and not p["found"]["ffx_fsr3"] and p["api"] == "dx12" and p["profile"]
+    ini = optiscaler.ini_for(INI, False, extra=p["ini"])
+    assert optiscaler.ini_value(ini, "InitFlags", "AutoExposure") == "true"
+    assert optiscaler.ini_value(ini, "Spoofing", "Dxgi") == "false"
 
 
 def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
