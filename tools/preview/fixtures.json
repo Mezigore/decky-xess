@@ -1,0 +1,2371 @@
+{
+ "games": [
+  {
+   "appid": 1182900,
+   "has_prefix": true,
+   "name": "A Plague Tale: Requiem",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 1091500,
+   "has_prefix": true,
+   "name": "Cyberpunk 2077",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 9000001,
+   "has_prefix": true,
+   "name": "Example Arena",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 1593500,
+   "has_prefix": true,
+   "name": "God of War",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 367520,
+   "has_prefix": false,
+   "name": "Hollow Knight",
+   "proton": null
+  },
+  {
+   "appid": 594650,
+   "has_prefix": true,
+   "name": "Hunt: Showdown 1896",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 2124490,
+   "has_prefix": true,
+   "name": "SILENT HILL 2",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 264710,
+   "has_prefix": true,
+   "name": "Subnautica",
+   "proton": "Proton - Experimental"
+  }
+ ],
+ "global": {
+  "active": {
+   "active": true,
+   "check": {
+    "ok": true,
+    "reason": "XMX check passed: the layer answered XeSS's self-test",
+    "time": 1798023000.0
+   },
+   "choices": [
+    {
+     "icd": null,
+     "kind": "system",
+     "label": "System driver",
+     "mesa": "26.3.2",
+     "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    }
+   ],
+   "config": {
+    "driver": {
+     "icd": null,
+     "kind": "system"
+    },
+    "enabled": true,
+    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "xess_latest": true
+   },
+   "installed": true,
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "missing": [],
+    "present": true,
+    "ready": true,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "restart_needed": false,
+   "tools": {
+    "libxess": "2.0.2.68",
+    "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+    "optipatcher_version": "v0.42",
+    "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+    "optiscaler_version": "0.9.5"
+   }
+  },
+  "none": {
+   "active": false,
+   "check": null,
+   "choices": [
+    {
+     "icd": null,
+     "kind": "system",
+     "label": "System driver",
+     "mesa": "26.3.2",
+     "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    }
+   ],
+   "config": {
+    "driver": {
+     "icd": null,
+     "kind": "system"
+    },
+    "enabled": false,
+    "pkg": null,
+    "xess_latest": true
+   },
+   "installed": false,
+   "package": {
+    "compiler": false,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "missing": [
+     "xmx-stock.sh",
+     "layer/libVkLayer_xess_xmx.so",
+     "layer/VkLayer_xess_xmx.json",
+     "layer/gpu-ids.txt",
+     "igdext64.dll",
+     "ControlLib.dll",
+     "tools/proton-hook.py",
+     "tools/cm-compile.sh"
+    ],
+    "present": false,
+    "ready": false,
+    "version": "20261219",
+    "xess_sdk": null
+   },
+   "restart_needed": false,
+   "tools": {
+    "libxess": null,
+    "optipatcher": null,
+    "optipatcher_version": "v0.42",
+    "optiscaler": null,
+    "optiscaler_version": "0.9.5"
+   }
+  },
+  "off": {
+   "active": false,
+   "check": null,
+   "choices": [
+    {
+     "icd": null,
+     "kind": "system",
+     "label": "System driver",
+     "mesa": "26.3.2",
+     "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    }
+   ],
+   "config": {
+    "driver": {
+     "icd": null,
+     "kind": "system"
+    },
+    "enabled": false,
+    "pkg": null,
+    "xess_latest": true
+   },
+   "installed": false,
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "missing": [],
+    "present": true,
+    "ready": true,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "restart_needed": false,
+   "tools": {
+    "libxess": "2.0.2.68",
+    "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+    "optipatcher_version": "v0.42",
+    "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+    "optiscaler_version": "0.9.5"
+   }
+  },
+  "restart": {
+   "active": false,
+   "check": null,
+   "choices": [
+    {
+     "icd": null,
+     "kind": "system",
+     "label": "System driver",
+     "mesa": "26.3.2",
+     "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    }
+   ],
+   "config": {
+    "driver": {
+     "icd": null,
+     "kind": "system"
+    },
+    "enabled": true,
+    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "xess_latest": true
+   },
+   "installed": true,
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "missing": [],
+    "present": true,
+    "ready": true,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "restart_needed": true,
+   "tools": {
+    "libxess": "2.0.2.68",
+    "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+    "optipatcher_version": "v0.42",
+    "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+    "optiscaler_version": "0.9.5"
+   }
+  }
+ },
+ "reports": {
+  "cyberpunk-first": {
+   "appid": 1091500,
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": false,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": "fsr",
+    "single": true,
+    "text": "XeSS-FG in place of the game's FSR frame generation: choose FSR and frame generation in its menu (FSR upscaling runs on XeSS)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "bin/x64/nvngx_dlss.dll",
+      "product_version": "3.7.10.0",
+      "version": "3.7.10.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "amd_fidelityfx_dx12.dll",
+      "path": "bin/x64/amd_fidelityfx_dx12.dll",
+      "product_version": "1.0.1.0",
+      "version": "1.0.1.0",
+      "what": "FSR 3.1, DX12"
+     },
+     {
+      "family": "xess",
+      "name": "libxess.dll",
+      "path": "bin/x64/libxess.dll",
+      "product_version": "2.0.1.41",
+      "version": "2.0.1.41",
+      "what": "XeSS super resolution"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": false,
+    "check": null,
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": false,
+     "pkg": null,
+     "xess_latest": true
+    },
+    "installed": false,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": null
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": true,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "bin/x64",
+      "exe": "Cyberpunk2077.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "cyberpunk2077.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "bin/x64",
+     "exe": "Cyberpunk2077.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": null,
+     "optipatcher": null,
+     "optipatcher_version": "v0.42",
+     "optiscaler": null,
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Cyberpunk 2077",
+   "options_problems": [],
+   "package": {
+    "compiler": false,
+    "dir": null,
+    "managed": false,
+    "missing": [
+     "xmx-stock.sh",
+     "layer/libVkLayer_xess_xmx.so",
+     "layer/VkLayer_xess_xmx.json",
+     "layer/gpu-ids.txt",
+     "igdext64.dll",
+     "ControlLib.dll",
+     "tools/proton-hook.py",
+     "tools/cm-compile.sh"
+    ],
+    "pinned": "20261219",
+    "present": false,
+    "ready": false,
+    "source": null,
+    "version": null,
+    "xess_sdk": null
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+    "faux_dirs": [],
+    "ready": true,
+    "shim": false
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "stock",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "blocked",
+    "text": "XMX is off. Switch on XMX for every game."
+   },
+   "support": {
+    "ok": null,
+    "reason": "xess-xmx-linux not installed: its GPU list is not known yet",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": true,
+    "reason": "XeSS 2.0.2.68 can replace version 2.0.1.41.",
+    "version": "2.0.1.41"
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "cyberpunk-restart": {
+   "appid": 1091500,
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": false,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": "fsr",
+    "single": true,
+    "text": "XeSS-FG in place of the game's FSR frame generation: choose FSR and frame generation in its menu (FSR upscaling runs on XeSS)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "bin/x64/nvngx_dlss.dll",
+      "product_version": "3.7.10.0",
+      "version": "3.7.10.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "amd_fidelityfx_dx12.dll",
+      "path": "bin/x64/amd_fidelityfx_dx12.dll",
+      "product_version": "1.0.1.0",
+      "version": "1.0.1.0",
+      "what": "FSR 3.1, DX12"
+     },
+     {
+      "family": "xess",
+      "name": "libxess.dll",
+      "path": "bin/x64/libxess.dll",
+      "product_version": "2.0.1.41",
+      "version": "2.0.1.41",
+      "what": "XeSS super resolution"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": false,
+    "check": null,
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": true
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": true,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "bin/x64",
+      "exe": "Cyberpunk2077.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "cyberpunk2077.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "bin/x64",
+     "exe": "Cyberpunk2077.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Cyberpunk 2077",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+    "faux_dirs": [],
+    "ready": true,
+    "shim": false
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "stock",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "blocked",
+    "text": "Restart Game Mode to switch XMX on"
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": true,
+    "reason": "XeSS 2.0.2.68 can replace version 2.0.1.41.",
+    "version": "2.0.1.41"
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "cyberpunk-verified": {
+   "appid": 1091500,
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": "fsr",
+    "single": true,
+    "text": "XeSS-FG in place of the game's FSR frame generation: choose FSR and frame generation in its menu (FSR upscaling runs on XeSS)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "bin/x64/nvngx_dlss.dll",
+      "product_version": "3.7.10.0",
+      "version": "3.7.10.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "amd_fidelityfx_dx12.dll",
+      "path": "bin/x64/amd_fidelityfx_dx12.dll",
+      "product_version": "1.0.1.0",
+      "version": "1.0.1.0",
+      "what": "FSR 3.1, DX12"
+     },
+     {
+      "family": "xess",
+      "name": "libxess.dll",
+      "path": "bin/x64/libxess.dll",
+      "product_version": "2.0.1.41",
+      "version": "2.0.1.41",
+      "what": "XeSS super resolution"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": true,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "bin/x64",
+      "exe": "Cyberpunk2077.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "cyberpunk2077.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "bin/x64",
+     "exe": "Cyberpunk2077.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
+   "last_run": {
+    "appid": 1091500,
+    "canary": 1798030240.0,
+    "canary_text": "2026-12-23 12:50:40",
+    "compile_failed": [],
+    "expects": true,
+    "first_after_change": true,
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
+    "journal": [],
+    "name": "Cyberpunk 2077",
+    "optiscaler": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "result": "layer",
+    "settings_updated": null,
+    "start": 1798030200.0,
+    "start_text": "2026-12-23 12:50:00",
+    "status": "xmx",
+    "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
+    "time": 1798033800.0,
+    "used": false
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Cyberpunk 2077",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/1091500/pfx/drive_c/windows/system32/driverstore/filerepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "active",
+    "text": "XMX was available to XeSS in the last run."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": true,
+    "reason": "XeSS 2.0.2.68 can replace version 2.0.1.41.",
+    "version": "2.0.1.41"
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "gow-verified": {
+   "appid": 1593500,
+   "compat": {
+    "previous": "proton_11",
+    "previous_name": "Proton 11.0",
+    "set": "proton_experimental"
+   },
+   "compat_tool": "proton_experimental",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1593500",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "nvngx_dlss.dll",
+      "product_version": "3.7.20.0",
+      "version": "3.7.20.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "ffx_fsr2_api_x64.dll",
+      "path": "ffx_fsr2_api_x64.dll",
+      "product_version": "2.2.0.0",
+      "version": "2.2.0.0",
+      "what": "FSR 2"
+     }
+    ],
+    "optiscaler": [
+     "OptiScaler.ini"
+    ]
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "",
+      "exe": "GoW.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [
+     "OptiScaler.ini",
+     "OptiScaler.log",
+     "dxgi.dll"
+    ],
+    "plan": {
+     "api": "dx11",
+     "dx11": true,
+     "exe": "gow.exe",
+     "fakenvapi": true,
+     "ini": [],
+     "note": "God of War: fakenvapi for the DLSS inputs, no spoofing (OptiScaler's wiki)",
+     "optipatcher": false,
+     "profile": true,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "",
+     "exe": "GoW.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
+   "last_run": {
+    "appid": 1593500,
+    "canary": 1798030240.0,
+    "canary_text": "2026-12-23 12:50:40",
+    "compile_failed": [],
+    "expects": true,
+    "first_after_change": true,
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
+    "journal": [],
+    "name": "God of War",
+    "optiscaler": {
+     "lines": [
+      "[info] Creating new xess upscaler, render resolution 1280x800"
+     ],
+     "log": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar/OptiScaler.log",
+     "mtime": 1798030230.0,
+     "ngx_init": false,
+     "upscaler": true,
+     "xess": true
+    },
+    "result": "layer",
+    "settings_updated": 1798029600.0,
+    "start": 1798030200.0,
+    "start_text": "2026-12-23 12:50:00",
+    "status": "xmx",
+    "text": "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test",
+    "time": 1798033800.0,
+    "used": true
+   },
+   "launch_block": null,
+   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "manual_script": null,
+   "name": "God of War",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1593500",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/1593500/pfx/drive_c/windows/system32/DriverStore/FileRepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "selected": {
+     "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+     "name": "Proton - Experimental",
+     "tool": "proton_experimental"
+    },
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "plugin",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": true,
+    "inject_dir": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
+    "inject_exe": "GoW.exe",
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "active",
+    "text": "XeSS ran on Intel's XMX units in the last run."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "No replaceable XeSS version found.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "hollow-knight": {
+   "appid": 367520,
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": null,
+   "dlss_evidence": false,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": false,
+   "has_fsr": false,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": null,
+    "selected": null,
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Hollow Knight",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Hollow Knight",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": null,
+   "proton": {
+    "configured": "proton_experimental"
+   },
+   "proton_files": null,
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "none",
+    "text": "This game has no XeSS"
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "No replaceable XeSS version found.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "hunt-eac": {
+   "appid": 594650,
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/594650",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [
+     {
+      "name": "EasyAntiCheat",
+      "path": "EasyAntiCheat"
+     }
+    ],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "nvngx_dlss.dll",
+      "product_version": "3.5.0.0",
+      "version": "3.5.0.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "ffx_fsr2_api_x64.dll",
+      "path": "ffx_fsr2_api_x64.dll",
+      "product_version": "2.2.1.0",
+      "version": "2.2.1.0",
+      "what": "FSR 2"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "",
+      "exe": "HuntGame.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "huntgame.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "",
+     "exe": "HuntGame.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Hunt Showdown",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Hunt: Showdown 1896",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/594650",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/594650/pfx/drive_c/windows/system32/DriverStore/FileRepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "none",
+    "text": "This game has no XeSS"
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "Game files may be protected by anti-cheat. Keeping the original XeSS.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "plague-inject-active": {
+   "appid": 1182900,
+   "compat": null,
+   "compat_tool": "proton_experimental",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "x64/nvngx_dlss.dll",
+      "product_version": "3.1.1.0",
+      "version": "3.1.1.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "ffx_fsr2_api_x64.dll",
+      "path": "x64/ffx_fsr2_api_x64.dll",
+      "product_version": "2.1.2.0",
+      "version": "2.1.2.0",
+      "what": "FSR 2"
+     }
+    ],
+    "optiscaler": [
+     "x64/OptiScaler.ini"
+    ]
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "x64",
+      "exe": "APlagueTaleRequiem_x64.exe",
+      "shipping": false,
+      "size": 21,
+      "stamp": "21:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": true,
+    "other": [
+     "OptiScaler.ini",
+     "dxgi.dll"
+    ],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "aplaguetalerequiem_x64.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": true,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "x64",
+     "exe": "APlagueTaleRequiem_x64.exe",
+     "shipping": false,
+     "size": 21,
+     "stamp": "21:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": null,
+   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "manual_script": null,
+   "name": "A Plague Tale: Requiem",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/1182900/pfx/drive_c/windows/system32/driverstore/filerepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_10",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "selected": {
+     "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+     "name": "Proton - Experimental",
+     "tool": "proton_experimental"
+    },
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "plugin",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": true,
+    "inject_dir": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem/x64",
+    "inject_exe": "APlagueTaleRequiem_x64.exe",
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "ready",
+    "text": "XeSS on XMX: ready"
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "No replaceable XeSS version found.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "plague-inject-off": {
+   "appid": 1182900,
+   "compat": null,
+   "compat_tool": "proton_experimental",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": false,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "x64/nvngx_dlss.dll",
+      "product_version": "3.1.1.0",
+      "version": "3.1.1.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "ffx_fsr2_api_x64.dll",
+      "path": "x64/ffx_fsr2_api_x64.dll",
+      "product_version": "2.1.2.0",
+      "version": "2.1.2.0",
+      "what": "FSR 2"
+     }
+    ],
+    "optiscaler": [
+     "x64/OptiScaler.ini"
+    ]
+   },
+   "found": true,
+   "global": {
+    "active": false,
+    "check": null,
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": false,
+     "pkg": null,
+     "xess_latest": true
+    },
+    "installed": false,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "x64",
+      "exe": "APlagueTaleRequiem_x64.exe",
+      "shipping": false,
+      "size": 21,
+      "stamp": "21:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": true,
+    "other": [
+     "OptiScaler.ini",
+     "dxgi.dll"
+    ],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "aplaguetalerequiem_x64.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": true,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "x64",
+     "exe": "APlagueTaleRequiem_x64.exe",
+     "shipping": false,
+     "size": 21,
+     "stamp": "21:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
+   "last_run": {
+    "canary": null,
+    "canary_text": null,
+    "compile_failed": [],
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "journal": [],
+    "result": null,
+    "start": null,
+    "start_text": null,
+    "status": "never",
+    "text": "no run with the layer yet"
+   },
+   "launch_block": {
+    "reason": "XMX is off.",
+    "tip": "Switch on XMX for every game."
+   },
+   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "manual_script": null,
+   "name": "A Plague Tale: Requiem",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
+    "faux_dirs": [],
+    "ready": true,
+    "shim": false
+   },
+   "proton": {
+    "configured": "proton_10",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "selected": {
+     "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+     "name": "Proton - Experimental",
+     "tool": "proton_experimental"
+    },
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "stock",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "plugin",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": true,
+    "inject_dir": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem/x64",
+    "inject_exe": "APlagueTaleRequiem_x64.exe",
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "blocked",
+    "text": "Won't start: XMX is off. Switch on XMX for every game."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "No replaceable XeSS version found.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "sh2-fg": {
+   "appid": 2124490,
+   "compat": null,
+   "compat_tool": "proton_experimental",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/2124490",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": "fsr",
+    "single": true,
+    "text": "XeSS-FG in place of the game's FSR frame generation: choose FSR and frame generation in its menu (FSR upscaling runs on XeSS)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "SHProto/Binaries/Win64/nvngx_dlss.dll",
+      "product_version": "3.7.10.0",
+      "version": "3.7.10.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "amd_fidelityfx_dx12.dll",
+      "path": "SHProto/Binaries/Win64/amd_fidelityfx_dx12.dll",
+      "product_version": "3.1.1.0",
+      "version": "3.1.1.0",
+      "what": "FSR 3.1, DX12"
+     },
+     {
+      "family": "xess",
+      "name": "libxess.dll",
+      "path": "SHProto/Binaries/Win64/libxess.dll",
+      "product_version": "1.3.1.0",
+      "version": "1.3.1.0",
+      "what": "XeSS super resolution"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": true,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "SHProto/Binaries/Win64",
+      "exe": "SHProto-Win64-Shipping.exe",
+      "shipping": true,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "shproto-win64-shipping.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "SHProto/Binaries/Win64",
+     "exe": "SHProto-Win64-Shipping.exe",
+     "shipping": true,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/SHProto",
+   "last_run": {
+    "appid": 2124490,
+    "canary": 1798030240.0,
+    "canary_text": "2026-12-23 12:50:40",
+    "compile_failed": [],
+    "expects": true,
+    "first_after_change": true,
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/SHProto",
+    "journal": [],
+    "name": "SILENT HILL 2",
+    "optiscaler": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "result": "layer",
+    "settings_updated": 1798029600.0,
+    "start": 1798030200.0,
+    "start_text": "2026-12-23 12:50:00",
+    "status": "xmx",
+    "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
+    "time": 1798033800.0,
+    "used": false
+   },
+   "launch_block": null,
+   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "manual_script": null,
+   "name": "SILENT HILL 2",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/2124490",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/2124490/pfx/drive_c/windows/system32/DriverStore/FileRepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "selected": {
+     "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+     "name": "Proton - Experimental",
+     "tool": "proton_experimental"
+    },
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "plugin",
+   "running": false,
+   "settings": {
+    "fg": 2,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/SHProto",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "state": "active",
+    "text": "XMX was available to XeSS in the last run."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": true,
+    "reason": "XeSS 2.0.2.68 can replace version 1.3.1.0.",
+    "version": "1.3.1.0"
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  }
+ }
+}

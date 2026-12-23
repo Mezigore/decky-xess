@@ -7,7 +7,8 @@
     "build": "rollup -c",
     "watch": "rollup -c -w",
     "test": "python3 -m pytest -q",
-    "test:ts": "node --test tests/frontend.test.cjs"
+    "test:ts": "node --test tests/frontend.test.cjs",
+    "preview": "node tools/preview/render.mjs"
   },
   "repository": {
     "type": "git",

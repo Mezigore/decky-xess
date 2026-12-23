@@ -241,6 +241,22 @@ python3 tools/package.py   # out/decky-xess.zip, the layout Decky installs
 `tools/steam-js.py` and `tools/panel-flow.py` drive Steam's JavaScript context and the plugin over
 SSH for device tests (they use Steam's CEF remote debugging, which Decky Loader turns on).
 
+Off-device preview (`tools/preview/`, adapted from decky-atlas8's): after `pnpm build`, install
+`react@19.1.1 react-dom@19.1.1 esbuild playwright-core` in a separate folder (not this project) and
+run `PREVIEW_DEPS=<absolute-folder> pnpm preview` (Node 22 or newer). Chromium imports the built
+`dist/index.js` directly, with frozen JSX, stand-ins for Steam's controls (their measured CSS),
+Steam's running game and lifetime notifications, and Decky's loader answering every backend method
+from `tools/preview/fixtures.json`. It writes `out/preview/qam-s1.png` … `qam-s10.png` (300 CSS px
+wide, full panel height, scale 2.0812) and `page-{settings,diagnostics,games}-923x{519,577}.png`
+(Steam's picture at 1920×1080 and 1920×1200), and fails on horizontal overflow, controls cut off or
+out of reach under Steam's header and footer, console errors, a backend method without an answer,
+listeners left after dismount, or a panel that does not follow a game start after a manual choice
+(S10). Optional: `CHROME=<Chromium binary>` (default: playwright-core's own) and
+`PREVIEW_ONLY=s2,s10,page`. The scenarios are in `tools/preview/scenarios.ts`; the backend answers
+come from the plugin's own Python code on a made-up Steam folder:
+`python3 tools/preview/fixtures.py` writes them again (with pytest installed: it uses the test helpers
+in `tests/`).
+
 The backend is plain Python without third-party modules (`py_modules/decky_xess/`); `main.py` is
 the Decky entry point; `bin/decky-xess-run` is the launch wrapper (bash). GitHub Actions builds the frontend and the zip, runs the tests on Python 3.9
 and 3.12, and runs shellcheck.

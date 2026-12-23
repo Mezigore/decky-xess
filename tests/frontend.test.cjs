@@ -175,7 +175,7 @@ test("a single next step takes precedence over a Proton change or an unavailable
   assert.equal(nextStep({ ...r, running: true }, active, "Game", false).text, "Close Game first.");
   assert.match(nextStep(r, active, null, true).text, /Read-only/);
   assert.match(nextStep({ ...r, files: { anticheat: [{}] } }, active, null, false).text, /protected/);
-  assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /No override|Turn off frame generation/);
+  assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /Turn off frame generation/);
   assert.match(injectionBlock({ ...r, route: "manual" }, active), /launch options/);
   assert.match(injectionBlock({ ...r, injection: { ...r.injection, other: ["dxgi.dll"] } }, active), /Another tool/);
 });
