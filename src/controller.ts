@@ -1,19 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 
 import * as backend from "./backend";
-import type { ExeChoice } from "./backend";
-import { createOperations } from "./ops";
+import type { DriverChoice, ExeChoice } from "./backend";
+import { operations } from "./ops";
 import { createRequest, sharePending } from "./request";
 import * as steam from "./steam";
 
+export { operations } from "./ops";
+export { chooseGame, currentGame, currentSubject, followRunning, useSubject } from "./subject";
+
+/** The old panel's "Current game" choice: the views that still use a dropdown follow Steam with it. */
 export const RUNNING = -1;
 export const DETAILS = "/decky-xess/details";
-export const operations = createOperations();
 export const readGlobal = sharePending(backend.globalStatus);
 
-// kept outside the component: Decky mounts the panel again each time the Quick Access menu opens, and a
-// dropdown's menu opens outside it
-export const remembered = { choice: RUNNING, details: 0, appId: null as number | null, advanced: false };
+// The route and panel mount separately. Keep uncommitted choices for the same
+// game only, so choosing an executable still works before enabling replacement.
+export type Draft = { id: number | null; exe?: ExeChoice; patcher?: boolean; spoof?: boolean };
+// choice, details, appId and advanced: the panel before the redesign (dropdown and Advanced section).
+export const remembered = {
+  draft: { id: null } as Draft, driver: undefined as DriverChoice | undefined,
+  choice: RUNNING, details: 0, appId: null as number | null, advanced: false,
+};
 
 export function useOperations() {
   const [state, setState] = useState(operations.snapshot);

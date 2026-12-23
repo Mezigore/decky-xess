@@ -66,3 +66,6 @@ export function createOperations() {
     clearStatus,
   };
 }
+
+/** The plugin's one queue, shared by the panel, the page and the running-game subject. */
+export const operations = createOperations();

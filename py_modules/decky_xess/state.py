@@ -24,9 +24,14 @@ def _read_json(path: str) -> Optional[Dict]:
 
 
 def load_plugin_settings(paths: Paths) -> Dict:
-    """read_only: the plugin changes nothing (Advanced; off by default)."""
+    """read_only: the plugin changes nothing (Diagnostics; off by default). last_played: the last game seen running,
+so the panel has a game after a Decky restart (absent until one ran)."""
     data = _read_json(paths.settings) or {}
-    return {"read_only": bool(data.get("read_only", False))}
+    settings = {"read_only": bool(data.get("read_only", False))}
+    appid = data.get("last_played")
+    if type(appid) is int and 0 < appid <= 0xffffffff:
+        settings["last_played"] = appid
+    return settings
 
 
 def save_plugin_settings(paths: Paths, settings: Dict) -> None:

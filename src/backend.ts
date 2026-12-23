@@ -112,6 +112,7 @@ export interface Report {
   global?: GlobalState;
   injection?: Injection;
   has_dlss_fsr?: boolean;
+  has_fsr?: boolean;
   proton_hides_intel?: boolean;
   has_xess?: boolean;
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
@@ -121,6 +122,7 @@ export interface Report {
 
 export interface PluginSettings {
   read_only: boolean;
+  last_played?: number;
   error?: string;
 }
 
@@ -134,6 +136,7 @@ export const rememberCompatTool = callable<[appid: number, previous: string, cur
 );
 export const forgetCompatTool = callable<[appid: number], Result>("forget_compat_tool");
 export const getPluginSettings = callable<[], PluginSettings>("get_plugin_settings");
+export const setLastPlayed = callable<[appid: number], Result>("set_last_played");
 export const setReadOnly = callable<[on: boolean], PluginSettings>("set_read_only");
 export const setOverlay = callable<[appid: number, launchOptions: string, on: boolean], EnableResult>("set_overlay");
 export const setFrameGeneration = callable<[appid: number, launchOptions: string, fg: number], EnableResult>(
@@ -200,7 +203,7 @@ export interface DriverChoice {
 }
 
 export interface GlobalState {
-  config: { enabled: boolean; pkg: string | null; driver: { kind: string; icd: string | null } };
+  config: { enabled: boolean; pkg: string | null; driver: { kind: string; icd: string | null }; xess_latest?: boolean };
   check: { ok: boolean | null; reason: string; time: number } | null;
   active: boolean;
   installed: boolean;

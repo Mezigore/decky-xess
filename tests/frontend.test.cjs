@@ -14,6 +14,146 @@ const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
 const { nextStep, injectionBlock, newerXeSS } = require(join(out, "panel.js"));
 const { launchNotice, runNotice } = require(join(out, "notices.js"));
+// subject.js reads Steam and the backend through Decky. Stand-ins for the three host modules only.
+const steamHost = { router: { MainRunningApp: null }, store: { MainRunningApp: null }, calls: [], settings: { read_only: false } };
+const hostModules = {
+  "@decky/ui": { Router: steamHost.router },
+  "@decky/api": {
+    callable: (method) => async (...args) => {
+      steamHost.calls.push([method, ...args]);
+      return method === "get_plugin_settings" ? steamHost.settings : {};
+    },
+    useQuickAccessVisible: () => true,
+  },
+  react: {},
+};
+const Module = require("node:module");
+const loadModule = Module._load;
+Module._load = function (request, ...rest) {
+  return Object.hasOwn(hostModules, request) ? hostModules[request] : loadModule.call(this, request, ...rest);
+};
+globalThis.window = { SteamUIStore: steamHost.store };
+const subjectModule = require(join(out, "subject.js"));
+const { detectRunning, observe, restore, choose, subject, idle: nobody } = subjectModule;
+const { operations } = require(join(out, "ops.js"));
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function steamRuns(router, store = null) {
+  steamHost.router.MainRunningApp = router && { appid: String(router), display_name: `Game ${router}` };
+  steamHost.store.MainRunningApp = store && { appid: store };
+}
+
+async function freshSubject(saved) {
+  subjectModule.resetSubject();
+  steamRuns(null);
+  steamHost.calls.length = 0;
+  steamHost.settings = { read_only: false, ...(saved ? { last_played: saved } : {}) };
+  subjectModule.followRunning();
+  await settle();
+}
+
+test("the running game comes from the router, then Steam's UI store, then lifetime events", () => {
+  const announced = new Set([3]);
+  assert.equal(detectRunning({ appid: "1" }, { appid: 2 }, announced), 1);
+  assert.equal(detectRunning({ appid: "0" }, { appid: "2" }, announced), 2);
+  assert.equal(detectRunning(null, { appid: 2 ** 32 }, announced), 3);
+  assert.equal(detectRunning(undefined, undefined, new Set()), null);
+  subjectModule.resetSubject();
+  steamRuns(null, 1182900);
+  assert.equal(subjectModule.runningAppId(), 1182900);
+  subjectModule.noteLifetime(1593500, true);
+  steamRuns(null);
+  assert.equal(subjectModule.runningAppId(), 1593500);
+  assert.equal(subjectModule.runningTitle(1593500, [{ appid: 1593500, name: "God of War" }]), "God of War");
+  subjectModule.noteLifetime(1593500, false);
+  assert.equal(subjectModule.runningAppId(), null);
+  assert.equal(subjectModule.runningTitle(1593500), null);
+  steamRuns(1091500, 1593500);
+  assert.equal(subjectModule.runningAppId(), 1091500);
+  assert.equal(subjectModule.runningTitle(), "Game 1091500");
+});
+
+test("rules: running, a manual choice until the next start, the last game seen, then none", () => {
+  assert.deepEqual(subject(nobody), { appId: null, badge: null });
+  const playing = observe(nobody, 1);
+  assert.deepEqual(subject(playing), { appId: 1, badge: "running" });
+  const picked = choose(playing, 2);
+  assert.deepEqual(subject(picked), { appId: 2, badge: "selected" });
+  assert.deepEqual(subject(observe(picked, 1)), { appId: 2, badge: "selected" }, "a re-read of the same game keeps it");
+  assert.deepEqual(subject(observe(picked, 1, true)), { appId: 1, badge: "running" }, "a start event ends it");
+  assert.deepEqual(subject(observe(picked, 3)), { appId: 3, badge: "running" }, "so does a start seen only on reopen");
+  assert.deepEqual(subject(choose(playing, 1)), { appId: 1, badge: "running" });
+  assert.deepEqual(subject(choose(picked, null)), { appId: 1, badge: "running" });
+  const exited = observe(playing, null);
+  assert.deepEqual(subject(exited), { appId: 1, badge: "last" });
+  assert.deepEqual(subject(choose(exited, 4)), { appId: 4, badge: "selected" });
+  assert.deepEqual(subject(restore(nobody, 5)), { appId: 5, badge: "last" });
+  assert.deepEqual(subject(restore(exited, 5)), { appId: 1, badge: "last" }, "this session's game wins");
+  for (const bad of [undefined, 0, -1, 2 ** 32, "x", 1.5]) assert.deepEqual(restore(nobody, bad), nobody);
+});
+
+test("first run: no subject until a game runs, then it is recorded once", async () => {
+  await freshSubject();
+  assert.deepEqual(subjectModule.currentSubject(), { appId: null, badge: null });
+  assert.deepEqual(steamHost.calls, [["get_plugin_settings"]]);
+  steamRuns(1091500);
+  subjectModule.followRunning(true);
+  subjectModule.followRunning();
+  await settle();
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "running" });
+  assert.deepEqual(steamHost.calls.slice(1), [["set_last_played", 1091500]]);
+  steamRuns(null);
+  subjectModule.followRunning();
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "last" });
+});
+
+test("after a Decky restart the saved last game is the subject until a game runs", async () => {
+  await freshSubject(1182900);
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1182900, badge: "last" });
+  assert.equal(subjectModule.currentGame(), 1182900);
+  subjectModule.followRunning();
+  await settle();
+  assert.equal(steamHost.calls.filter(([m]) => m === "set_last_played").length, 0, "nothing new to record");
+  steamRuns(1593500);
+  subjectModule.followRunning(true);
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1593500, badge: "running" });
+});
+
+test("a manual choice ends at the next start, also one missed while the panel was closed", async () => {
+  await freshSubject(1182900);
+  assert.equal(subjectModule.chooseGame(1593500), true);
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1593500, badge: "selected" });
+  steamRuns(1091500);
+  subjectModule.followRunning(true); // the lifetime event
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "running" });
+
+  subjectModule.chooseGame(1593500);
+  subjectModule.followRunning(); // the delayed re-read and Quick Access opening keep it
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1593500, badge: "selected" });
+  steamRuns(2124490); // a game switch without an event reaching the plugin
+  subjectModule.followRunning();
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 2124490, badge: "running" });
+
+  subjectModule.chooseGame(null);
+  steamRuns(null);
+  subjectModule.followRunning();
+  subjectModule.chooseGame(1593500);
+  steamRuns(1091500);
+  subjectModule.followRunning(); // nothing was running at the choice: a running game now is a new start
+  assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "running" });
+});
+
+test("the subject stays put while an action runs, and a new subject drops the old result", async () => {
+  await freshSubject(1182900);
+  let release;
+  const work = operations.act("Saving…", () => new Promise((resolve) => { release = resolve; }));
+  assert.equal(subjectModule.chooseGame(1593500), false);
+  release("Saved.");
+  await work;
+  assert.equal(operations.snapshot().status, "Saved.");
+  subjectModule.chooseGame(1593500);
+  assert.equal(operations.snapshot().status, null);
+});
 
 const active = { config: { enabled: true }, active: true, check: { ok: true } };
 const off = { config: { enabled: false }, active: false };
@@ -35,7 +175,7 @@ test("a single next step takes precedence over a Proton change or an unavailable
   assert.equal(nextStep({ ...r, running: true }, active, "Game", false).text, "Close Game first.");
   assert.match(nextStep(r, active, null, true).text, /Read-only/);
   assert.match(nextStep({ ...r, files: { anticheat: [{}] } }, active, null, false).text, /protected/);
-  assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /No override/);
+  assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /No override|Turn off frame generation/);
   assert.match(injectionBlock({ ...r, route: "manual" }, active), /launch options/);
   assert.match(injectionBlock({ ...r, injection: { ...r.injection, other: ["dxgi.dll"] } }, active), /Another tool/);
 });

@@ -181,6 +181,19 @@ class Plugin:
 
     # --- before and after a run (the frontend calls these on Steam's app lifetime notifications) ---
 
+    async def set_last_played(self, appid: int):
+        # Like a run result: skipped quietly in read-only mode (the panel keeps it for this session).
+        def last_played():
+            if type(appid) is not int or not 0 < appid <= 0xffffffff:
+                raise ValueError("Invalid Steam app ID")
+            with state_lock(self.ctx.paths):
+                settings = state.load_plugin_settings(self.ctx.paths)
+                if not settings["read_only"] and settings.get("last_played") != appid:
+                    settings["last_played"] = appid
+                    state.save_plugin_settings(self.ctx.paths, settings)
+            return {}
+        return await self._bg(last_played)
+
     async def launch_check(self, appid: int, launch_options: str):
         return await self._bg(runs.launch_check, self.ctx, appid, launch_options or "")
 

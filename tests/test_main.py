@@ -3,6 +3,7 @@ Decky's own decky module."""
 
 import asyncio
 import importlib.util
+import json
 import logging
 import os
 import sys
@@ -45,6 +46,36 @@ def test_panel_calls(tree):
     assert s0 == {"read_only": False} and s1 == {"read_only": True} and s2 == {"read_only": False}
     assert "read-only" in refused["error"]
     assert "error" in no_pkg   # no Intel GPU in the test tree (sysfs), no package: refused, nothing written
+
+
+def test_last_played_survives_reload_and_respects_read_only(tree):
+    async def go():
+        plugin = load_plugin(tree.home)
+        await plugin._main()
+        assert await plugin.set_last_played(1091500) == {}
+        await plugin.set_read_only(True)
+        assert await plugin.set_last_played(1593500) == {}   # skipped quietly, like a run result in read-only mode
+        reloaded = load_plugin(tree.home)
+        await reloaded._main()
+        assert await reloaded.get_plugin_settings() == {"read_only": True, "last_played": 1091500}
+        await reloaded.set_read_only(False)
+        for invalid in (True, 0, -1, 2**32, "1593500", 1593500.0, None):
+            assert "error" in await reloaded.set_last_played(invalid)
+        assert (await reloaded.get_plugin_settings())["last_played"] == 1091500
+        await reloaded.set_last_played(1593500)
+        assert (await reloaded.get_plugin_settings())["last_played"] == 1593500
+
+    asyncio.run(go())
+
+
+def test_a_damaged_last_played_value_is_ignored(tree):
+    from decky_xess import package, state
+    paths = package.Paths(tree.home)
+    for bad in (True, "1091500", 1091500.0, 0, -5, 2**32, None, [1091500]):
+        os.makedirs(paths.base, exist_ok=True)
+        with open(paths.settings, "w", encoding="utf-8") as f:
+            json.dump({"read_only": True, "last_played": bad}, f)
+        assert state.load_plugin_settings(paths) == {"read_only": True}
 
 
 def test_executor_progress_reaches_decky_on_the_plugin_loop(tree, monkeypatch):
