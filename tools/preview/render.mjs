@@ -5,7 +5,8 @@
 // scenario in scenarios.ts: out/preview/qam-<scenario>.png (300 CSS px wide, full panel height) and the XeSS page
 // at 923x519 and 923x577 (Steam's picture at 1920x1080 and 1920x1200, UI scale 2.0812). Checks: no horizontal
 // overflow, no clipped controls, no console or page errors, every backend method answered, everything unregistered
-// on dismount, and the subject following a game start after a manual choice (S10).
+// on dismount, and the subject following a game start after a manual choice (S10). The Games tab is also shot while
+// its cards fill in (page-games-filling-*.png: three game_card answers, the rest held).
 //   PREVIEW_DEPS=<folder with react@19.1.1 react-dom@19.1.1 esbuild playwright-core> [CHROME=<binary>] \
 //     [PREVIEW_ONLY=s2,s10] node tools/preview/render.mjs
 import assert from 'node:assert/strict';
@@ -152,7 +153,7 @@ export async function preview() {
   mkdirSync(out, { recursive: true });
   const errors = [];
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-  async function open(scenario, path, width, height) {
+  async function open(scenario, path, width, height, query = '') {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: SCALE });
     page.setDefaultTimeout(4000);
     page.on('pageerror', e => errors.push(`${scenario} ${path}: ${e}`));
@@ -165,7 +166,7 @@ export async function preview() {
       if (p === '/dist/index.js') return route.fulfill({ contentType: 'text/javascript', body: release });
       return route.abort();
     });
-    await page.goto(`http://preview.test/?s=${scenario}#${path}`);
+    await page.goto(`http://preview.test/?s=${scenario}${query}#${path}`);
     await page.waitForFunction(() => window.preview?.page);
     assert.equal(await page.evaluate(() => Object.isFrozen(window.SP_JSX) && window.SP_REACT.version), react);
     await page.evaluate(() => document.fonts.ready);
@@ -188,6 +189,24 @@ export async function preview() {
     const answered = await page.evaluate(() => window.preview.rpcMethods);
     assert.deepEqual(methods.filter(m => !answered.includes(m)), [], 'backend methods without a preview answer');
     await page.close();
+    // The Games tab's data, as the views will ask for it: the overview at once, the cards one by one.
+    const games = await open('s10', 'qam', 300, 800, '&hold=1');
+    const data = await games.evaluate(async () => {
+      const api = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit.connect(2, 'check');
+      const overview = await api.call('games_overview');
+      const first = await api.call('game_card', 1593500);
+      let second = null;
+      const pending = api.call('game_card', 594650).then(c => { second = c; });
+      await new Promise(r => setTimeout(r, 300));
+      const held = second === null;
+      window.preview.releaseCards();
+      await pending;
+      return { order: overview.map(e => e.appid), cards: overview.filter(e => e.card).map(e => e.appid), held,
+        first: first.state, second: second.state };
+    });
+    assert.deepEqual(data, { order: [1182900, 1091500, 1593500, 990080, 2124490, 1086940, 9000001, 2144740, 367520,
+      594650, 264710], cards: [1182900], held: true, first: 'verified', second: 'none' });
+    await games.close();
 
     for (const s of SCENARIOS) {
       if (only && !only.includes(s)) continue;
@@ -236,10 +255,19 @@ export async function preview() {
     if (!only || only.includes('page')) {
       for (const height of [519, 577]) {
         for (const [view, label] of [['settings', 'Game settings'], ['diagnostics', 'Diagnostics'], ['games', 'Choose another game']]) {
-          const page = await open('s4', 'qam', 923, height);
+          // Games: three cards answer, the rest wait (the fill in progress), then all of them.
+          const page = await open('s4', 'qam', 923, height, view === 'games' ? '&hold=3' : '');
           await button(page, label).click();
           assert.equal(await page.evaluate(() => window.preview.page), DETAILS);
           await settle(page);
+          if (view === 'games') {
+            const filling = `page-games-filling-923x${height}.png`;
+            await page.screenshot({ path: join(out, filling) });
+            const cards = await page.evaluate(() => window.preview.calls.filter(c => c[0] === 'game_card').length);
+            console.log(`${filling}: ${cards ? `3 of ${cards} cards answered` : 'no game_card call yet'}`);
+            await page.evaluate(() => window.preview.releaseCards());
+            await settle(page);
+          }
           const scroll = await pageFit(page);
           const file = `page-${view}-923x${height}.png`;
           await page.screenshot({ path: join(out, file) });

@@ -1,9 +1,617 @@
 {
+ "cards": {
+  "active": {
+   "1086940": {
+    "appid": 1086940,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "1091500": {
+    "appid": 1091500,
+    "chip": "VERIFIED",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
+   "1182900": {
+    "appid": 1182900,
+    "chip": "READY",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "ready"
+   },
+   "1593500": {
+    "appid": 1593500,
+    "chip": "VERIFIED",
+    "facts": [
+     "Proton Experimental"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "verified"
+   },
+   "2124490": {
+    "appid": 2124490,
+    "chip": "VERIFIED",
+    "facts": [
+     "Frame generation 2\u00d7"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "1.3.1"
+    },
+    "path": "Own XeSS 1.3.1 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
+   "2144740": {
+    "appid": 2144740,
+    "chip": "NOT VERIFIED",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "unverified"
+   },
+   "264710": {
+    "appid": 264710,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "367520": {
+    "appid": 367520,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "594650": {
+    "appid": 594650,
+    "chip": "NO XESS PATH",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "none"
+   },
+   "9000001": {
+    "appid": 9000001,
+    "chip": "NOT VERIFIED",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "unverified"
+   },
+   "990080": {
+    "appid": 990080,
+    "chip": "WON'T START",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "wont_start"
+   }
+  },
+  "none": {
+   "1086940": {
+    "appid": 1086940,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "1091500": {
+    "appid": 1091500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1",
+    "state": "off"
+   },
+   "1182900": {
+    "appid": 1182900,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "1593500": {
+    "appid": 1593500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "2124490": {
+    "appid": 2124490,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "1.3.1"
+    },
+    "path": "Own XeSS 1.3.1",
+    "state": "off"
+   },
+   "2144740": {
+    "appid": 2144740,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "264710": {
+    "appid": 264710,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "367520": {
+    "appid": 367520,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "594650": {
+    "appid": 594650,
+    "chip": "NO XESS PATH",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "none"
+   },
+   "9000001": {
+    "appid": 9000001,
+    "chip": "OFF",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "990080": {
+    "appid": 990080,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   }
+  },
+  "off": {
+   "1086940": {
+    "appid": 1086940,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "1091500": {
+    "appid": 1091500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1",
+    "state": "off"
+   },
+   "1182900": {
+    "appid": 1182900,
+    "chip": "WON'T START",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "wont_start"
+   },
+   "1593500": {
+    "appid": 1593500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "2124490": {
+    "appid": 2124490,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "1.3.1"
+    },
+    "path": "Own XeSS 1.3.1",
+    "state": "off"
+   },
+   "2144740": {
+    "appid": 2144740,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "264710": {
+    "appid": 264710,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "367520": {
+    "appid": 367520,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "594650": {
+    "appid": 594650,
+    "chip": "NO XESS PATH",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "none"
+   },
+   "9000001": {
+    "appid": 9000001,
+    "chip": "OFF",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "990080": {
+    "appid": 990080,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   }
+  },
+  "restart": {
+   "1086940": {
+    "appid": 1086940,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "1091500": {
+    "appid": 1091500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1",
+    "state": "off"
+   },
+   "1182900": {
+    "appid": 1182900,
+    "chip": "WON'T START",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "wont_start"
+   },
+   "1593500": {
+    "appid": 1593500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   },
+   "2124490": {
+    "appid": 2124490,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "1.3.1"
+    },
+    "path": "Own XeSS 1.3.1",
+    "state": "off"
+   },
+   "2144740": {
+    "appid": 2144740,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "264710": {
+    "appid": 264710,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "367520": {
+    "appid": 367520,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
+   "594650": {
+    "appid": 594650,
+    "chip": "NO XESS PATH",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "none"
+   },
+   "9000001": {
+    "appid": 9000001,
+    "chip": "OFF",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": "1.3.0"
+    },
+    "path": "Own XeSS 1.3.0",
+    "state": "off"
+   },
+   "990080": {
+    "appid": 990080,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "off"
+   }
+  }
+ },
  "games": [
   {
    "appid": 1182900,
    "has_prefix": true,
    "name": "A Plague Tale: Requiem",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 1086940,
+   "has_prefix": true,
+   "name": "Baldur's Gate 3",
    "proton": "Proton - Experimental"
   },
   {
@@ -19,9 +627,21 @@
    "proton": "Proton - Experimental"
   },
   {
+   "appid": 2144740,
+   "has_prefix": true,
+   "name": "Ghostrunner 2",
+   "proton": "Proton - Experimental"
+  },
+  {
    "appid": 1593500,
    "has_prefix": true,
    "name": "God of War",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 990080,
+   "has_prefix": true,
+   "name": "Hogwarts Legacy",
    "proton": "Proton - Experimental"
   },
   {
@@ -228,9 +848,745 @@
    }
   }
  },
+ "overview": {
+  "active": [
+   {
+    "appid": 1182900,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "A Plague Tale: Requiem",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1091500,
+    "card": null,
+    "compat_record": false,
+    "last": {
+     "status": "xmx",
+     "time": 1798033800.0
+    },
+    "last_played": false,
+    "library": "internal",
+    "name": "Cyberpunk 2077",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1593500,
+    "card": null,
+    "compat_record": true,
+    "last": {
+     "status": "xmx",
+     "time": 1798033800.0
+    },
+    "last_played": false,
+    "library": "internal",
+    "name": "God of War",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 990080,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hogwarts Legacy",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2124490,
+    "card": null,
+    "compat_record": false,
+    "last": {
+     "status": "xmx",
+     "time": 1798033800.0
+    },
+    "last_played": false,
+    "library": "internal",
+    "name": "SILENT HILL 2",
+    "plugin": {
+     "fg": 2,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1086940,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Baldur's Gate 3",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 9000001,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Example Arena",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2144740,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Ghostrunner 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 367520,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hollow Knight",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 594650,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hunt: Showdown 1896",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 264710,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Subnautica",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   }
+  ],
+  "none": [
+   {
+    "appid": 1182900,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "A Plague Tale: Requiem",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1086940,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Baldur's Gate 3",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1091500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Cyberpunk 2077",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 9000001,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Example Arena",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2144740,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Ghostrunner 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1593500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "God of War",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 990080,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hogwarts Legacy",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 367520,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hollow Knight",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 594650,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hunt: Showdown 1896",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2124490,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "SILENT HILL 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 264710,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Subnautica",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   }
+  ],
+  "off": [
+   {
+    "appid": 1182900,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "A Plague Tale: Requiem",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1086940,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Baldur's Gate 3",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1091500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Cyberpunk 2077",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 9000001,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Example Arena",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2144740,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Ghostrunner 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1593500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "God of War",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 990080,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hogwarts Legacy",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 367520,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hollow Knight",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 594650,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hunt: Showdown 1896",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2124490,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "SILENT HILL 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 264710,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Subnautica",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   }
+  ],
+  "restart": [
+   {
+    "appid": 1182900,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "A Plague Tale: Requiem",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1086940,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Baldur's Gate 3",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1091500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Cyberpunk 2077",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 9000001,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Example Arena",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2144740,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Ghostrunner 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1593500,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "God of War",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 990080,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hogwarts Legacy",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 367520,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hollow Knight",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 594650,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Hunt: Showdown 1896",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 2124490,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "SILENT HILL 2",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 264710,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "external",
+    "name": "Subnautica",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   }
+  ]
+ },
  "reports": {
   "cyberpunk-first": {
    "appid": 1091500,
+   "card": {
+    "appid": 1091500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1",
+    "state": "off"
+   },
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -290,8 +1646,8 @@
       "family": "fsr",
       "name": "amd_fidelityfx_dx12.dll",
       "path": "bin/x64/amd_fidelityfx_dx12.dll",
-      "product_version": "1.0.1.0",
-      "version": "1.0.1.0",
+      "product_version": "3.1.2.0",
+      "version": "3.1.2.0",
       "what": "FSR 3.1, DX12"
      },
      {
@@ -473,6 +1829,19 @@
   },
   "cyberpunk-restart": {
    "appid": 1091500,
+   "card": {
+    "appid": 1091500,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1",
+    "state": "off"
+   },
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -532,8 +1901,8 @@
       "family": "fsr",
       "name": "amd_fidelityfx_dx12.dll",
       "path": "bin/x64/amd_fidelityfx_dx12.dll",
-      "product_version": "1.0.1.0",
-      "version": "1.0.1.0",
+      "product_version": "3.1.2.0",
+      "version": "3.1.2.0",
       "what": "FSR 3.1, DX12"
      },
      {
@@ -707,6 +2076,19 @@
   },
   "cyberpunk-verified": {
    "appid": 1091500,
+   "card": {
+    "appid": 1091500,
+    "chip": "VERIFIED",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "2.0.1"
+    },
+    "path": "Own XeSS 2.0.1 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -766,8 +2148,8 @@
       "family": "fsr",
       "name": "amd_fidelityfx_dx12.dll",
       "path": "bin/x64/amd_fidelityfx_dx12.dll",
-      "product_version": "1.0.1.0",
-      "version": "1.0.1.0",
+      "product_version": "3.1.2.0",
+      "version": "3.1.2.0",
       "what": "FSR 3.1, DX12"
      },
      {
@@ -960,10 +2342,26 @@
   },
   "gow-verified": {
    "appid": 1593500,
+   "card": {
+    "appid": 1593500,
+    "chip": "VERIFIED",
+    "facts": [
+     "Proton Experimental"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "verified"
+   },
    "compat": {
     "previous": "proton_11",
     "previous_name": "Proton 11.0",
-    "set": "proton_experimental"
+    "set": "proton_experimental",
+    "set_name": "Proton Experimental"
    },
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1593500",
@@ -1203,7 +2601,14 @@
     "xess_latest": false,
     "xmx": false
    },
-   "state_options": null,
+   "state_options": {
+    "added": null,
+    "applied": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+    "had_command": false,
+    "original": "",
+    "pending": null,
+    "removing": null
+   },
    "summary": {
     "state": "active",
     "text": "XeSS ran on Intel's XMX units in the last run."
@@ -1224,6 +2629,19 @@
   },
   "hollow-knight": {
    "appid": 367520,
+   "card": {
+    "appid": 367520,
+    "chip": "NO XESS PATH",
+    "facts": [],
+    "inputs": {
+     "dlss": false,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "No XeSS, DLSS or FSR",
+    "state": "none"
+   },
    "compat": null,
    "compat_tool": "",
    "compatdata": null,
@@ -1396,6 +2814,21 @@
   },
   "hunt-eac": {
    "appid": 594650,
+   "card": {
+    "appid": 594650,
+    "chip": "NO XESS PATH",
+    "facts": [
+     "Anti-cheat"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.2",
+     "xess": null
+    },
+    "path": "DLSS/FSR available",
+    "state": "none"
+   },
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/594650",
@@ -1632,6 +3065,19 @@
   },
   "plague-inject-active": {
    "appid": 1182900,
+   "card": {
+    "appid": 1182900,
+    "chip": "READY",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "ready"
+   },
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
@@ -1852,7 +3298,14 @@
     "xess_latest": false,
     "xmx": false
    },
-   "state_options": null,
+   "state_options": {
+    "added": null,
+    "applied": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+    "had_command": false,
+    "original": "",
+    "pending": null,
+    "removing": null
+   },
    "summary": {
     "state": "ready",
     "text": "XeSS on XMX: ready"
@@ -1873,6 +3326,19 @@
   },
   "plague-inject-off": {
    "appid": 1182900,
+   "card": {
+    "appid": 1182900,
+    "chip": "WON'T START",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": null
+    },
+    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
+    "state": "wont_start"
+   },
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
@@ -2090,7 +3556,14 @@
     "xess_latest": false,
     "xmx": false
    },
-   "state_options": null,
+   "state_options": {
+    "added": null,
+    "applied": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+    "had_command": false,
+    "original": "",
+    "pending": null,
+    "removing": null
+   },
    "summary": {
     "state": "blocked",
     "text": "Won't start: XMX is off. Switch on XMX for every game."
@@ -2111,6 +3584,21 @@
   },
   "sh2-fg": {
    "appid": 2124490,
+   "card": {
+    "appid": 2124490,
+    "chip": "VERIFIED",
+    "facts": [
+     "Frame generation 2\u00d7"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": "fsr",
+     "fsr": "3.1",
+     "xess": "1.3.1"
+    },
+    "path": "Own XeSS 1.3.1 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/2124490",
@@ -2348,7 +3836,14 @@
     "xess_latest": false,
     "xmx": false
    },
-   "state_options": null,
+   "state_options": {
+    "added": null,
+    "applied": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+    "had_command": false,
+    "original": "",
+    "pending": null,
+    "removing": null
+   },
    "summary": {
     "state": "active",
     "text": "XMX was available to XeSS in the last run."

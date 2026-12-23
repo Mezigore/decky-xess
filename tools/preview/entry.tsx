@@ -14,7 +14,7 @@ declare global {
   interface Window {
     preview: {
       scenario: string; page: string; calls: unknown[][]; toasts: unknown[]; navigation: unknown[][];
-      modals: { Close(): void }[]; rpcMethods: string[]; missing: string[];
+      modals: { Close(): void }[]; rpcMethods: string[]; missing: string[]; releaseCards(): void;
       showPage(path: string): void; start(appid: number): void; stop(appid: number): void;
       dispose(): { routes: number; listeners: number; lifetime: number; appDetails: number };
     };
@@ -83,6 +83,7 @@ const DFL = new Proxy(UI as Record<string, unknown>, {
 
 window.preview = {
   scenario: name, page: '', calls: [], toasts: [], navigation: [], modals: [], rpcMethods: [], missing: [],
+  releaseCards() {},
   showPage() { throw new Error('Preview: the plugin has not loaded'); },
   start(appid) { setRunning(appid); lifetime.forEach(cb => cb({ unAppID: appid, bRunning: true, nInstanceID: 1 })); },
   stop(appid) { setRunning(null); lifetime.forEach(cb => cb({ unAppID: appid, bRunning: false, nInstanceID: 1 })); },

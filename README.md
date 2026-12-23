@@ -248,7 +248,8 @@ run `PREVIEW_DEPS=<absolute-folder> pnpm preview` (Node 22 or newer). Chromium i
 Steam's running game and lifetime notifications, and Decky's loader answering every backend method
 from `tools/preview/fixtures.json`. It writes `out/preview/qam-s1.png` … `qam-s10.png` (300 CSS px
 wide, full panel height, scale 2.0812) and `page-{settings,diagnostics,games}-923x{519,577}.png`
-(Steam's picture at 1920×1080 and 1920×1200), and fails on horizontal overflow, controls cut off or
+(Steam's picture at 1920×1080 and 1920×1200), plus `page-games-filling-*.png` with only three game cards
+answered, and fails on horizontal overflow, controls cut off or
 out of reach under Steam's header and footer, console errors, a backend method without an answer,
 listeners left after dismount, or a panel that does not follow a game start after a manual choice
 (S10). Optional: `CHROME=<Chromium binary>` (default: playwright-core's own) and

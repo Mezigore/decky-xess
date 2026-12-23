@@ -15,12 +15,44 @@ export function emit(name: string, event: unknown) {
   listeners.get(name)?.forEach(listener => listener(event));
 }
 
+/** The scenario's report decides the card of its games, so that the panel and the Games tab agree. */
+function cardFor(s: Scenario, appid: number) {
+  if (s.reports[appid]) return reportFor(s, appid).card;
+  const cards = fixtures.cards[s.global] as Record<string, unknown>;
+  return structuredClone(cards[String(appid)]) ?? { appid, error: 'not installed in a Steam library' };
+}
+
+/** ?hold=<n>: answer n cards, keep the rest until window.preview.releaseCards() (a screenshot mid-fill). */
+function cardQueue() {
+  const hold = new URLSearchParams(location.search).get('hold');
+  let answered = 0;
+  const held: (() => void)[] = [];
+  window.preview.releaseCards = () => held.splice(0).forEach((answer, i) => setTimeout(answer, 80 * (i + 1)));
+  return (answer: () => void) => {
+    if (hold !== null && answered >= Number(hold)) return held.push(answer);
+    ++answered;
+    setTimeout(answer, 80);
+  };
+}
+
 export function handlers(s: Scenario) {
+  const queue = cardQueue();
   const plugin: { read_only: boolean; last_played?: number } = { read_only: !!s.readOnly };
   if (s.lastPlayed) plugin.last_played = s.lastPlayed;
   const clone = <T>(value: T): T => structuredClone(value);
   return {
     list_games: () => clone(fixtures.games),
+    games_overview: () => {
+      // The fixture's order is the backend's; last_played and the cached card follow the scenario.
+      const subject = s.running ?? plugin.last_played ?? null;
+      const entries = clone(fixtures.overview[s.global]).map((e: Record<string, any>) => ({ ...e,
+        last_played: e.appid === plugin.last_played,
+        card: e.appid === subject && s.reports[e.appid] ? cardFor(s, e.appid) : null }));
+      const known = (e: Record<string, any>) => Object.values(e.plugin).some(Boolean) || e.compat_record || e.last;
+      return entries.sort((a, b) => Number(b.last_played) - Number(a.last_played) || Number(!!known(b)) - Number(!!known(a))
+        || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    },
+    game_card: (appid: number) => new Promise(resolve => queue(() => resolve(cardFor(s, appid)))),
     game_report: (appid: number, launchOptions: string, running: boolean) => {
       const report = reportFor(s, appid);
       return { ...report, running: !!running, launch_options: report.found ? report.launch_options : launchOptions };

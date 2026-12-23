@@ -39,7 +39,22 @@ GAMES = {
     594650: ("Hunt: Showdown 1896", "Hunt Showdown", {"HuntGame.exe": None, "nvngx_dlss.dll": "3.5.0.0",
                                                      "ffx_fsr2_api_x64.dll": "2.2.1.0",
                                                      "EasyAntiCheat/Settings.json": None}, True),
+    2144740: ("Ghostrunner 2", "Ghostrunner2", {"Ghostrunner2/Binaries/Win64/Ghostrunner2-Win64-Shipping.exe": None,
+                                                "Ghostrunner2/Binaries/Win64/libxess.dll": "1.3.0.0"}, True),
+    1086940: ("Baldur's Gate 3", "Baldurs Gate 3", {"bin/bg3_dx11.exe": None, "bin/nvngx_dlss.dll": "3.5.10.0",
+                                                    "bin/ffx_fsr2_api_x64.dll": "2.2.1.0"}, True),
+    990080: ("Hogwarts Legacy", "Hogwarts Legacy", {"Phoenix/Binaries/Win64/HogwartsLegacy.exe": None,
+                                                    "Phoenix/Binaries/Win64/nvngx_dlss.dll": "3.1.13.0",
+                                                    "Phoenix/Binaries/Win64/ffx_fsr2_api_x64.dll": "2.1.2.0"}, True),
 }
+# Games on the made-up Steam folder that the plugin set up through a Proton (the shim in their prefix)
+PROTON_GAMES = (1091500, 1182900, 1593500, 2124490, 594650, 2144740, 1086940, 990080)
+
+
+def confirmed(ctx):
+    """The launch options record after the plugin's wrapper was confirmed in Steam."""
+    return {"original": "", "applied": ctx.paths.wrapper + " %command%", "pending": None, "added": None,
+            "had_command": False, "removing": None}
 
 
 def add_game(tree, appid, name, folder, files, prefix):
@@ -96,15 +111,17 @@ def steam_process(tree, env):
         f.write(b"".join(("%s=%s" % kv).encode() + b"\0" for kv in sorted(env.items())))
 
 
-def inject(ctx, tree, appid, exe_dir, exe, **extra):
-    """What enable_inject leaves: the settings, the launch helper's file and OptiScaler in the game folder."""
+def inject(ctx, tree, appid, exe_dir, exe, setup=True, **extra):
+    """What enable_inject leaves: the settings, the launch helper's file and OptiScaler in the game folder
+    (setup=False: those files went missing since)."""
     g = report.installed(ctx, appid)
     folder = os.path.realpath(os.path.join(g["install_path"], exe_dir))
     s = dict(state.DEFAULT_SETTINGS, inject=True, inject_dir=folder, inject_exe=exe, install_path=g["install_path"],
              **extra)
-    state.save_game(ctx.paths, {"appid": appid, "name": g["name"], "install_path": g["install_path"], "settings": s})
+    state.save_game(ctx.paths, {"appid": appid, "name": g["name"], "install_path": g["install_path"], "settings": s,
+                                "options": confirmed(ctx)})
     state.write_conf(ctx.paths, appid, s, ctx.paths.pkg_dir())
-    for name in ("dxgi.dll", "OptiScaler.ini"):
+    for name in ("dxgi.dll", "OptiScaler.ini") if setup else ():
         with open(os.path.join(folder, name), "w") as f:
             f.write("stand-in\n")
 
@@ -112,7 +129,8 @@ def inject(ctx, tree, appid, exe_dir, exe, **extra):
 def settings(ctx, appid, **values):
     g = report.installed(ctx, appid)
     s = dict(state.DEFAULT_SETTINGS, install_path=g["install_path"], **values)
-    state.save_game(ctx.paths, {"appid": appid, "name": g["name"], "install_path": g["install_path"], "settings": s})
+    state.save_game(ctx.paths, {"appid": appid, "name": g["name"], "install_path": g["install_path"], "settings": s,
+                                "options": confirmed(ctx)})
     state.write_conf(ctx.paths, appid, s, ctx.paths.pkg_dir())
 
 
@@ -157,6 +175,7 @@ def build(tmp):
     tree = make_tree(tmp)
     for appid, (name, folder, files, prefix) in GAMES.items():
         add_game(tree, appid, name, folder, files, prefix)
+    write_pe(os.path.join(tree.common, "Cyberpunk 2077", "bin", "x64", "amd_fidelityfx_dx12.dll"), "3.1.2.0")
     cyberpunk = os.path.join(tree.common, "Cyberpunk 2077", "bin", "x64", "Cyberpunk2077.exe")
     with open(cyberpunk, "wb") as fh:
         fh.write(b"MZ D3D12CreateDevice\0" + b"\0" * 64)
@@ -169,7 +188,7 @@ def build(tmp):
                          lib_dirs=(os.path.join(tree.root, "usr", "lib64"),), proc=os.path.join(tree.root, "proc"))
     f = globalmode.Files(ctx.paths)
     wrapper = ctx.paths.wrapper + " %command%"
-    out = {"games": report.list_games(ctx), "global": {}, "reports": {}}
+    out = {"games": report.list_games(ctx), "global": {}, "reports": {}, "overview": {}, "cards": {}}
 
     def rep(key, appid, options=wrapper, tool="proton_experimental"):
         """running: the preview answers with the value the panel asks with."""
@@ -177,8 +196,15 @@ def build(tmp):
         out["reports"][key] = report.game_report(ctx, appid, options, False, tool)
 
     def status(key):
+        """The session's state, and the Games tab in it: the overview (no card cached yet), then every card."""
         ctx.invalidate()
         out["global"][key] = games.global_status(ctx)
+        out["overview"][key] = report.games_overview(ctx)
+        out["cards"][key] = {}
+        for g in out["overview"][key]:
+            ctx.invalidate()
+            out["cards"][key][str(g["appid"])] = report.game_card(ctx, g["appid"])
+        ctx.invalidate()
 
     # First run: nothing installed.
     status("none")
@@ -190,12 +216,12 @@ def build(tmp):
     os.makedirs(ctx.paths.bin, exist_ok=True)
     with open(ctx.paths.wrapper, "w") as fh:
         fh.write("#!/bin/sh\n")
-    status("off")
     exe = os.path.join(tree.common, "APlagueTaleRequiem", "x64", "APlagueTaleRequiem_x64.exe")
     with open(exe, "wb") as fh:
         fh.write(b"MZ D3D12CreateDevice\0")
     os.utime(exe, (LAST_RUN - 86400, LAST_RUN - 86400))
     inject(ctx, tree, 1182900, "x64", "APlagueTaleRequiem_x64.exe")
+    status("off")
     rep("plague-inject-off", 1182900)
 
     # XMX for every game switched on, before the Game Mode restart.
@@ -218,12 +244,12 @@ def build(tmp):
     igdext = os.path.join(tree.proton, shims.PROTON_IGDEXT)
     with open(igdext, "wb") as fh:
         fh.write(b"MZ " + SHIM_MARK)
-    for appid in (1091500, 1182900, 1593500, 2124490, 594650):
+    for appid in PROTON_GAMES:
         faux = os.path.join(shims.system32(tree.compatdata(appid)), "DriverStore", "FileRepository", "igd_faux.inf_1")
         os.makedirs(faux, exist_ok=True)
         with open(os.path.join(faux, "igdext64.dll"), "wb") as fh:
             fh.write(b"MZ " + SHIM_MARK)
-    status("active")
+    out["global"]["active"] = games.global_status(ctx)
 
     ran(ctx, tree, 1091500)
     rep("cyberpunk-verified", 1091500, options="", tool="")
@@ -241,6 +267,8 @@ def build(tmp):
 
     rep("hollow-knight", 367520, options="", tool="")
     rep("hunt-eac", 594650, options="", tool="")
+    inject(ctx, tree, 990080, "Phoenix/Binaries/Win64", "HogwartsLegacy.exe", setup=False)
+    status("active")
     out["games"] = report.list_games(ctx)
 
     text = json.dumps(out)
