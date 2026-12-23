@@ -152,6 +152,11 @@ still the one the plugin wrote).
    Steam's default compatibility tool (`SetAppLaunchOptions(appId, "")`,
    `SpecifyCompatTool(appId, "")`, both read back).
 
+**Anti-cheat**: the session layer and shared Proton files still apply. If the game folder has known
+anti-cheat markers or the scan cannot finish, the Proton hook skips library swaps. The plugin refuses
+OptiScaler injection and FSR replacement, and the wrapper checks again at launch. Switch those features
+off before starting the game if the check fails.
+
 **No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in
 this start (XMX off in the session, package or compiler missing, Proton's own `igdext64.dll` back
 after an update, OptiScaler's files gone); the panel and a notice say why. After each run of a game
@@ -197,8 +202,8 @@ Nothing third-party is bundled. xess-xmx-linux (MIT), OptiScaler (GPL-3.0) and O
 are downloaded at run time from their GitHub releases, pinned by version and sha256
 (`py_modules/decky_xess/package.py`, `optiscaler.py`); xess-xmx-linux's own scripts then download
 Intel's graphics compiler and the XeSS SDK from Intel's GitHub releases, pinned by sha256 in those
-scripts. The launch hook the plugin writes into a Proton (`user_settings.py`) only runs the
-package's `tools/proton-hook.py`.
+scripts. The launch hook the plugin writes into a Proton (`user_settings.py`) checks for anti-cheat
+before running the package's `tools/proton-hook.py`, then loads `user_settings.user.py` if present.
 
 ## Development
 

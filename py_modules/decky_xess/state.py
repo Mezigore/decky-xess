@@ -10,7 +10,7 @@ from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
 DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
-                    "optipatcher": False, "overlay": False, "spoof": False, "fsr_xess": False}
+                    "optipatcher": False, "overlay": False, "spoof": False, "fsr_xess": False, "install_path": ""}
 
 
 def _read_json(path: str) -> Optional[Dict]:
@@ -60,6 +60,7 @@ def check_settings(settings: Dict) -> Dict:
     out["xess_latest"] = bool(settings.get("xess_latest", False))
     out["inject"] = bool(settings.get("inject", False))
     out["inject_dir"] = str(settings.get("inject_dir") or "")
+    out["install_path"] = str(settings.get("install_path") or "")
     out["optipatcher"] = bool(settings.get("optipatcher", False))
     out["overlay"] = bool(settings.get("overlay", False))
     out["spoof"] = bool(settings.get("spoof", False))
@@ -77,7 +78,7 @@ def save_game(paths: Paths, data: Dict) -> None:
 
 def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_xmx: bool = True) -> str:
     """The file decky-xess-run reads at the game's start: one KEY=value per line, nothing to execute."""
-    for v in (pkg_dir, settings.get("inject_dir") or ""):
+    for v in (pkg_dir, settings.get("inject_dir") or "", settings.get("install_path") or ""):
         if "\n" in v or "\r" in v:
             raise ValueError("path with a line break")
     lines = [
@@ -92,6 +93,8 @@ def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_x
         "REQUIRE_XMX=%d" % (1 if require_xmx else 0),
         "OVERLAY=%d" % (1 if settings.get("overlay") else 0),
     ]
+    if settings.get("install_path"):
+        lines.append("INSTALL_PATH=" + settings["install_path"])
     path = conf_path(paths, appid)
     atomic_write(path, "\n".join(lines) + "\n")
     return path

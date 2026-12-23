@@ -275,21 +275,20 @@ HOOK_TEMPLATE = '''# xess-xmx proton hook, written by decky-xess for {pkg}.
 import os as _os
 user_settings = {{}}
 _hook = {hook}
-# decky-xess: no XeSS library swap (XESS=latest / auto) in a game folder with anti-cheat
+# The same scan as in the panel, without relying on a Decky installation or changing Proton's import path.
+MARKS = {marks}
+MAX_DEPTH = {depth}
+MAX_ENTRIES = {entries}
+{scanner}
 _game = _os.environ.get("STEAM_COMPAT_INSTALL_PATH", "")
-if _os.environ.get("XESS") and _game and _os.path.isdir(_game):
-    _marks = {marks}
-    _found = None
-    for _root, _dirs, _files in _os.walk(_game):
-        if _root[len(_game):].count(_os.sep) >= 4:
-            _dirs[:] = []
-        _found = next((_n for _n in _dirs + _files if _n.lower() in _marks), None)
-        if _found:
-            break
+if _os.environ.get("XESS") or _os.environ.get("FSR") == "xess":
+    _found = anticheat(_game)
     if _found:
         _os.environ.pop("XESS", None)
+        if _os.environ.get("FSR") == "xess":
+            _os.environ.pop("FSR")
         import sys as _sys
-        _sys.stderr.write("decky-xess: anti-cheat (%s) in the game folder: no XeSS library swap\\n" % _found)
+        _sys.stderr.write("decky-xess: anti-cheat (%s): no library swap\\n" % ", ".join(sorted(_found)))
 try:
     if _os.path.isfile(_hook):
         with open(_hook) as _f:
@@ -308,10 +307,11 @@ if _os.path.isfile(_own):
 
 
 def hook_text(pkg_dir: str) -> str:
-    from .gamefiles import ANTICHEAT
-    marks = sorted({n for _name, dirs, files in ANTICHEAT for n in dirs | files})
+    import inspect
+    from . import gamefiles
     return HOOK_TEMPLATE.format(pkg=pkg_dir, hook=json.dumps(os.path.join(pkg_dir, "tools", "proton-hook.py")),
-                                marks=repr(set(marks)) if marks else "set()")
+                                scanner=inspect.getsource(gamefiles.anticheat), marks=gamefiles.MARKS,
+                                depth=gamefiles.MAX_DEPTH, entries=gamefiles.MAX_ENTRIES)
 
 
 def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:

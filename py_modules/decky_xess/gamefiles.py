@@ -43,66 +43,59 @@ OPTISCALER_MARKERS = {"optiscaler.ini"}
 
 MAX_DEPTH = 8
 MAX_ENTRIES = 200000
+MARKS = tuple(sorted((n, name) for name, dirs, files in ANTICHEAT for n in dirs | files))
 
 
-def _walk(root: str):
-    """(relative folder, folder names, file names), depth-limited, without following links."""
+def anticheat(root, visit=None):
+    """Also embedded in Proton's hook. The panel collects libraries on the same walk."""
+    import os
+    names = dict(MARKS)
+    found = {}
     stack = [("", 0)]
     seen = 0
     while stack:
         rel, depth = stack.pop()
         try:
-            it = os.scandir(os.path.join(root, rel) if rel else root)
+            with os.scandir(os.path.join(root, rel) if rel else root) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > MAX_ENTRIES:
+                        found["scan incomplete"] = rel or "."
+                        return found
+                    path = os.path.join(rel, entry.name)
+                    name = names.get(entry.name.lower())
+                    if name:
+                        found.setdefault(name, path)
+                    if entry.is_dir():
+                        if depth >= MAX_DEPTH or entry.is_symlink():
+                            found.setdefault("scan incomplete", path)
+                        else:
+                            stack.append((path, depth + 1))
+                    elif visit and entry.is_file():
+                        visit(entry.name, path)
         except OSError:
-            continue
-        dirs, files = [], []
-        with it:
-            for e in it:
-                seen += 1
-                if seen > MAX_ENTRIES:
-                    return
-                try:
-                    if e.is_dir(follow_symlinks=False):
-                        dirs.append(e.name)
-                    elif e.is_file():
-                        files.append(e.name)
-                except OSError:
-                    continue
-        yield rel, dirs, files
-        if depth < MAX_DEPTH:
-            for d in sorted(dirs, reverse=True):
-                stack.append((os.path.join(rel, d) if rel else d, depth + 1))
+            found.setdefault("scan incomplete", rel or ".")
+    return found
 
 
 def scan(install_path: str, versions: bool = True) -> Dict:
     """{"dlls": [{family, name, what, path, version, product_version}], "anticheat": [{name, path}],
     "optiscaler": [paths]} for one game folder."""
     dlls: List[Dict] = []
-    ac: Dict[str, str] = {}
     opti: List[str] = []
-    for rel, dirs, files in _walk(install_path):
-        for d in dirs:
-            ld = d.lower()
-            for name, dnames, _f in ANTICHEAT:
-                if ld in dnames and name not in ac:
-                    ac[name] = os.path.join(rel, d)
-        for fn in files:
-            lf = fn.lower()
-            relpath = os.path.join(rel, fn) if rel else fn
-            if lf in UPSCALER_DLLS:
-                family, what = UPSCALER_DLLS[lf]
-                fv = pv = None
-                if versions:
-                    v = pe.versions(os.path.join(install_path, relpath))
-                    if v:
-                        fv, pv = v
-                dlls.append({"family": family, "name": fn, "what": what, "path": relpath, "version": fv,
-                             "product_version": pv})
-            elif lf in OPTISCALER_MARKERS:
-                opti.append(relpath)
-            for name, _d, fnames in ANTICHEAT:
-                if lf in fnames and name not in ac:
-                    ac[name] = relpath
+
+    def collect(fn, relpath):
+        lf = fn.lower()
+        if lf in UPSCALER_DLLS:
+            family, what = UPSCALER_DLLS[lf]
+            v = pe.versions(os.path.join(install_path, relpath)) if versions else None
+            fv, pv = v or (None, None)
+            dlls.append({"family": family, "name": fn, "what": what, "path": relpath, "version": fv,
+                         "product_version": pv})
+        elif lf in OPTISCALER_MARKERS:
+            opti.append(relpath)
+
+    ac = anticheat(install_path, collect)
     dlls.sort(key=lambda d: (d["family"], d["name"].lower(), d["path"]))
     return {"dlls": dlls, "anticheat": [{"name": k, "path": v} for k, v in sorted(ac.items())], "optiscaler": opti}
 

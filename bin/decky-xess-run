@@ -98,7 +98,7 @@ esac
 conf="$base/games/$id.conf"
 [ -f "$conf" ] || unchanged "no settings for app $id"
 
-xmx=0 fg="" xess="" fsr="" inject=0 inject_dir="" overlay=0
+xmx=0 fg="" xess="" fsr="" inject=0 inject_dir="" install_path="" overlay=0
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in '' | '#'*) continue ;; esac
   key=${line%%=*}
@@ -111,10 +111,22 @@ while IFS= read -r line || [ -n "$line" ]; do
     FSR) fsr=$val ;;
     INJECT) inject=$val ;;
     INJECT_DIR) inject_dir=$val ;;
+    INSTALL_PATH) install_path=$val ;;
     REQUIRE_XMX) [ "$val" = 1 ] && require=1 ;;
     OVERLAY) overlay=$val ;;
   esac
 done < "$conf"
+
+if [ "$inject" = 1 ] || [ "$fsr" = xess ]; then
+  game_dir="${STEAM_COMPAT_INSTALL_PATH:-$install_path}"
+  # An older helper prints session status for an unknown command. Only an explicit clear scan counts.
+  if ! scan=$("$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1) || [ "$scan" != clear ]; then
+    case "$scan" in '' | clear | null | *$'\n'*) scan="scan incomplete" ;; esac
+    say "anti-cheat: $scan - the game does not start; switch off injection or FSR replacement"
+    record "refused: anti-cheat: $scan"
+    exit 1
+  fi
+fi
 
 run_env() { # frame generation and the XeSS libraries for the run, unless the launch options set them
   case "$fg" in

@@ -254,6 +254,7 @@ def cli_text(lib: str) -> str:
 #   status           print the last check's result
 #   off              switch the global mode off (for SSH: then restart Game Mode)
 #   overlay APPID PID  keep the game's upscaler line current while PID lives (started by decky-xess-run)
+#   anticheat DIR    refuse game-folder changes unless the scan completed without known markers
 import os, sys, json
 sys.path.insert(0, %r)
 from decky_xess import globalmode, package, steam
@@ -270,6 +271,12 @@ elif cmd == "reshim":
         print(json.dumps(globalmode.reshim(f, root, float(sys.argv[2]) if len(sys.argv) > 2 else 0)))
 elif cmd == "off":
     print(json.dumps(globalmode.disable(f, steam.find_steam_root(home)), indent=2))
+elif cmd == "anticheat":
+    from decky_xess import gamefiles
+    found = gamefiles.anticheat(sys.argv[2])
+    if found:
+        sys.exit(", ".join(sorted(found)))
+    print("clear")
 elif cmd == "overlay":
     from decky_xess import overlay
     overlay.run_updater(paths, int(sys.argv[2]), int(sys.argv[3]), steam.find_steam_root(home))

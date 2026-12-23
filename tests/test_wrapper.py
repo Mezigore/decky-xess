@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from decky_xess import shims, state
+from decky_xess import games, globalmode, shims, state
 from decky_xess.package import Paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,6 +44,9 @@ def run(tree, args, appid="1091500", **env):
 def conf(paths, pkg, require=False, **settings):
     s = dict(state.DEFAULT_SETTINGS, xmx=True)
     s.update(settings)
+    if s["inject"] or s["fsr_xess"]:
+        globalmode.install_cli(globalmode.Files(paths), games.PY_MODULES)
+        s["install_path"] = os.path.join(paths.home, ".local/share/Steam/steamapps/common/Cyberpunk 2077")
     state.write_conf(paths, 1091500, s, pkg, require_xmx=require)
 
 
@@ -188,6 +191,32 @@ def test_overlay_only(setup):
     assert out.split() == ["GAME", "1", os.path.join(paths.base, "run", "overlay-1091500.conf")]
     rc, out, err = run(tree, [game], MANGOHUD_CONFIG="no_display")
     assert out.split() == ["GAME"] and "MANGOHUD_CONFIG is set" in err
+
+
+@pytest.mark.parametrize("inject", [True, False])
+def test_anticheat_added_after_setup(setup, inject):
+    tree, paths, pkg, game = setup
+    root = os.path.join(tree.common, "Cyberpunk 2077")
+    exe = os.path.join(root, "bin", "x64")
+    for name in ("dxgi.dll", "OptiScaler.ini"):
+        open(os.path.join(exe, name), "w").close()
+    conf(paths, pkg, inject=inject, inject_dir=exe, fsr_xess=not inject, fg=0 if inject else 3)
+    assert run(tree, [game])[0] == 0
+    os.makedirs(os.path.join(root, "a/b/c/d/e/f/EasyAntiCheat"))
+    rc, out, err = run(tree, [game])
+    assert rc == 1 and not out and "EasyAntiCheat" in err
+    assert result(paths).startswith("refused: anti-cheat: EasyAntiCheat")
+
+
+def test_anticheat_uses_current_folder_and_needs_helper(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, fg=2, fsr_xess=True)
+    moved = os.path.join(tree.root, "new install")
+    os.makedirs(os.path.join(moved, "BattlEye"))
+    assert run(tree, [game], STEAM_COMPAT_INSTALL_PATH=moved)[0] == 1
+    assert "BattlEye" in result(paths)
+    os.unlink(globalmode.Files(paths).cli)
+    assert run(tree, [game])[0] == 1 and result(paths).startswith("refused: anti-cheat")
 
 
 def test_frame_generation_only(setup):

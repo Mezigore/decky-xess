@@ -90,6 +90,12 @@ def _write_conf(ctx: report.Context, appid: int, s: Dict) -> None:
     state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=True)
 
 
+def _check_anticheat(rep: Dict, action: str) -> None:
+    if rep["files"]["anticheat"]:
+        raise WriteRefused("anti-cheat found (%s): no %s in this game"
+                           % (", ".join(a["name"] for a in rep["files"]["anticheat"]), action))
+
+
 # --- the upscaler line in the game's corner ------------------------------------------------------------------------
 
 def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, wrapper_src: str) -> Dict:
@@ -134,6 +140,8 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     route = rep["fg"]
     if s["fg"] and not route["route"]:
         raise WriteRefused(route["text"])
+    if s["fg"] and route["route"] == "fsr":
+        _check_anticheat(rep, "FSR replacement")
     why = xmx_available(ctx, st) if s["fg"] else None
     if why:
         raise WriteRefused(why)
@@ -145,6 +153,9 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
         except installer.SetupError as e:
             raise WriteRefused(str(e))
     if s["fg"]:
+        if s["fsr_xess"]:
+            s["install_path"] = rep["install_path"]
+            globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
         installer.install_wrapper(wrapper_src, ctx.paths)
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
         _write_conf(ctx, appid, s)
@@ -174,12 +185,17 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
     merged.update(settings)
     merged["xmx"] = True
     s = state.check_settings(merged)
+    if s["inject"] or s["fsr_xess"]:
+        _check_anticheat(rep, "DLL injection or FSR replacement")
     if s["xess_latest"] and not rep["xess_latest"]["allowed"]:
         raise WriteRefused("no newer XeSS for this game: " + rep["xess_latest"]["reason"])
     proton_dir = (rep.get("proton") or {}).get("dir")
     if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
         raise WriteRefused("start the game once with Proton first")
     res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=True)
+    if s["inject"] or s["fsr_xess"]:
+        s["install_path"] = rep["install_path"]
+        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
     m = installer.Manifest(ctx.paths.manifest)
     installer.install_wrapper(wrapper_src, ctx.paths)
     notes = installer.shim_proton(proton_dir, pkg["dir"], m)
@@ -257,9 +273,7 @@ def xmx_available(ctx: report.Context, st: Dict) -> Optional[str]:
 def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
                   running: bool = False) -> Dict:
     rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"))
-    if rep["files"]["anticheat"]:
-        raise WriteRefused("anti-cheat found (%s): no DLL injection in this game"
-                           % ", ".join(a["name"] for a in rep["files"]["anticheat"]))
+    _check_anticheat(rep, "DLL injection")
     st = state.load_game(ctx.paths, appid)
     why = xmx_available(ctx, st)
     if why:
@@ -278,6 +292,7 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
     exe = next((os.path.join(rep["install_path"], c["dir"], c["exe"]) for c in cands if c["dir"] == exe_dir), "")
     plan = optiscaler.plan_for(exe, int(appid), opts.get("spoof"))
     bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
+    globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
     m = installer.Manifest(ctx.paths.manifest)
     try:
         res = optiscaler.inject(ctx.paths, appid, rep["install_path"], exe_dir, rep["files"]["anticheat"],
@@ -286,6 +301,7 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
         raise WriteRefused(str(e))
     # OptiScaler and the package's FidelityFX DLLs would both take the game's FSR: injection wins
     s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
+                                  install_path=rep["install_path"],
                                   spoof=plan["spoof"], fsr_xess=False))
     installer.install_wrapper(wrapper_src, ctx.paths)
     out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))

@@ -2,11 +2,13 @@ import hashlib
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import zipfile
 
 import pytest
 
-from decky_xess import installer, package, shims
+from decky_xess import gamefiles, installer, package, shims
 from decky_xess.package import PACKAGE, Paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -269,3 +271,29 @@ def test_old_hook_of_the_plugin_brought_up_to_date(tree):
     assert open(u).read() == installer.hook_text(pkg)
     installer.undo(m)
     assert not os.path.exists(u)
+
+
+def test_hook_text_is_stable_across_processes():
+    cmd = [sys.executable, "-c", "from decky_xess.installer import hook_text; print(hook_text('/pkg'))"]
+    texts = [subprocess.check_output(cmd, cwd=os.path.join(ROOT, "py_modules"),
+                                     env=dict(os.environ, PYTHONHASHSEED=seed)) for seed in ("1", "2")]
+    assert texts[0] == texts[1]
+
+
+@pytest.mark.parametrize("case", ["deep", "depth_limit", "entry_limit", "unreadable"])
+def test_hook_and_panel_refuse_the_same_swaps(tmp_path, monkeypatch, case):
+    root = tmp_path / "game"
+    if case == "deep":
+        (root / "a/b/c/d/e/f/EasyAntiCheat").mkdir(parents=True)
+    elif case == "depth_limit":
+        (root / "a/b/c/d/e/f/g/h/i").mkdir(parents=True)
+    elif case == "entry_limit":
+        (root / "a/b").mkdir(parents=True)
+        monkeypatch.setattr(gamefiles, "MAX_ENTRIES", 1)
+    found = gamefiles.scan(str(root))["anticheat"]
+    assert found[0]["name"] == ("EasyAntiCheat" if case == "deep" else "scan incomplete")
+    monkeypatch.setenv("STEAM_COMPAT_INSTALL_PATH", str(root))
+    monkeypatch.setenv("XESS", "latest")
+    monkeypatch.setenv("FSR", "xess")
+    exec(installer.hook_text(str(tmp_path)), {"__file__": str(tmp_path / "user_settings.py")})
+    assert "XESS" not in os.environ and "FSR" not in os.environ

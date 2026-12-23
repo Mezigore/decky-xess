@@ -100,6 +100,16 @@ def test_remove_package_waits_for_games(ctx):
         games.remove_package(ctx)
 
 
+def test_anticheat_blocks_fsr_and_injection(ctx, tree):
+    games.enable(ctx, 1091500, "", {}, WRAPPER)
+    os.makedirs(os.path.join(tree.common, "Cyberpunk 2077", "EasyAntiCheat"))
+    with pytest.raises(games.WriteRefused, match="EasyAntiCheat.*FSR replacement"):
+        games.set_frame_generation(ctx, 1091500, "", 3, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="EasyAntiCheat.*DLL injection"):
+        games.enable_inject(ctx, 1091500, "", {}, WRAPPER)
+    assert state.read_conf(state.conf_path(ctx.paths, 1091500))["FSR"] == ""
+
+
 def test_update_settings(ctx):
     writes_on(ctx)
     res = games.enable(ctx, 1091500, "", {}, WRAPPER)
