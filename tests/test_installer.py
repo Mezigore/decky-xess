@@ -174,6 +174,28 @@ def test_manifest_writers_load_under_the_same_lock(tree):
     assert [a["path"] for a in installer.Manifest(paths.manifest).actions] == ["panel", "watcher"]
 
 
+def test_state_lock_is_reentrant_in_one_thread_only(tree):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from decky_xess.sysutil import state_lock
+
+    paths = Paths(tree.home)
+    entered = Event()
+
+    def other():
+        with state_lock(paths):
+            entered.set()
+
+    with ThreadPoolExecutor() as pool:
+        with state_lock(paths):
+            with state_lock(paths):   # a locked function calling another: no self-deadlock
+                pass
+            waiting = pool.submit(other)
+            assert not entered.wait(0.2)   # still held after the inner exit
+        waiting.result(timeout=5)
+    assert entered.is_set()
+
+
 def test_shim_and_undo_proton(tree):
     pkg = pkg_in(tree)
     m = installer.Manifest(os.path.join(tree.root, "installed.json"))

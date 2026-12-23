@@ -6,17 +6,37 @@ import hashlib
 import os
 import subprocess
 import tempfile
+import threading
 from contextlib import contextmanager
 from typing import Dict, List, Optional, Tuple, Union
 
 
+_held = threading.local()
+
+
 @contextmanager
 def state_lock(paths):
-    """One writer across Decky's worker threads and the installed CLI. Load state inside the lock."""
+    """One writer across Decky's worker threads and the installed CLI. Load state inside the lock.
+    Reentrant per thread: flock on a second open of the file would wait for this thread itself."""
+    path = os.path.join(paths.base, ".lock")
+    depth = getattr(_held, "depth", None)
+    if depth is None:
+        depth = _held.depth = {}
+    if depth.get(path):
+        depth[path] += 1
+        try:
+            yield
+        finally:
+            depth[path] -= 1
+        return
     os.makedirs(paths.base, exist_ok=True)
-    with open(os.path.join(paths.base, ".lock"), "a") as lock:
+    with open(path, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        depth[path] = 1
+        try:
+            yield
+        finally:
+            depth[path] = 0
 
 
 def locked(fn):
