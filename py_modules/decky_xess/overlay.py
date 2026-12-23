@@ -135,6 +135,9 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
         if info.get("render"):
             parts.append("%d\u00d7%d -> %d\u00d7%d" % (info["render"] + info["display"]))
         return " \u00b7 ".join(parts)
+    mode = "XMX" if canary and canary >= start - 2 else "DP4a or not started"
+    if conf.get("FSR") == "xess":
+        return "FSR -> XeSS (%s)" % mode
     libs = [d for d in (dlls or []) if d["name"].lower() == "libxess.dll"]
     if not libs:
         return "no XeSS in this game"
@@ -145,7 +148,6 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
             swaps = _SWAP.findall(f.read())
         if swaps:
             version = swaps[-1][1]
-    mode = "XMX" if canary and canary >= start - 2 else "DP4a or not started"
     return "XeSS %s (%s) \u00b7 size n/a" % (version or "", mode)
 
 

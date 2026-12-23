@@ -67,6 +67,13 @@ def test_no_settings(setup):
     assert out == "GAME x y\n" and result(paths) == "unchanged: no settings for app 1091500"
 
 
+def test_custom_xdg_data_home_still_reads_plugin_settings(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, require=True)
+    rc, out, err = run(tree, [game], XDG_DATA_HOME=os.path.join(tree.home, "custom"))
+    assert rc == 0 and out.startswith("XMX ") and result(paths) == "layer"
+
+
 def test_through_xmx_stock(setup):
     tree, paths, pkg, game = setup
     conf(paths, pkg, fg=3, xess_latest=True)
@@ -221,11 +228,46 @@ def test_anticheat_uses_current_folder_and_needs_helper(setup):
 
 def test_frame_generation_only(setup):
     tree, paths, pkg, game = setup
-    conf(paths, pkg, xmx=False, fg=3, fsr_xess=True)
+    conf(paths, pkg, require=True, xmx=False, fg=3, fsr_xess=True)
     show = '#!/bin/bash\necho "GAME $XESS_FG $FSR" > "$OUT"\n'
     with open(game, "w") as f:
         f.write(show)
     rc, out, err = run(tree, [game], VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")
-    assert rc == 0 and out.split() == ["GAME", "3", "xess"] and result(paths) == "fg"
-    rc, out, err = run(tree, [game], XESS_FG="4", FSR="off")      # the launch options win
+    assert rc == 0 and out.split() == ["GAME", "3", "xess"] and result(paths) == "session+fg"
+    rc, out, err = run(tree, [game], XESS_FG="4", FSR="off", VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")
     assert out.split() == ["GAME", "4", "off"]
+
+
+@pytest.mark.parametrize("fsr", [False, True])
+def test_frame_generation_without_session_refused(setup, fsr):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, require=True, xmx=False, fg=3, fsr_xess=fsr)
+    rc, out, err = run(tree, [game])
+    assert rc == 1 and not out and "XMX is off in this session" in err and result(paths).startswith("refused:")
+
+
+@pytest.mark.parametrize("missing", ["layer/libVkLayer_xess_xmx.so", "layer/VkLayer_xess_xmx.json",
+                                     "tools/cm-compile.sh", "igc/neo/bin/ocloc-25.18.1"])
+def test_session_lost_component(setup, missing):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, require=True, xmx=False, fg=4, overlay=True)
+    os.unlink(os.path.join(pkg, missing))
+    rc, out, err = run(tree, [game], VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")
+    assert rc == 1 and not out and result(paths).startswith("refused:")
+
+
+def test_actual_proton_hides_intel(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, require=True, xmx=False, fg=2)
+    dxgi = os.path.join(tree.proton, shims.DXVK_DXGI)
+    os.makedirs(os.path.dirname(dxgi))
+    with open(os.path.join(tree.proton, shims.PROTON_IGDEXT), "wb") as f:
+        f.write(b"MZ IGDEXT_ shim")
+    with open(dxgi, "wb") as f:
+        f.write(b"MZ\0Detected XeSS usage, hiding Intel GPU Vendor")
+    args = [game, os.path.join(tree.proton, "proton")]
+    rc, out, err = run(tree, args, VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")
+    assert rc == 1 and not out and "DXVK hides" in err and result(paths).startswith("refused:")
+    with open(dxgi, "ab") as f:
+        f.write(b"\0XeSS version info")
+    assert run(tree, args, VK_LOADER_LAYERS_ENABLE="VK_LAYER_XESS_xmx")[0] == 0

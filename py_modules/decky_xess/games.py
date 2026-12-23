@@ -96,6 +96,11 @@ def _check_anticheat(rep: Dict, action: str) -> None:
                            % (", ".join(a["name"] for a in rep["files"]["anticheat"]), action))
 
 
+def _check_fg(s: Dict) -> None:
+    if s["fg"] and s["inject"]:
+        raise WriteRefused("switch off XeSS in place of DLSS/FSR before choosing frame generation")
+
+
 # --- the upscaler line in the game's corner ------------------------------------------------------------------------
 
 def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, wrapper_src: str) -> Dict:
@@ -134,6 +139,7 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     require_writes(ctx)
     st = state.load_game(ctx.paths, appid)
     s = state.check_settings(dict(st["settings"], fg=fg))
+    _check_fg(s)
     rep = report.game_report(ctx, appid, launch_options)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
@@ -145,7 +151,7 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     why = xmx_available(ctx, st) if s["fg"] else None
     if why:
         raise WriteRefused(why)
-    s["fsr_xess"] = bool(s["fg"] and route["route"] == "fsr" and not s["inject"])
+    s["fsr_xess"] = bool(s["fg"] and route["route"] == "fsr")
     notes: List[str] = []
     if s["fsr_xess"] and route.get("single"):
         try:
@@ -173,8 +179,8 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
 # --- XeSS on XMX for one game (xmx-stock.sh), when the global mode is not used ----------------------------------
 
 def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict, wrapper_src: str,
-           running: bool = False) -> Dict:
-    rep = _game(ctx, appid, launch_options, running)
+           running: bool = False, compat_tool: Optional[str] = None) -> Dict:
+    rep = _game(ctx, appid, launch_options, running, compat_tool or settings.get("compat_tool"))
     if rep["support"]["ok"] is not True:
         raise WriteRefused("XeSS on XMX is not available: " + rep["support"]["reason"])
     pkg = rep["package"]
@@ -185,11 +191,14 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
     merged.update(settings)
     merged["xmx"] = True
     s = state.check_settings(merged)
+    _check_fg(s)
     if s["inject"] or s["fsr_xess"]:
         _check_anticheat(rep, "DLL injection or FSR replacement")
     if s["xess_latest"] and not rep["xess_latest"]["allowed"]:
         raise WriteRefused("no newer XeSS for this game: " + rep["xess_latest"]["reason"])
-    proton_dir = (rep.get("proton") or {}).get("dir")
+    proton_dir = (rep.get("proton_files") or {}).get("dir")
+    if rep.get("compat_tool") and not proton_dir:
+        raise WriteRefused("the selected Proton (%s) is not installed" % rep["compat_tool"])
     if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
         raise WriteRefused("start the game once with Proton first")
     res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=True)
@@ -245,6 +254,7 @@ def update_settings(ctx: report.Context, appid: int, settings: Dict, launch_opti
     st = state.load_game(ctx.paths, appid)
     s = state.check_settings(dict(st["settings"], fg=settings.get("fg", st["settings"]["fg"]),
                                   xess_latest=settings.get("xess_latest", st["settings"]["xess_latest"])))
+    _check_fg(s)
     if s["xess_latest"]:
         rep = report.game_report(ctx, appid, launch_options)
         if not rep.get("found") or not rep["xess_latest"]["allowed"]:
@@ -275,6 +285,8 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
     rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"))
     _check_anticheat(rep, "DLL injection")
     st = state.load_game(ctx.paths, appid)
+    if st["settings"]["fg"]:
+        raise WriteRefused("switch off the frame generation override before enabling XeSS in place of DLSS/FSR")
     why = xmx_available(ctx, st)
     if why:
         raise WriteRefused(why)
@@ -299,7 +311,6 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
                                 optipatcher, m, plan, bridge)
     except installer.SetupError as e:
         raise WriteRefused(str(e))
-    # OptiScaler and the package's FidelityFX DLLs would both take the game's FSR: injection wins
     s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
                                   install_path=rep["install_path"],
                                   spoof=plan["spoof"], fsr_xess=False))
@@ -399,9 +410,10 @@ def restart_game_mode(ctx: report.Context, runner=None) -> Dict:
 # --- before and after a run ----------------------------------------------------------------------------------------
 
 def expects_xmx(rep: Dict) -> bool:
-    """Whether XeSS should run on XMX in this game: it has XeSS, or OptiScaler injects it."""
-    return bool(rep["settings"].get("inject")) or any(d["name"].lower() in ("libxess.dll", "libxess_dx11.dll")
-                                                      for d in rep["files"]["dlls"])
+    """Native XeSS, OptiScaler and frame generation all need XMX."""
+    if any(rep["settings"].get(k) for k in ("inject", "fg", "fsr_xess")):
+        return True
+    return any(d["name"].lower() in ("libxess.dll", "libxess_dx11.dll") for d in rep["files"]["dlls"])
 
 
 def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:

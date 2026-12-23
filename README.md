@@ -157,10 +157,12 @@ anti-cheat markers or the scan cannot finish, the Proton hook skips library swap
 OptiScaler injection and FSR replacement, and the wrapper checks again at launch. Switch those features
 off before starting the game if the check fails.
 
-**No silent fallback**: the launch wrapper does not start a game whose XeSS cannot run on XMX in
-this start (XMX off in the session, package or compiler missing, Proton's own `igdext64.dll` back
-after an update, OptiScaler's files gone); the panel and a notice say why. After each run of a game
-with XeSS (its own or OptiScaler's), a notice says whether the layer answered XeSS's self-test.
+**Launch checks**: for per-game XMX, injection and frame generation the wrapper refuses to start
+when it finds XMX unavailable (session layer off when needed, layer or compiler missing, Proton's
+own `igdext64.dll` back after an update, DXVK hiding the Intel GPU, OptiScaler's files gone).
+Native XeSS in global mode needs no wrapper: the panel says it is unverified until a run. After each
+run with XeSS (the game's own, OptiScaler's or in place of FSR), a notice says whether the layer
+answered XeSS's self-test.
 
 **Switching off**: the panel's switches undo their parts (launch options back exactly as they were
 when nothing changed them since, else only the plugin's words come out); a restart of Game Mode
@@ -178,7 +180,8 @@ session keeps the system's driver unless you pick another.
 ## What the panel reads
 
 - Steam's libraries (`steamapps/libraryfolders.vdf`, `appmanifest_*.acf`), the game folder, its
-  Proton prefix (`compatdata/<appid>`) and the Proton that ran it last (`config_info`).
+  Proton prefix (`compatdata/<appid>`) and the selected Proton, or the Proton that ran it last
+  (`config_info`) when Steam gives no selection.
 - The driver: `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `XMX_STOCK_ICD` before `%command%` in the
   game's launch options, else the same variables in Steam's environment, else the system's
   `/usr/share/vulkan/icd.d/intel_icd.x86_64.json`. The Mesa version comes from the strings of the

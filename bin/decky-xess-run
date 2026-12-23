@@ -29,7 +29,7 @@ if [ "$#" -eq 0 ]; then
 fi
 cmd=("$@")
 
-base="${DECKY_XESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/decky-xess}"
+base="${DECKY_XESS_HOME:-$HOME/.local/share/decky-xess}"
 id="${SteamAppId:-${SteamGameId:-}}"
 pkg=""
 require=0
@@ -146,15 +146,10 @@ run_env() { # frame generation and the XeSS libraries for the run, unless the la
   esac
 }
 
-if [ "$xmx" != 1 ] && [ "$inject" != 1 ]; then
-  if [ "$overlay" = 1 ] || [ -n "$fg" ]; then
-    run_env
-    what=""
-    [ -n "$fg" ] && what="fg"
-    [ "$overlay" = 1 ] && what="overlay${what:++$what}"
-    record "$what"
+if [ "$xmx" != 1 ] && [ "$inject" != 1 ] && [ -z "$fg" ] && [ "$fsr" != xess ]; then
+  if [ "$overlay" = 1 ]; then
+    record "overlay"
     overlay_on
-    [ -n "$fg" ] && say "app $id: ${XESS_FG:+XESS_FG=$XESS_FG}${FSR:+, FSR=$FSR} (XMX from the session's layer)"
     exec "${cmd[@]}"
   fi
   require=0
@@ -167,22 +162,30 @@ case ",${VK_LOADER_LAYERS_ENABLE:-}," in *,VK_LAYER_XESS_xmx,*) route=session ;;
 if [ -z "$route" ]; then
   [ "$xmx" = 1 ] || fail "XMX is off in this session (the plugin's global mode is off, or its check failed at the start of Game Mode)"
   route=stock
-  case "$pkg" in /*) ;; *) fail "no package folder in $conf" ;; esac
-  for f in xmx-stock.sh layer/libVkLayer_xess_xmx.so layer/VkLayer_xess_xmx.json; do
-    [ -f "$pkg/$f" ] || fail "$pkg/$f missing"
-  done
-  [ -x "$pkg/xmx-stock.sh" ] || fail "$pkg/xmx-stock.sh not executable"
-  compiler=0
-  for f in "$pkg"/igc/neo/bin/ocloc*; do
-    [ -x "$f" ] && compiler=1 && break
-  done
-  [ "$compiler" = 1 ] || fail "no compiler in $pkg/igc (tools/get-igc.sh)"
 fi
+case "$pkg" in /*) ;; *) fail "no package folder in $conf" ;; esac
+if [ "$route" = stock ]; then
+  [ -f "$pkg/xmx-stock.sh" ] || fail "$pkg/xmx-stock.sh missing"
+  [ -x "$pkg/xmx-stock.sh" ] || fail "$pkg/xmx-stock.sh not executable"
+fi
+for f in layer/libVkLayer_xess_xmx.so layer/VkLayer_xess_xmx.json tools/cm-compile.sh; do
+  [ -f "$pkg/$f" ] || fail "$pkg/$f missing"
+done
+compiler=0
+for f in "$pkg"/igc/neo/bin/ocloc*; do
+  [ -f "$f" ] && [ -x "$f" ] && compiler=1 && break
+done
+[ "$compiler" = 1 ] || fail "no compiler in $pkg/igc (tools/get-igc.sh)"
 
 # the Proton of the command: its own igdext64.dll must be the shim, or Proton puts the original into the prefix
 for a in "${cmd[@]}"; do
   case "$a" in
     */proton)
+      dxgi="${a%/proton}/files/lib/wine/dxvk/x86_64-windows/dxgi.dll"
+      if [ -f "$dxgi" ] && LC_ALL=C grep -aFq 'Detected XeSS usage' "$dxgi" &&
+          ! LC_ALL=C grep -aFq 'XeSS version info' "$dxgi"; then
+        fail "${a%/proton}: DXVK hides the Intel GPU from XeSS; use Proton Experimental"
+      fi
       dll="${a%/proton}/files/lib/wine/igdext/x86_64-windows/igdext64.dll"
       if [ -f "$dll" ] && ! grep -aq 'IGDEXT_' "$dll"; then
         fail "${a%/proton}: igdext64.dll is Proton's own (a Proton update?); the plugin puts the shim back"
@@ -203,9 +206,10 @@ run_env
 what=""
 [ "$inject" = 1 ] && what="+optiscaler"
 if [ "$route" = session ]; then
+  [ -n "$fg" ] && what="+fg"
   record "session$what"
   overlay_on
-  say "app $id: XMX from the session's layer${XESS_FG:+, XESS_FG=$XESS_FG}${XESS:+, XESS=$XESS}$([ "$inject" = 1 ] && echo ", OptiScaler in $inject_dir")"
+  say "app $id: XMX from the session's layer${XESS_FG:+, XESS_FG=$XESS_FG}${FSR:+, FSR=$FSR}${XESS:+, XESS=$XESS}$([ "$inject" = 1 ] && echo ", OptiScaler in $inject_dir")"
   exec "${cmd[@]}"
 fi
 

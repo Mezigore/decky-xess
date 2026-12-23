@@ -61,6 +61,7 @@ def test_line_own_xess(tree):
     assert overlay.line(1091500, start, {}, None, cd, paths.cache, dlls) == \
         "XeSS 2.0.2.68 (XMX) \u00b7 size n/a"
     assert overlay.line(1, start, {}, None, cd, paths.cache, []) == "no XeSS in this game"
+    assert overlay.line(1, start, {"FSR": "xess"}, None, cd, paths.cache, []) == "FSR -> XeSS (XMX)"
 
 
 def test_set_overlay_and_updater(tree):

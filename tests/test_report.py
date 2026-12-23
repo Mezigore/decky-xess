@@ -179,16 +179,32 @@ def test_dx12_hint_for_a_game_that_also_runs_dx11(tree):
 
 def test_summary_wording_and_hint():
     rep = {"global": {"config": {"enabled": True}, "check": {"ok": True}, "active": True}, "settings": {},
+           "proton_files": {"igdext": "shim"},
            "support": {"ok": True}, "last_run": {"status": "never"}, "has_xess": True, "has_dlss_fsr": False,
            "files": {"anticheat": []}, "xess_needs_dx12": True}
-    assert report.summary(rep) == {"state": "ready", "text": "XeSS on XMX: ready", "hint": report.DX12_HINT}
+    for status in ("never", "xmx_other"):
+        rep["last_run"] = {"status": status}
+        s = report.summary(rep)
+        assert s["state"] == "unverified" and "start the game once" in s["text"] and s["hint"] == report.DX12_HINT
     rep["last_run"] = {"status": "xmx"}
     s = report.summary(rep)
     assert s["state"] == "active" and s["text"] == "XeSS on XMX: the last run passed the XMX check"
-    rep["settings"] = {"inject": True}      # OptiScaler brings its own XeSS
+    rep.update(settings={"inject": True}, route="plugin")      # OptiScaler brings its own XeSS
     assert "hint" not in report.summary(rep)
     rep["settings"], rep["xess_needs_dx12"] = {}, False
     assert "hint" not in report.summary(rep)
+
+
+def test_unverified_even_after_a_successful_run():
+    rep = {"global": {"config": {"enabled": True}, "active": True}, "settings": {}, "support": {"ok": True},
+           "proton_files": {"igdext": "shim"}, "last_run": {"status": "xmx"}, "has_xess": True}
+    assert report.summary(dict(rep, support={"ok": None, "reason": "unknown"}))["state"] == "unverified"
+    for key in ("xmx", "inject", "fg", "overlay", "fsr_xess"):
+        s = report.summary(dict(rep, route="none", settings={key: 1}))
+        assert s["state"] == "unverified" and "wrapper" in s["text"]
+    for igdext in ("stock", "none"):
+        s = report.summary(dict(rep, proton_files={"igdext": igdext, "name": "Proton 11"}))
+        assert s["state"] == "unverified" and "Proton 11" in s["text"]
 
 
 def test_fsr_inside_the_executable_counts_as_fsr(tree):

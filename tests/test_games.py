@@ -119,3 +119,45 @@ def test_update_settings(ctx):
     assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XESS_FG"] == "2"
     with pytest.raises(games.WriteRefused):
         games.update_settings(ctx, 9000001, {"xess_latest": True}, "")
+
+
+def test_enable_uses_selected_proton_or_refuses(ctx, tree):
+    other = os.path.join(tree.common, "Proton 11.0")
+    dll = os.path.join(other, shims.PROTON_IGDEXT)
+    os.makedirs(os.path.dirname(dll))
+    open(dll, "w").close()
+    open(os.path.join(other, "proton"), "w").close()
+    res = games.enable(ctx, 1091500, "", {}, WRAPPER, compat_tool="proton_11")
+    assert shims.is_shim(dll) and shims.proton_state(tree.proton)["igdext"] == "stock"
+    rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_experimental")
+    assert rep["summary"]["state"] == "unverified" and "Experimental" in rep["summary"]["text"]
+    rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_99")
+    assert rep["proton_files"] is None and rep["summary"]["state"] == "unverified"
+    with pytest.raises(games.WriteRefused, match="not installed"):
+        games.enable(ctx, 1091500, "", {"compat_tool": "proton_99"}, WRAPPER)
+    assert shims.proton_state(tree.proton)["igdext"] == "stock"
+
+
+def test_injection_and_frame_generation_exclude_each_other(ctx):
+    st = state.load_game(ctx.paths, 1091500)
+    st["settings"].update(inject=True, xmx=True)
+    state.save_game(ctx.paths, st)
+    with pytest.raises(games.WriteRefused, match="switch off XeSS in place"):
+        games.set_frame_generation(ctx, 1091500, "", 2, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="switch off XeSS in place"):
+        games.update_settings(ctx, 1091500, {"fg": 3}, "")
+    games.set_frame_generation(ctx, 1091500, "", 0, WRAPPER)
+    st["settings"].update(inject=False, fg=3)
+    state.save_game(ctx.paths, st)
+    with pytest.raises(games.WriteRefused, match="switch off the frame generation"):
+        games.enable_inject(ctx, 1091500, "", {}, WRAPPER)
+    assert not os.path.exists(ctx.paths.manifest)
+
+
+def test_fsr_replacement_expects_xmx_without_native_xess(ctx, tree):
+    os.unlink(os.path.join(tree.common, "Cyberpunk 2077/bin/x64/libxess.dll"))
+    res = games.enable(ctx, 1091500, "", {"fg": 3, "fsr_xess": True}, WRAPPER)
+    rep = report.game_report(ctx, 1091500, res["options"])
+    assert not rep["has_xess"] and rep["summary"]["state"] == "ready"
+    assert games.launch_check(ctx, 1091500, res["options"])["expects"]
+    assert games.run_result(ctx, 1091500, 1.0)["expects"]

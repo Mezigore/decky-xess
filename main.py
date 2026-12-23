@@ -91,9 +91,10 @@ class Plugin:
         decky.logger.info("remove_package: %s", res)
         return res
 
-    async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False):
+    async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False,
+                          compat_tool: str = None):
         res = await self._bg(games.enable, self.ctx, appid, launch_options or "", settings or {}, WRAPPER_SRC,
-                             bool(running))
+                             bool(running), compat_tool)
         decky.logger.info("enable_game %s: %s", appid, res)
         return res
 

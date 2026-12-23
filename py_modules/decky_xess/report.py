@@ -123,12 +123,10 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     p = launchopts.parse(launch_options)
     rep["options_problems"] = p.problems
 
-    pdir = (g["proton"] or {}).get("dir")
-    sel = steam.tool_dir(ctx.steam_root, compat_tool) if compat_tool else None
+    pdir = steam.tool_dir(ctx.steam_root, compat_tool) if compat_tool else (g["proton"] or {}).get("dir")
     rep["compat_tool"] = compat_tool
-    if sel:
-        pdir = sel
-        rep["proton"]["selected"] = {"tool": compat_tool, "dir": sel, "name": os.path.basename(sel)}
+    if compat_tool and pdir:
+        rep["proton"]["selected"] = {"tool": compat_tool, "dir": pdir, "name": os.path.basename(pdir)}
     rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
     rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None
@@ -230,17 +228,31 @@ def summary(rep: Dict) -> Dict:
         return {"state": "blocked", "text": sup["reason"]}
     if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject") or rep["has_dlss_fsr"]):
         return {"state": "blocked", "text": PROTON_HIDES}
-    if not rep["has_xess"] and not s.get("inject"):
+    if any(s.get(k) for k in ("xmx", "inject", "fg", "fsr_xess", "overlay")) and rep.get("route") != "plugin":
+        return {"state": "unverified", "text": "The decky-xess wrapper is missing from the launch options"}
+    if not rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess") and not s.get("fg"):
         return {"state": "none", "text": "This game has no XeSS" +
                 (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]
                  else "")}
+    if sup.get("ok") is not True:
+        return {"state": "unverified", "text": sup.get("reason") or "Layer support is unknown"}
+    proton = rep.get("proton_files")
+    if not proton:
+        return {"state": "unverified", "text": "The selected Proton is not installed" if rep.get("compat_tool") else
+                "XeSS on XMX not verified yet: start the game once with Proton"}
+    if proton["igdext"] != "shim":
+        return {"state": "unverified", "text": "The XeSS shim is missing from %s" % proton["name"]}
     st = lr.get("status")
     if st in ("no_canary", "compile_failed", "refused"):
         return {"state": "failed", "text": "Last run: " + lr["text"]}
     # the XMX check (the layer answers XeSS's self-test) passes when XeSS loads, also in a run that never
     # upscales with it (Shadow of the Tomb Raider in DX11, 2026-12-21)
-    out = {"state": "active", "text": "XeSS on XMX: the last run passed the XMX check"} if st == "xmx" else \
-        {"state": "ready", "text": "XeSS on XMX: ready"}
+    if st == "xmx":
+        out = {"state": "active", "text": "XeSS on XMX: the last run passed the XMX check"}
+    elif g["active"] and rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess"):
+        out = {"state": "unverified", "text": "XeSS on XMX not verified yet: start the game once"}
+    else:
+        out = {"state": "ready", "text": "XeSS on XMX: ready"}
     if rep.get("xess_needs_dx12") and not s.get("inject"):
         out["hint"] = DX12_HINT
     return out
