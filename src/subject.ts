@@ -3,14 +3,17 @@
  *
  * For views:
  *   const s = useSubject(games);   // games: the library list ({ appid, name }[]), for names only; may be []
- *   s.appId        number | null   the game to show; null only before the first game was ever seen running
+ *   s.appId        number | null   the game to show; null only when no game was ever seen running and Steam
+ *                                  knows no time played for an installed game (first run)
  *   s.badge        "running" | "last" | "selected" | null
  *                                  running: Steam runs it now; last: nothing runs, the last game seen running
- *                                  (kept across Decky restarts); selected: chosen with s.choose (Games tab)
+ *                                  (kept across Decky restarts), else Steam's most recently played game in
+ *                                  `games`; selected: chosen with s.choose (Games tab)
  *   s.name         string | null   the subject's name (Steam's running app, else the library), null if unknown
  *   s.runningId    number | null   the game Steam runs now (differs from appId while badge is "selected")
  *   s.runningName  string | null   its name, or null with nothing running
  *   s.ready        boolean         the saved last game was read; before that, appId null does not mean first run
+ *                                  (nor while `games` is still empty: Steam's fallback needs the library)
  *   s.choose(id)   boolean         pick a game until the next game start; null goes back to following Steam.
  *                                  Refused (false) while an operation is busy. Clears the old action result.
  * The hook re-reads Steam when it mounts and whenever the Quick Access menu becomes visible.
@@ -24,6 +27,8 @@
  *
  * Detection order: Router.MainRunningApp, then window.SteamUIStore.MainRunningApp, then the games
  * announced by Steam's lifetime notifications since the plugin loaded.
+ * Last game: the plugin's own record (settings.json's last_played) first; without one, the installed game with
+ * the latest appStore.GetAppOverviewByAppID(id).rt_last_time_played (Steam's "Recent Games").
  *
  * The functions under "Rules" are pure, for tests.
  */
@@ -66,6 +71,28 @@ export function restore(s: Selection, saved: unknown): Selection {
   return s.last === null && id !== null ? { ...s, last: id } : s;
 }
 
+export type AppOverview = { rt_last_time_played?: number } | null | undefined;
+
+/** The game Steam saw played last among `ids` (its "Recent Games"); null without any time played. */
+export function steamLastPlayed(ids: Iterable<number>, overview: ((id: number) => AppOverview) | undefined): number | null {
+  if (!overview) return null;
+  let best: number | null = null;
+  let latest = 0;
+  for (const id of ids) {
+    let time = 0;
+    try {
+      time = Number(overview(id)?.rt_last_time_played) || 0;
+    } catch {
+      time = 0;
+    }
+    if (time > latest) {
+      latest = time;
+      best = id;
+    }
+  }
+  return best;
+}
+
 export function choose(s: Selection, id: number | null): Selection {
   return { ...s, manual: id === null || id === s.running ? null : id };
 }
@@ -101,6 +128,11 @@ export function runningTitle(id = runningAppId(), games: { appid: number; name: 
   const app = [Router?.MainRunningApp, storeApp()].find((a) => steamId(a) === id);
   if (!app && !announced.has(id)) return null;
   return app?.display_name || games.find((g) => g.appid === id)?.name || `game ${id}`;
+}
+
+function appOverview(): ((id: number) => AppOverview) | undefined {
+  const store = (window as Window & { appStore?: { GetAppOverviewByAppID?: (id: number) => AppOverview } }).appStore;
+  return typeof store?.GetAppOverviewByAppID === "function" ? (id) => store.GetAppOverviewByAppID!(id) : undefined;
 }
 
 // --- Store ---
@@ -147,6 +179,13 @@ export function followRunning(started = false) {
   if (!same) publish(next);
 }
 
+/** Without the plugin's own record, Steam's most recently played installed game becomes the last game. */
+export function followSteamHistory(games: { appid: number }[]) {
+  if (!ready || saved !== null || selection.last !== null || !games.length) return;
+  const id = steamLastPlayed(games.map((g) => g.appid), appOverview());
+  if (id !== null) publish(restore(selection, id));
+}
+
 export function chooseGame(id: number | null): boolean {
   if (operations.snapshot().busy) return false;
   followRunning();
@@ -175,6 +214,7 @@ export function useSubject(games: { appid: number; name: string }[] = []) {
   const isReady = useSyncExternalStore(subscribe, readiness);
   const visible = useQuickAccessVisible();
   useEffect(() => { followRunning(); }, [visible]);
+  useEffect(() => followSteamHistory(games), [games, isReady]);
   const { appId, badge } = subject(current);
   const runningName = runningTitle(current.running, games);
   const name = appId === null ? null

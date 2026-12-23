@@ -246,7 +246,7 @@ Off-device preview (`tools/preview/`, adapted from decky-atlas8's): after `pnpm 
 run `PREVIEW_DEPS=<absolute-folder> pnpm preview` (Node 22 or newer). Chromium imports the built
 `dist/index.js` directly, with frozen JSX, stand-ins for Steam's controls (their measured CSS),
 Steam's running game and lifetime notifications, and Decky's loader answering every backend method
-from `tools/preview/fixtures.json`. It writes `out/preview/qam-s1.png` … `qam-s10.png` (300 CSS px
+from `tools/preview/fixtures.json`. It writes `out/preview/qam-s1.png` … `qam-s11.png` (300 CSS px
 wide, full panel height, scale 2.0812) and `page-{settings,diagnostics,games}-923x{519,577}.png`
 (Steam's picture at 1920×1080 and 1920×1200), plus `page-games-filling-*.png` with only three game cards
 answered, and fails on horizontal overflow, controls cut off or

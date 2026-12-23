@@ -90,6 +90,9 @@ window.preview = {
   dispose() { throw new Error('Preview: the plugin has not loaded'); },
 };
 window.SteamUIStore = { MainRunningApp: null, RunningApps: [] };
+// Steam's app overviews: only the time last played matters to the plugin.
+window.appStore = { GetAppOverviewByAppID: (appid: number) =>
+  ({ appid, display_name: nameOf(appid), rt_last_time_played: scenario.steamPlayed?.[appid] ?? 0 }) };
 setRunning(scenario.running);
 // Run the release bundle with frozen JSX, as Decky's React 19 does.
 Object.assign(window, { SP_REACT: React, SP_JSX: Object.freeze({ ...JSX }), DFL, SteamClient,

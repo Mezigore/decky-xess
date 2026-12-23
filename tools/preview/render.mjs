@@ -34,7 +34,7 @@ const methods = [...backend.matchAll(/callable<[\s\S]*?>\(\s*"([a-z_]+)",?\s*\)/
 assert.ok(methods.length > 30, 'backend methods not found in src/backend.ts');
 const DETAILS = '/decky-xess/details';
 const SCALE = 2.0812;
-const SCENARIOS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
+const SCENARIOS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11'];
 const only = process.env.PREVIEW_ONLY?.split(',');
 
 const host = await need('esbuild').build({
@@ -204,8 +204,8 @@ export async function preview() {
       return { order: overview.map(e => e.appid), cards: overview.filter(e => e.card).map(e => e.appid), held,
         first: first.state, second: second.state };
     });
-    assert.deepEqual(data, { order: [1182900, 1091500, 1593500, 990080, 2124490, 1086940, 9000001, 2144740, 367520,
-      594650, 264710], cards: [1182900], held: true, first: 'verified', second: 'none' });
+    assert.deepEqual(data, { order: [1182900, 1091500, 1593500, 990080, 750920, 2124490, 1086940, 9000001, 2144740,
+      367520, 594650, 264710], cards: [1182900], held: true, first: 'verified', second: 'none' });
     await games.close();
 
     for (const s of SCENARIOS) {
@@ -218,6 +218,17 @@ export async function preview() {
           await page.getByText(/Downloading xess-xmx-linux/).first().waitFor();
           await page.waitForTimeout(200);
           assert.ok((await page.evaluate(() => window.preview.calls)).some(c => c[0] === 'setup_package'));
+        },
+        // No game ever: no subject, although Steam's app overviews exist (every time played is 0).
+        s1: async page => {
+          assert.deepEqual(await reports(page), []);
+        },
+        // No plugin record of a last game: Steam's most recently played installed game, not recorded as the plugin's.
+        s11: async page => {
+          await page.getByText('Shadow of the Tomb Raider', { exact: true }).first().waitFor();
+          await page.getByText(/last played/i).first().waitFor();
+          assert.deepEqual([...new Set(await reports(page))], [750920]);
+          assert.ok(!(await page.evaluate(() => window.preview.calls)).some(c => c[0] === 'set_last_played'));
         },
         // A manual choice lasts until the next game start (the panel was open, then reopened).
         s10: async page => {

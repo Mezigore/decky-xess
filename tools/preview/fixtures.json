@@ -124,6 +124,21 @@
     "path": "DLSS/FSR available",
     "state": "none"
    },
+   "750920": {
+    "appid": 750920,
+    "chip": "VERIFIED",
+    "facts": [
+     "DX12 only"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": "1.1.0"
+    },
+    "path": "Own XeSS 1.1.0 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
    "9000001": {
     "appid": 9000001,
     "chip": "NOT VERIFIED",
@@ -272,6 +287,21 @@
     },
     "path": "DLSS/FSR available",
     "state": "none"
+   },
+   "750920": {
+    "appid": 750920,
+    "chip": "OFF",
+    "facts": [
+     "DX12 only"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": "1.1.0"
+    },
+    "path": "Own XeSS 1.1.0",
+    "state": "off"
    },
    "9000001": {
     "appid": 9000001,
@@ -422,6 +452,21 @@
     "path": "DLSS/FSR available",
     "state": "none"
    },
+   "750920": {
+    "appid": 750920,
+    "chip": "OFF",
+    "facts": [
+     "DX12 only"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": "1.1.0"
+    },
+    "path": "Own XeSS 1.1.0",
+    "state": "off"
+   },
    "9000001": {
     "appid": 9000001,
     "chip": "OFF",
@@ -571,6 +616,21 @@
     "path": "DLSS/FSR available",
     "state": "none"
    },
+   "750920": {
+    "appid": 750920,
+    "chip": "OFF",
+    "facts": [
+     "DX12 only"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": "1.1.0"
+    },
+    "path": "Own XeSS 1.1.0",
+    "state": "off"
+   },
    "9000001": {
     "appid": 9000001,
     "chip": "OFF",
@@ -654,6 +714,12 @@
    "appid": 594650,
    "has_prefix": true,
    "name": "Hunt: Showdown 1896",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 750920,
+   "has_prefix": true,
+   "name": "Shadow of the Tomb Raider",
    "proton": "Proton - Experimental"
   },
   {
@@ -921,6 +987,25 @@
     }
    },
    {
+    "appid": 750920,
+    "card": null,
+    "compat_record": false,
+    "last": {
+     "status": "xmx",
+     "time": 1798033800.0
+    },
+    "last_played": false,
+    "library": "internal",
+    "name": "Shadow of the Tomb Raider",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 2124490,
     "card": null,
     "compat_record": false,
@@ -1182,6 +1267,22 @@
     }
    },
    {
+    "appid": 750920,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Shadow of the Tomb Raider",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 2124490,
     "card": null,
     "compat_record": false,
@@ -1360,6 +1461,22 @@
     }
    },
    {
+    "appid": 750920,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Shadow of the Tomb Raider",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 2124490,
     "card": null,
     "compat_record": false,
@@ -1529,6 +1646,22 @@
     "last_played": false,
     "library": "internal",
     "name": "Hunt: Showdown 1896",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 750920,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Shadow of the Tomb Raider",
     "plugin": {
      "fg": 0,
      "fsr_xess": false,
@@ -3860,6 +3993,274 @@
     "version": "1.3.1.0"
    },
    "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
+  "sotr-verified": {
+   "appid": 750920,
+   "card": {
+    "appid": 750920,
+    "chip": "VERIFIED",
+    "facts": [
+     "DX12 only"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": "2.1",
+     "xess": "1.1.0"
+    },
+    "path": "Own XeSS 1.1.0 \u2192 2.0.2 \u00b7 Automatic",
+    "state": "verified"
+   },
+   "compat": null,
+   "compat_tool": "",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/750920",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "nvngx_dlss.dll",
+      "product_version": "2.4.12.0",
+      "version": "2.4.12.0",
+      "what": "DLSS super resolution"
+     },
+     {
+      "family": "fsr",
+      "name": "ffx_fsr2_api_x64.dll",
+      "path": "ffx_fsr2_api_x64.dll",
+      "product_version": "2.1.2.0",
+      "version": "2.1.2.0",
+      "what": "FSR 2"
+     },
+     {
+      "family": "xess",
+      "name": "libxess.dll",
+      "path": "libxess.dll",
+      "product_version": "1.1.0.0",
+      "version": "1.1.0.0",
+      "what": "XeSS super resolution"
+     }
+    ],
+    "optiscaler": []
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": true,
+   "has_xess": true,
+   "home": "/home/deck",
+   "injection": {
+    "candidates": [
+     {
+      "dir": "",
+      "exe": "SOTTR.exe",
+      "shipping": false,
+      "size": 85,
+      "stamp": "85:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [],
+    "plan": {
+     "api": "dx12",
+     "dx11": false,
+     "exe": "sottr.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "",
+     "exe": "SOTTR.exe",
+     "shipping": false,
+     "size": 85,
+     "stamp": "85:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Shadow of the Tomb Raider",
+   "last_run": {
+    "appid": 750920,
+    "canary": 1798030240.0,
+    "canary_text": "2026-12-23 12:50:40",
+    "compile_failed": [],
+    "expects": true,
+    "first_after_change": true,
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Shadow of the Tomb Raider",
+    "journal": [],
+    "name": "Shadow of the Tomb Raider",
+    "optiscaler": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "result": "layer",
+    "settings_updated": null,
+    "start": 1798030200.0,
+    "start_text": "2026-12-23 12:50:00",
+    "status": "xmx",
+    "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
+    "time": 1798033800.0,
+    "used": false
+   },
+   "launch_block": null,
+   "launch_options": "",
+   "manual_script": null,
+   "name": "Shadow of the Tomb Raider",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/750920",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/750920/pfx/drive_c/windows/system32/DriverStore/FileRepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "none",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": false,
+    "inject_dir": "",
+    "inject_exe": "",
+    "install_path": "",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": null,
+   "summary": {
+    "hint": "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its settings",
+    "state": "active",
+    "text": "XMX was available to XeSS in the last run."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": true,
+    "reason": "XeSS 2.0.2.68 can replace version 1.1.0.0.",
+    "version": "1.1.0.0"
+   },
+   "xess_needs_dx12": true,
    "xess_target": "2.0.2.68"
   }
  }

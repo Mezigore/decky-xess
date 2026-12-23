@@ -43,12 +43,15 @@ GAMES = {
                                                 "Ghostrunner2/Binaries/Win64/libxess.dll": "1.3.0.0"}, True),
     1086940: ("Baldur's Gate 3", "Baldurs Gate 3", {"bin/bg3_dx11.exe": None, "bin/nvngx_dlss.dll": "3.5.10.0",
                                                     "bin/ffx_fsr2_api_x64.dll": "2.2.1.0"}, True),
+    750920: ("Shadow of the Tomb Raider", "Shadow of the Tomb Raider", {"SOTTR.exe": None, "libxess.dll": "1.1.0.0",
+                                                                        "nvngx_dlss.dll": "2.4.12.0",
+                                                                        "ffx_fsr2_api_x64.dll": "2.1.2.0"}, True),
     990080: ("Hogwarts Legacy", "Hogwarts Legacy", {"Phoenix/Binaries/Win64/HogwartsLegacy.exe": None,
                                                     "Phoenix/Binaries/Win64/nvngx_dlss.dll": "3.1.13.0",
                                                     "Phoenix/Binaries/Win64/ffx_fsr2_api_x64.dll": "2.1.2.0"}, True),
 }
 # Games on the made-up Steam folder that the plugin set up through a Proton (the shim in their prefix)
-PROTON_GAMES = (1091500, 1182900, 1593500, 2124490, 594650, 2144740, 1086940, 990080)
+PROTON_GAMES = (1091500, 1182900, 1593500, 2124490, 594650, 2144740, 1086940, 990080, 750920)
 
 
 def confirmed(ctx):
@@ -267,6 +270,8 @@ def build(tmp):
 
     rep("hollow-knight", 367520, options="", tool="")
     rep("hunt-eac", 594650, options="", tool="")
+    ran(ctx, tree, 750920)
+    rep("sotr-verified", 750920, options="", tool="")
     inject(ctx, tree, 990080, "Phoenix/Binaries/Win64", "HogwartsLegacy.exe", setup=False)
     status("active")
     out["games"] = report.list_games(ctx)

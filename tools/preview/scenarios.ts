@@ -18,10 +18,12 @@ export interface Scenario {
   readOnly?: boolean;
   /** setup_package downloads slowly and reports progress until the preview ends */
   download?: boolean;
+  /** appStore.GetAppOverviewByAppID(id).rt_last_time_played (Steam's "Recent Games"); 0 for every other game */
+  steamPlayed?: Record<number, number>;
 }
 
 export const CYBERPUNK = 1091500, PLAGUE_TALE = 1182900, GOD_OF_WAR = 1593500, SILENT_HILL_2 = 2124490,
-  HOLLOW_KNIGHT = 367520, HUNT = 594650;
+  HOLLOW_KNIGHT = 367520, HUNT = 594650, SHADOW_OF_THE_TOMB_RAIDER = 750920;
 
 export const scenarios: Record<string, Scenario> = {
   s1: { title: 'First run: no game seen, XMX off, nothing downloaded', running: null, global: 'none', reports: {} },
@@ -44,6 +46,10 @@ export const scenarios: Record<string, Scenario> = {
   s10: { title: 'God of War chosen by hand, then Cyberpunk 2077 starts', running: null, lastPlayed: PLAGUE_TALE,
     global: 'active', reports: { [PLAGUE_TALE]: 'plague-inject-active', [GOD_OF_WAR]: 'gow-verified',
       [CYBERPUNK]: 'cyberpunk-verified' } },
+  s11: { title: "No last game in the plugin's settings (an older build): Steam's most recently played game",
+    running: null, global: 'active', reports: { [SHADOW_OF_THE_TOMB_RAIDER]: 'sotr-verified' },
+    // 2026-12-23 12:50 and a day earlier, in seconds like Steam's
+    steamPlayed: { [SHADOW_OF_THE_TOMB_RAIDER]: 1798026600, [HOLLOW_KNIGHT]: 1797940200 } },
 };
 
 /** A game without a report in the scenario: its fixture with the same session, else "not installed". */

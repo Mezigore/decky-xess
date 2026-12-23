@@ -143,6 +143,51 @@ test("a manual choice ends at the next start, also one missed while the panel wa
   assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "running" });
 });
 
+test("Steam's recent games: the latest time played among the installed games", () => {
+  const times = { 1: 100, 2: 300, 3: 0, 4: undefined };
+  const overview = (id) => (id === 5 ? null : id === 6 ? (() => { throw new Error("gone"); })() : { rt_last_time_played: times[id] });
+  assert.equal(subjectModule.steamLastPlayed([1, 2, 3, 4, 5, 6], overview), 2);
+  assert.equal(subjectModule.steamLastPlayed([3, 4, 5], overview), null, "never played");
+  assert.equal(subjectModule.steamLastPlayed([1, 2], undefined), null, "no appStore");
+  assert.equal(subjectModule.steamLastPlayed([], overview), null);
+});
+
+test("without the plugin's record the last game comes from Steam; the record and a running game come first", async () => {
+  const library = [{ appid: 750920, name: "Shadow of the Tomb Raider" }, { appid: 367520, name: "Hollow Knight" }];
+  const played = { 750920: 1798026000, 367520: 1797000000 };
+  globalThis.window.appStore = { GetAppOverviewByAppID: (id) => ({ appid: id, rt_last_time_played: played[id] ?? 0 }) };
+  try {
+    await freshSubject();
+    subjectModule.followSteamHistory([]);   // the library is still loading
+    assert.deepEqual(subjectModule.currentSubject(), { appId: null, badge: null });
+    subjectModule.followSteamHistory(library);
+    assert.deepEqual(subjectModule.currentSubject(), { appId: 750920, badge: "last" });
+    assert.ok(!steamHost.calls.some(([m]) => m === "set_last_played"), "Steam's history is not the plugin's record");
+
+    await freshSubject(1182900);
+    subjectModule.followSteamHistory(library);
+    assert.deepEqual(subjectModule.currentSubject(), { appId: 1182900, badge: "last" });
+
+    await freshSubject();
+    steamRuns(1091500);
+    subjectModule.followRunning(true);
+    steamRuns(null);
+    subjectModule.followRunning();
+    subjectModule.followSteamHistory(library);
+    assert.deepEqual(subjectModule.currentSubject(), { appId: 1091500, badge: "last" }, "seen in this session");
+
+    played[750920] = played[367520] = 0;   // a new Steam account: first run stays first run
+    await freshSubject();
+    subjectModule.followSteamHistory(library);
+    assert.deepEqual(subjectModule.currentSubject(), { appId: null, badge: null });
+  } finally {
+    delete globalThis.window.appStore;
+  }
+  await freshSubject();
+  subjectModule.followSteamHistory(library);   // no appStore at all
+  assert.deepEqual(subjectModule.currentSubject(), { appId: null, badge: null });
+});
+
 test("the subject stays put while an action runs, and a new subject drops the old result", async () => {
   await freshSubject(1182900);
   let release;
