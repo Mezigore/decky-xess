@@ -73,6 +73,8 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
         # START has only whole seconds. A second launch can replace the wrapper record in the same second.
         if saved and (start is None or int(saved["time"]) > start or
                       (int(saved["time"]) == start and saved["time"] >= (mtime(run_path(paths, appid)) or 0))):
+            if journal and saved.get("start") and not saved.get("journal"):
+                saved["journal"] = _journal(journal, saved["start"])
             return saved
     elif start is None or start < since - 5:
         start, rec = since, {}
@@ -107,11 +109,15 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
     else:
         out["status"], out["text"] = "never", "no run with the layer yet"
     if journal and start:
-        try:
-            out["journal"] = journal(start)
-        except Exception:   # the journal is a hint only
-            out["journal"] = []
+        out["journal"] = _journal(journal, start)
     return out
+
+
+def _journal(journal, start):
+    try:
+        return journal(start)
+    except Exception:   # the journal is a hint only
+        return []
 
 
 def journal_lines(since: float, limit: int = 5) -> List[str]:

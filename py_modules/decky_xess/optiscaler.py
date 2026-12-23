@@ -15,7 +15,7 @@ import tempfile
 from contextlib import contextmanager
 from typing import Dict, List, Optional
 
-from . import installer, pe
+from . import gamefiles, installer, pe
 from .package import Paths
 from .sysutil import atomic_write, run, sha256_file
 
@@ -114,27 +114,26 @@ def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None, progress=None)
     return tools_state(paths)
 
 
-def exe_candidates(install_path: str, max_depth: int = 6) -> List[Dict]:
+def exe_candidates(install_path: str, max_depth: int = 6, *, exes: Optional[List[str]] = None) -> List[Dict]:
     """Folders with the game's executable, the likeliest first: Unreal's *-Win64-Shipping.exe, then by size."""
     out = []
-    base_depth = install_path.rstrip(os.sep).count(os.sep)
-    for root, dirs, files in os.walk(install_path):
-        if root.count(os.sep) - base_depth >= max_depth:
-            dirs[:] = []
-        for f in files:
-            if not f.lower().endswith(".exe") or _SKIP_EXE.search(f):
+    if exes is None:
+        exes = []
+        gamefiles.scan(install_path, versions=False, exes=exes)
+    for path in exes:
+        rel, f = os.path.split(path)
+        if path.count(os.sep) > max_depth or _SKIP_EXE.search(f):
+            continue
+        p = os.path.join(install_path, path)
+        try:
+            if os.path.islink(p):
                 continue
-            p = os.path.join(root, f)
-            try:
-                if os.path.islink(p):
-                    continue
-                st = os.stat(p)
-            except OSError:
-                continue
-            rel = os.path.relpath(root, install_path)
-            out.append({"dir": "" if rel == "." else rel, "exe": f, "size": st.st_size,
-                        "stamp": "%d:%d" % (st.st_size, st.st_mtime_ns),
-                        "shipping": f.lower().endswith("-win64-shipping.exe")})
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.append({"dir": rel, "exe": f, "size": st.st_size,
+                    "stamp": "%d:%d" % (st.st_size, st.st_mtime_ns),
+                    "shipping": f.lower().endswith("-win64-shipping.exe")})
     out.sort(key=lambda c: (not c["shipping"], -c["size"], c["dir"], c["exe"]))
     return out
 

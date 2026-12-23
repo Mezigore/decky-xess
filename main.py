@@ -49,6 +49,10 @@ class Plugin:
         except Exception as e:
             _log_failure(operation or fn.__name__, appid, e)
             return {"error": str(e)}
+        finally:
+            if operation:
+                # A failed change can still leave files behind. Never publish a pre-write snapshot.
+                self.ctx.invalidate()
         if operation:
             outcome = "ok"
             if result.get("ok") is False:

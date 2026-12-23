@@ -126,7 +126,7 @@ export interface PluginSettings {
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
 export const gameReport = callable<
-  [appid: number, launchOptions: string, running: boolean, compatTool: string | null, choice?: ExeChoice],
+  [appid: number, launchOptions: string, running: boolean, compatTool: string | null, choice?: ExeChoice | { details: true }],
   Report
 >("game_report");
 export const rememberCompatTool = callable<[appid: number, previous: string, current: string], Result>(

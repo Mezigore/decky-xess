@@ -37,7 +37,7 @@ export function useRefresh<T>(key: string, read: () => Promise<T>) {
   return result?.task === task ? result : null;
 }
 
-export async function readGame(appId: number, preview?: ExeChoice) {
+export async function readGame(appId: number, preview?: ExeChoice | { details: true }) {
   const [opts, tool] = await Promise.all([steam.readLaunchOptions(appId, 3000, true), steam.readCompatTool(appId)]);
   const report = await backend.gameReport(appId, opts ?? "", !!steam.runningTitle(appId), tool, preview);
   if (report.appid !== appId) throw new Error(report.error ?? "Steam returned a different game. Refresh and try again.");

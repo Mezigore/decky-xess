@@ -140,31 +140,39 @@ def compat_tool_mapping(steam_root: str) -> Dict[str, str]:
     return out
 
 
+def _game(mf, lib, libraries, expected=None):
+    info = read_manifest(mf)
+    if not info or not info["installdir"]:
+        return None
+    appid = int(info["appid"])
+    if appid in NOT_GAMES or (expected is not None and appid != expected):
+        return None
+    install = os.path.join(lib, "steamapps", "common", info["installdir"])
+    if not os.path.isdir(install) or _is_tool(install):
+        return None
+    prefix = find_compatdata(appid, libraries, lib)
+    return {"appid": appid, "name": info["name"] or info["installdir"], "library": lib,
+            "install_path": install, "manifest": mf, "compatdata": prefix,
+            "proton": read_config_info(prefix) if prefix else None}
+
+
 def scan_games(steam_root: str) -> List[Dict]:
     libraries = library_paths(steam_root)
     games: Dict[int, Dict] = {}
     for lib in libraries:
         for mf in sorted(glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf"))):
-            info = read_manifest(mf)
-            if not info or not info["installdir"]:
-                continue
-            appid = int(info["appid"])
-            if appid in NOT_GAMES or appid in games:
-                continue
-            install = os.path.join(lib, "steamapps", "common", info["installdir"])
-            if not os.path.isdir(install) or _is_tool(install):
-                continue
-            games[appid] = {"appid": appid, "name": info["name"] or info["installdir"], "library": lib,
-                            "install_path": install, "manifest": mf}
-    for g in games.values():
-        g["compatdata"] = find_compatdata(g["appid"], libraries, g["library"])
-        g["proton"] = read_config_info(g["compatdata"]) if g["compatdata"] else None
+            g = _game(mf, lib, libraries)
+            if g:
+                games.setdefault(g["appid"], g)
     return sorted(games.values(), key=lambda g: g["name"].lower())
 
 
 def find_game(steam_root: str, appid: int) -> Optional[Dict]:
-    for g in scan_games(steam_root):
-        if g["appid"] == appid:
+    libraries = library_paths(steam_root)
+    for lib in libraries:
+        mf = os.path.join(lib, "steamapps", "appmanifest_%d.acf" % appid)
+        g = _game(mf, lib, libraries, appid)
+        if g:
             return g
     return None
 

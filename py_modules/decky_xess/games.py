@@ -11,7 +11,7 @@ import re
 from contextlib import contextmanager
 from typing import Dict, List, Optional
 
-from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam
+from . import driver, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam
 from .sysutil import atomic_write, locked, run, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
@@ -97,7 +97,7 @@ def _game(ctx: report.Context, appid: int, launch_options: str, running: bool,
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
-    rep = report.game_report(ctx, appid, launch_options, False, compat_tool, choice)
+    rep = report.game_report(ctx, appid, launch_options, False, compat_tool, choice, fresh=True)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
     return rep
@@ -105,12 +105,17 @@ def _game(ctx: report.Context, appid: int, launch_options: str, running: bool,
 
 def _wrapper_on(ctx: report.Context, st: Dict, launch_options: str, rep: Dict, add_stock_icd: bool) -> Dict:
     """The wrapper in the launch options (pending until confirm()); nothing to write when it is there already."""
+    if not rep.get("found"):
+        raise WriteRefused(rep.get("error") or "game not found")
     st.update(name=rep["name"], install_path=rep["install_path"])
     stock_icd = None
     env = launchopts.environment(launch_options, ctx.home)
     var = next((v for v in launchopts.DRIVER_VARS if env.get(v)), None)
     if add_stock_icd and var:
-        intel = _intel_first64(rep["driver"]["icd_info"])
+        # An explicit driver list wins over the session. Overlay and retry need no other diagnostics.
+        info = rep["driver"]["icd_info"] if "driver" in rep else [
+            driver.read_icd(p, ctx.lib_dirs) for p in driver.driver_list(launch_options, {}, ctx.home)["icds"]]
+        intel = _intel_first64(info)
         if intel and [p for p in env[var].split(":") if p] != intel:
             stock_icd = ":".join(intel)
     try:
@@ -224,9 +229,7 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
     st = state.load_game(ctx.paths, appid)
     s = state.check_settings(dict(st["settings"], overlay=bool(on)))
     if on:
-        rep = report.game_report(ctx, appid, launch_options)
-        if not rep.get("found"):
-            raise WriteRefused(rep.get("error") or "game not found")
+        rep = report.installed(ctx, appid)
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
     else:
         res = _off_edit(st, s, launch_options)
@@ -247,16 +250,26 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     is FSR 3.1's, XeSS-FG takes its place (FSR=xess; not with OptiScaler in the game). The launch wrapper goes in
     when nothing else put it there, and out again with 0 when nothing else needs it."""
     notes = []
-    rep = report.game_report(ctx, appid, launch_options)
-    if fg and (rep.get("fg") or {}).get("single"):
+    rep = _fg_game(ctx, appid) if fg else {}
+    if (rep.get("fg") or {}).get("single"):
         st = state.load_game(ctx.paths, appid)
         _plan_fg(ctx, st, launch_options, fg, rep)
         try:
             notes = installer.fetch_ffx(_pkg_dir(ctx), progress=progress, **({"runner": runner} if runner else {}))
         except installer.SetupError as e:
             raise WriteRefused(str(e))
+        if notes:
+            rep = _fg_game(ctx, appid)
     # A download can take minutes. Merge with the latest settings after it finishes.
     return _apply_fg(ctx, appid, launch_options, fg, wrapper_src, rep, notes)
+
+
+def _fg_game(ctx, appid):
+    rep = report.installed(ctx, appid)
+    if rep["found"]:
+        rep["files"] = gamefiles.scan(rep["install_path"], versions=False)
+        rep["fg"] = report.fg_route(rep["files"])
+    return rep
 
 
 def _plan_fg(ctx, st, launch_options, fg, rep):
@@ -387,7 +400,7 @@ def retry_pending(ctx: report.Context, appid: int, current_options: str) -> Dict
     elif pending["kind"] == "off":
         res = _wrapper_off(st, current_options)
     else:
-        rep = _game(ctx, appid, current_options, False)
+        rep = report.installed(ctx, appid)
         res = _wrapper_on(ctx, st, current_options, rep, bool(st["settings"]["xmx"]))
     state.save_game(ctx.paths, st)
     if st["options"] is None:
@@ -404,9 +417,10 @@ def update_settings(ctx: report.Context, appid: int, settings: Dict, launch_opti
                                   xess_latest=settings.get("xess_latest", st["settings"]["xess_latest"])))
     _check_fg(s)
     if s["xess_latest"]:
-        rep = report.game_report(ctx, appid, launch_options)
-        if not rep.get("found") or not rep["xess_latest"]["allowed"]:
-            raise WriteRefused("no newer XeSS for this game: " + (rep.get("xess_latest") or {}).get("reason", ""))
+        g = report.installed(ctx, appid)
+        latest = report.xess_latest_check(gamefiles.scan(g["install_path"])) if g["found"] else {}
+        if not latest.get("allowed"):
+            raise WriteRefused("no newer XeSS for this game: " + latest.get("reason", ""))
     st["settings"] = s
     if os.path.isfile(state.conf_path(ctx.paths, appid)):
         _write_conf(ctx, appid, s)
@@ -634,10 +648,9 @@ def global_disable(ctx: report.Context, runner=None) -> Dict:
 def global_status(ctx: report.Context) -> Dict:
     f = globalmode.Files(ctx.paths)
     st = globalmode.status(f, session.steam_environ(ctx.proc))
-    st["choices"] = globalmode.driver_choices(ctx.home, _pkg_dir(ctx) if report.package.state(_pkg_dir(ctx))["present"]
-                                              else None, ctx.system_icd)
-    st["tools"] = optiscaler.tools_state(ctx.paths)
     st["package"] = report.package.state(_pkg_dir(ctx))
+    st["choices"] = globalmode.driver_choices(ctx.home, _pkg_dir(ctx) if st["package"]["present"] else None, ctx.system_icd)
+    st["tools"] = optiscaler.tools_state(ctx.paths)
     return st
 
 

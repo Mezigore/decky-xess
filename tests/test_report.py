@@ -313,3 +313,50 @@ def test_fsr_in_the_exe_only_without_an_fsr_library(tree):
     r = report.game_report(ctx, 1091500, "")
     assert not [d for d in r["files"]["dlls"] if d.get("in_exe")]
     assert r["fg"] == {"route": "fsr", "single": True, "text": r["fg"]["text"]}
+
+
+def test_one_walk_and_short_panel_cache(tree, monkeypatch):
+    from pathlib import Path
+    ctx = ctx_for(tree, main_icd(tree))
+    root = Path(tree.common) / "Cyberpunk 2077"
+    (root / "big.exe").write_bytes(b"big game")
+    (root / "small-Win64-Shipping.exe").touch()
+    (root / "linked.exe").symlink_to(root / "big.exe")
+    deep = root / "a/b/c/d/e/f"
+    (deep / "g").mkdir(parents=True)
+    (deep / "depth6.exe").touch()
+    (deep / "g/depth7.exe").touch()
+    visits = []
+    scandir = os.scandir
+
+    def count(path):
+        if path == str(root):
+            visits.append(path)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", count)
+    now = [100]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    def panel(options="", **kw):
+        return report.game_report(ctx, 1091500, options, **kw)
+    first = panel()
+    assert [c["exe"] for c in first["injection"]["candidates"]] == ["small-Win64-Shipping.exe", "big.exe", "depth6.exe"]
+    assert panel() == first and len(visits) == 1
+    now[0] += 5
+    panel()
+    assert len(visits) == 2
+    assert panel(choice={"exe_dir": "", "exe": "big.exe"})["injection"]["selected"]["exe"] == "big.exe"
+    assert panel("-keep")["launch_options"] == "-keep"
+    assert panel(running=True)["running"]
+    assert panel(compat_tool="proton_99")["proton_files"] is None
+    panel()
+    assert len(visits) == 7
+    write_run(ctx.paths, 1091500, 1000, "refused: missing")
+    assert panel()["last_run"]["status"] == "refused"
+    status = Path(report.globalmode.Files(ctx.paths).status)
+    status.parent.mkdir(parents=True, exist_ok=True)
+    status.write_text(json.dumps({"ok": False, "reason": "test"}))
+    assert panel()["global"]["check"]["reason"] == "test"
+    os.utime(root, (1000, 1000))
+    panel()
+    assert len(visits) == 10

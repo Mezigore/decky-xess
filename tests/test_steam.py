@@ -44,6 +44,17 @@ def test_compatdata_newest_wins(tree):
     assert steam.read_config_info(other) == {"version": "10.0-3", "dir": "/x/Proton 10.0", "name": "Proton 10.0"}
 
 
+def test_find_game_opens_only_matching_manifests(tree, monkeypatch):
+    expected = steam.scan_games(tree.steam)
+    read = steam.read_manifest
+    for game in expected:
+        def matching(path):
+            assert os.path.basename(path) == "appmanifest_%d.acf" % game["appid"]
+            return read(path)
+        monkeypatch.setattr(steam, "read_manifest", matching)
+        assert steam.find_game(tree.steam, game["appid"]) == game
+
+
 def test_config_info_broken(tree, tmp_path):
     assert steam.read_config_info(str(tmp_path)) is None
     (tmp_path / "config_info").write_text("only one line\n")

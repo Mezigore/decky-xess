@@ -112,3 +112,37 @@ def test_null_cannot_confirm_empty_options(tree):
         assert (await p.game_report(1091500, ""))["pending_options"] is None
 
     asyncio.run(go())
+
+
+def test_panel_cache_invalidated_by_writes_even_without_game_mtime_changes(tree, monkeypatch):
+    from decky_xess import gamefiles
+    p = load_plugin(tree.home)
+    scans = []
+    scan = gamefiles.scan
+
+    def count(root, **kw):
+        scans.append(root)
+        return scan(root, **kw)
+
+    monkeypatch.setattr(gamefiles, "scan", count)
+
+    async def go():
+        await p._main()
+        first = await p.game_report(1091500, "")
+        first["settings"]["overlay"] = True
+        assert not (await p.game_report(1091500, ""))["settings"]["overlay"]
+        assert len(scans) == 1
+        await p.set_read_only(True)
+        await p.game_report(1091500, "")
+        assert len(scans) == 2
+        await p.set_read_only(False)
+        on = await p.set_overlay(1091500, "", True)
+        pending = await p.game_report(1091500, on["options"])
+        assert pending["pending_options"]["kind"] == "on"
+        assert (await p.confirm_options(1091500, on["options"]))["ok"]
+        for _ in range(2):
+            confirmed = await p.game_report(1091500, on["options"])
+            assert confirmed["settings"]["overlay"] and confirmed["pending_options"] is None
+        assert len(scans) == 4
+
+    asyncio.run(go())

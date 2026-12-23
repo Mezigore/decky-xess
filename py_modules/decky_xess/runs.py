@@ -1,34 +1,51 @@
 """Launch checks and results for Steam's app lifetime notifications."""
 
+import os
 import time
 from typing import Dict
 
-from . import optiscaler, report, state, verify
+from . import gamefiles, launchopts, optiscaler, report, state, verify
 from .sysutil import locked
 
 
-def expects_xmx(rep: Dict) -> bool:
-    """Native XeSS, OptiScaler and frame generation all need XMX."""
-    if any(rep["settings"].get(k) for k in ("inject", "fg", "fsr_xess")):
+def expects_xmx(ctx, game, settings) -> bool:
+    """Overrides need XMX regardless of the game's DLLs. Otherwise remember only native XeSS presence."""
+    if any(settings[k] for k in ("inject", "fg", "fsr_xess")):
         return True
-    return any(d["name"].lower() in ("libxess.dll", "libxess_dx11.dll") for d in rep["files"]["dlls"])
+    native = ctx.native
+    key = report.install_key(game)
+    cached = native.get(game["appid"])
+    if cached and cached[0] == key:
+        return cached[1]
+    found = gamefiles.native_xess(game["install_path"])
+    if key[1] is not None and found is not None:
+        native[game["appid"]] = (key, found)
+    return bool(found)
 
 
 def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
     """At a game's start: what keeps XeSS from running on XMX in this run (the panel and a notice show it)."""
-    rep = report.game_report(ctx, appid, launch_options, True)
+    game = report.installed(ctx, appid)
     problems = []
-    if not rep.get("found"):
+    if not game["found"]:
         return {"appid": appid, "expects": False, "problems": []}
+    settings = state.load_game(ctx.paths, appid)["settings"]
+    conf = state.read_conf(state.conf_path(ctx.paths, appid)) if launchopts.has_wrapper(launch_options) else {}
+    expects = expects_xmx(ctx, game, settings)
+    if not expects and not conf:
+        return {"appid": appid, "name": game["name"], "expects": False, "problems": []}
+    rep = report.launch_setup(ctx, game, launch_options)
     g = rep["global"]
-    expects = expects_xmx(rep)
-    if rep["launch_block"]:
-        return {"appid": appid, "name": rep["name"], "expects": True, "refused": True,
-                "problems": [rep["launch_block"]["reason"]]}
+    if conf.get("INJECT") == "1" or conf.get("FSR") == "xess":
+        rep["files"] = {"anticheat": gamefiles.anticheat(game["install_path"])}
+    block = report.launch_block(rep, conf)
+    if block:
+        return {"appid": appid, "name": game["name"], "expects": True, "refused": True,
+                "problems": [block["reason"]]}
     if expects:
         if g["config"]["enabled"] and not g["active"]:
             problems.append("XMX isn't active in Game Mode.")
-        if not g["active"] and not rep["settings"]["xmx"]:
+        if not g["active"] and not settings["xmx"]:
             problems.append("XMX is off.")
         if rep["support"]["ok"] is False:
             problems.append("This graphics setup doesn't support XMX.")
@@ -37,38 +54,54 @@ def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
         pf = rep.get("proton_files")
         if pf and pf["igdext"] == "stock":
             problems.append("Proton needs XMX setup again.")
-    return {"appid": appid, "name": rep.get("name"), "expects": expects, "problems": problems}
+    return {"appid": appid, "name": game["name"], "expects": expects, "problems": problems}
+
+
+def _dlss_only(root, settings):
+    """Only a fresh, unused OptiScaler log with no NGX call needs this diagnosis."""
+    exes = []
+    files = gamefiles.scan(root, versions=False, exes=exes)
+    names = {d["name"].lower() for d in files["dlls"]}
+    if names & gamefiles.FSR_INPUTS:
+        return False
+    selected = report.selected_exe(root, optiscaler.exe_candidates(root, exes=exes), settings, {})
+    found = optiscaler.scan_exe(os.path.join(root, selected["dir"], selected["exe"])) if selected else {}
+    fsr, dlss = report.upscaler_inputs(names, found)
+    return dlss and not fsr
 
 
 @locked
 def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     """After a run: did XeSS run on XMX (the layer's self-test answered after the start)?"""
-    rep = report.game_report(ctx, appid, "", False)
-    if not rep.get("found"):
+    game = report.installed(ctx, appid)
+    if not game["found"]:
         return {"appid": appid, "expects": False, "first_after_change": False}
-    lr = verify.last_run(appid, rep["compatdata"], ctx.paths, ctx.journal, since=since)
+    st = state.load_game(ctx.paths, appid)
+    settings = st["settings"]
+    lr = verify.last_run(appid, game["compatdata"], ctx.paths, since=since)
     start = lr["start"] or since
-    opti = optiscaler.log_summary(rep["settings"].get("inject_dir") or None)
+    opti = optiscaler.log_summary(settings.get("inject_dir") or None)
     status, text = lr["status"], lr["text"]
-    if rep["settings"].get("inject") and status == "no_canary" and opti.get("log") and \
+    if settings["inject"] and status == "no_canary" and opti.get("log") and \
             opti.get("mtime", 0) >= start and not opti.get("upscaler"):
         # No NGX call alone is normal in an FSR game. Even in a DLSS-only game a vendor lock is a possibility.
-        if not opti.get("ngx_init") and rep["dlss_evidence"] and not rep["has_fsr"]:
+        if not opti.get("ngx_init") and _dlss_only(game["install_path"], settings):
             status, text = "dlss_hidden", "The game may hide DLSS on this GPU. Try GPU spoofing in Advanced."
         else:
             status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
     # the XMX check alone also passes in a run that loads XeSS without upscaling with it; OptiScaler's log of this
     # run says whether it created XeSS
-    used = bool(rep["settings"].get("inject") and opti.get("upscaler") and opti.get("mtime", 0) >= start)
+    used = bool(settings["inject"] and opti.get("upscaler") and opti.get("mtime", 0) >= start)
     if status == "xmx" and used:
         text = "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test"
     previous = verify.saved_result(ctx.paths, appid)
-    updated = state.load_game(ctx.paths, appid).get("updated")
+    updated = st.get("updated")
     # A setting changed during play applies to the next launch.
     if updated and updated > since:
         updated = previous.get("settings_updated")
     first = not previous or previous.get("settings_updated") != updated
-    result = dict(lr, appid=appid, name=rep["name"], install_path=rep["install_path"], expects=expects_xmx(rep),
+    result = dict(lr, appid=appid, name=game["name"], install_path=game["install_path"],
+                  expects=expects_xmx(ctx, game, settings),
                   status=status, text=text, used=used, optiscaler=opti, time=time.time(), settings_updated=updated,
                   first_after_change=first)
     if not state.load_plugin_settings(ctx.paths)["read_only"]:

@@ -169,7 +169,7 @@ export function Details() {
   const [id] = useState(remembered.details);
   const { status } = useOperations();
   const [refresh, setRefresh] = useState(0);
-  const result = useRefresh(`${id}:${refresh}`, () => readGame(id));
+  const result = useRefresh(`${id}:${refresh}`, () => readGame(id, { details: true }));
   const r = result?.value?.report;
   return (
     <Focusable flow-children="vertical" style={{ height: "100vh", boxSizing: "border-box", overflowY: "auto",

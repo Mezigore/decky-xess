@@ -1,6 +1,8 @@
 """Everything the panel shows about one game, as plain data."""
 
+import copy
 import os
+import time
 from typing import Callable, Dict, List, Optional
 
 from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optiscaler, package, pe, session, shims, state, \
@@ -8,6 +10,7 @@ from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optisca
 
 XESS_LATEST_BELOW = "2.0.2.68"
 PROTON_HIDES = "This Proton hides the Intel GPU from XeSS. Use Proton Experimental."
+REPORT_SECONDS = 3
 
 
 class Context:
@@ -22,6 +25,13 @@ class Context:
         self.lib_dirs = lib_dirs
         self.proc = proc
         self.journal = journal
+        self.reports: Dict = {}
+        self.native: Dict = {}
+
+    def invalidate(self):
+        # Replace rather than clear: a slow read already in flight must not refill the new cache.
+        self.reports = {}
+        self.native = {}
 
     @property
     def steam_root(self) -> Optional[str]:
@@ -73,34 +83,80 @@ def xess_latest_check(files: Dict) -> Dict:
     return {"allowed": True, "reason": "XeSS %s can replace version %s." % (XESS_LATEST_BELOW, v), "version": v}
 
 
-def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
-                compat_tool: Optional[str] = None, choice: Optional[Dict] = None) -> Dict:
-    """compat_tool: the compatibility tool Steam has set for the game now (the frontend reads it); it decides the
-    Proton checks before the game has run with it (config_info names the Proton of the last run)."""
-    appid = int(appid)
-    launch_options = launch_options or ""
-    rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
+def installed(ctx: Context, appid: int) -> Dict:
     if not ctx.steam_root:
-        rep.update(found=False, error="Steam folder not found")
-        return rep
+        return {"found": False, "error": "Steam folder not found"}
     g = steam.find_game(ctx.steam_root, appid)
     if not g:
         st = state.load_game(ctx.paths, appid)
         missing = steam.missing_state(steam.libraries(ctx.steam_root), appid,
                                       [st.get("install_path"), st["settings"]["install_path"], st["settings"]["inject_dir"]])
-        rep.update(found=False, error="library offline" if missing == "library offline" else "not installed in a Steam library")
-        return rep
+        return {"found": False, "error": "library offline" if missing == "library offline" else "not installed in a Steam library"}
+    return dict(g, found=True)
+
+
+def _stamp(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
+def install_key(g):
+    root = g["install_path"]
+    return root, _stamp(root), _stamp(g["manifest"])
+
+
+def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
+                compat_tool: Optional[str] = None, choice: Optional[Dict] = None, *, fresh=False) -> Dict:
+    """Only the panel may reuse a snapshot. Writes and explicit diagnostics always inspect the files again."""
+    appid = int(appid)
+    launch_options = launch_options or ""
+    rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
+    reports, native = ctx.reports, ctx.native
+    g = installed(ctx, appid)
+    if not g["found"]:
+        return dict(rep, **g)
+    root_key = install_key(g)
+    details = (choice or {}).get("details")
+    if not fresh and not details:
+        f = globalmode.Files(ctx.paths)
+        key = (appid, launch_options, running, compat_tool, choice, root_key, _stamp(f.status), _stamp(f.config),
+               _stamp(verify.run_path(ctx.paths, appid)), _stamp(verify.result_path(ctx.paths, appid)),
+               _stamp(state.game_path(ctx.paths, appid)), _stamp(state.conf_path(ctx.paths, appid)),
+               _stamp(ctx.paths.manifest))
+        cached = reports.get(appid)
+        if cached:
+            old, expires, exe, stamp, snapshot = cached
+            if old == key and expires > time.monotonic() and (not exe or _stamp(exe) == stamp):
+                return copy.deepcopy(snapshot)
+    _populate(ctx, rep, g, compat_tool, choice or {})
+    files = rep["files"]
+    if root_key[1] is not None and not any(a["name"] == "scan incomplete" for a in files["anticheat"]):
+        native[appid] = (root_key, rep["has_xess"])
+        selected = rep["injection"]["selected"]
+        if not fresh and not details and (selected or files["dlls"]):
+            exe = os.path.join(root_key[0], selected["dir"], selected["exe"]) if selected else None
+            # Keep just the last selection. Do not accumulate launch strings for the whole library.
+            reports.clear()
+            reports[appid] = (key, time.monotonic() + REPORT_SECONDS, exe, _stamp(exe) if exe else None, copy.deepcopy(rep))
+    return rep
+
+
+def _populate(ctx, rep, g, compat_tool, choice):
+    appid, launch_options = rep["appid"], rep["launch_options"]
     rep.update(found=True, name=g["name"], install_path=g["install_path"], compatdata=g["compatdata"])
     mapping = steam.compat_tool_mapping(ctx.steam_root)
     rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
 
     st = state.load_game(ctx.paths, appid)
-    candidates = optiscaler.exe_candidates(g["install_path"])
-    selected = _selected(g["install_path"], candidates, st["settings"], choice or {})
+    exes = []
+    files = gamefiles.scan(g["install_path"], exes=exes)
+    candidates = optiscaler.exe_candidates(g["install_path"], exes=exes)
+    selected = selected_exe(g["install_path"], candidates, st["settings"], choice)
     folder = os.path.join(g["install_path"], selected["dir"]) if selected else None
     plan = optiscaler.plan_for(os.path.join(folder, selected["exe"]), appid) if selected else None
     found = plan.pop("found") if plan else {}
-    files = gamefiles.scan(g["install_path"])
     names = {d["name"].lower() for d in files["dlls"]}
     if not names & gamefiles.FSR_INPUTS and selected:
         files["dlls"] += _exe_upscalers(selected, found)
@@ -109,22 +165,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["xess_latest"] = xess_latest_check(files)
     rep["xess_target"] = XESS_LATEST_BELOW
 
-    pkg = resolve_package(ctx, launch_options)
-    pst = package.state(pkg["dir"])
-    pst.update(managed=pkg["managed"], source=pkg.get("from"), pinned=package.PACKAGE["version"])
-    rep["package"] = pst
-    gpu_ids = package.read_gpu_ids(os.path.join(pkg["dir"], "layer", "gpu-ids.txt")) if pkg["dir"] else None
-
-    sess, sess_src = session.session_env(ctx.home, ctx.proc)
-    drv = driver.detect(launch_options, sess, ctx.home, ctx.system_icd, ctx.lib_dirs, package_dir=pkg["dir"])
-    the_gpu = gpu.intel_gpu(ctx.sys_drm)
-    rep["gpu"] = the_gpu and {"card": the_gpu["card"], "device": "0x%04x" % the_gpu["device"],
-                              "generation": (gpu_ids or {}).get(the_gpu["device"])}
-    rep["driver"] = {"source": drv["source"], "icds": drv["icds"], "icd": drv["icd"], "mesa": drv["mesa"],
-                     "icd_info": drv["icd_info"], "intel_icds": drv["intel_icds"],
-                     "session_source": sess_src,
-                     "session_layer": "VK_LAYER_XESS_xmx" in sess.get("VK_LOADER_LAYERS_ENABLE", "")}
-    rep["support"] = driver.layer_support(drv, the_gpu, gpu_ids)
+    rep.update(launch_setup(ctx, g, launch_options, compat_tool))
 
     xmx_script = launchopts.find_xmx_script(launch_options)
     rep["route"] = ("plugin" if launchopts.has_wrapper(launch_options) else
@@ -133,12 +174,10 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     p = launchopts.parse(launch_options)
     rep["options_problems"] = p.problems
 
-    pdir = steam.tool_dir(ctx.steam_root, compat_tool) if compat_tool else (g["proton"] or {}).get("dir")
+    pdir = (rep["proton_files"] or {}).get("dir")
     rep["compat_tool"] = compat_tool
     if compat_tool and pdir:
         rep["proton"]["selected"] = {"tool": compat_tool, "dir": pdir, "name": os.path.basename(pdir)}
-    rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
-    rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None
 
     rep["settings"] = st["settings"]
@@ -147,8 +186,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["compat"] = st.get("compat")
     if rep["compat"]:
         rep["compat"]["previous_name"] = steam.tool_display_name(ctx.steam_root, rep["compat"]["previous"])
-    rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal)
-    rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess if sess_src == "Steam's environment" else None)
+    rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal if choice.get("details") else None)
     m = installer.Manifest(ctx.paths.manifest)
     injected = optiscaler.injected_dir(m, appid)
     rep["injection"] = {
@@ -162,19 +200,46 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
         if folder else [],
         "log": optiscaler.log_summary(injected),
     }
-    rep["has_fsr"] = bool(names & gamefiles.FSR_INPUTS or found.get("ffx_fsr2") or found.get("ffx_fsr3"))
-    rep["dlss_evidence"] = "nvngx_dlss.dll" in names or bool(found.get("ngx"))
+    rep["has_fsr"], rep["dlss_evidence"] = upscaler_inputs(names, found)
     rep["has_dlss_fsr"] = "nvngx_dlss.dll" in names or rep["has_fsr"]
-    rep["has_xess"] = bool(names & {"libxess.dll", "libxess_dx11.dll"})
+    rep["has_xess"] = bool(names & gamefiles.NATIVE)
     # Shadow of the Tomb Raider offers a DX12 switch. Imports alone also matched Silent Hill 2, which doesn't.
     rep["xess_needs_dx12"] = appid == 750920 and "libxess.dll" in names and "libxess_dx11.dll" not in names
     rep["launch_block"] = (launch_block(rep, state.read_conf(state.conf_path(ctx.paths, appid)))
                            if rep["route"] == "plugin" else None)
     rep["summary"] = summary(rep)
+
+
+def launch_setup(ctx, g, launch_options, compat_tool=None):
+    """Driver, session and Proton checks shared by the panel and the launch notice."""
+    pkg = resolve_package(ctx, launch_options)
+    pst = package.state(pkg["dir"])
+    pst.update(managed=pkg["managed"], source=pkg.get("from"), pinned=package.PACKAGE["version"])
+    rep = {"package": pst}
+    gpu_ids = package.read_gpu_ids(os.path.join(pkg["dir"], "layer", "gpu-ids.txt")) if pkg["dir"] else None
+    sess, sess_src = session.session_env(ctx.home, ctx.proc)
+    drv = driver.detect(launch_options, sess, ctx.home, ctx.system_icd, ctx.lib_dirs, package_dir=pkg["dir"])
+    the_gpu = gpu.intel_gpu(ctx.sys_drm)
+    rep["gpu"] = the_gpu and {"card": the_gpu["card"], "device": "0x%04x" % the_gpu["device"],
+                              "generation": (gpu_ids or {}).get(the_gpu["device"])}
+    rep["driver"] = {"source": drv["source"], "icds": drv["icds"], "icd": drv["icd"], "mesa": drv["mesa"],
+                     "icd_info": drv["icd_info"], "intel_icds": drv["intel_icds"],
+                     "session_source": sess_src,
+                     "session_layer": "VK_LAYER_XESS_xmx" in sess.get("VK_LOADER_LAYERS_ENABLE", "")}
+    rep["support"] = driver.layer_support(drv, the_gpu, gpu_ids)
+    rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess if sess_src == "Steam's environment" else None)
+    pdir = steam.tool_dir(ctx.steam_root, compat_tool) if compat_tool else (g["proton"] or {}).get("dir")
+    rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
+    rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     return rep
 
 
-def _selected(root, candidates, settings, choice):
+def upscaler_inputs(names, found):
+    fsr = bool(names & gamefiles.FSR_INPUTS or found.get("ffx_fsr2") or found.get("ffx_fsr3"))
+    return fsr, "nvngx_dlss.dll" in names or bool(found.get("ngx"))
+
+
+def selected_exe(root, candidates, settings, choice):
     if "exe_dir" in choice or "exe" in choice:
         return next((c for c in candidates if c["dir"] == choice.get("exe_dir") and c["exe"] == choice.get("exe")
                      and c["stamp"] == choice.get("stamp", c["stamp"])), None)
