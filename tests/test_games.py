@@ -293,7 +293,7 @@ def test_enable_uses_selected_proton_or_refuses(ctx, tree):
     res = games.enable(ctx, 1091500, "", {}, WRAPPER, compat_tool="proton_11")
     assert shims.is_shim(dll) and shims.proton_state(tree.proton)["igdext"] == "stock"
     rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_experimental")
-    assert rep["summary"]["state"] == "unverified" and "Experimental" in rep["summary"]["text"]
+    assert rep["summary"]["state"] == "blocked" and rep["summary"]["text"].startswith("Won't start: Proton needs")
     rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_99")
     assert rep["proton_files"] is None and rep["summary"]["state"] == "unverified"
     with pytest.raises(games.WriteRefused, match="not installed"):

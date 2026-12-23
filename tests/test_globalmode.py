@@ -245,7 +245,7 @@ def test_games_inject_flow(g, tree, tmp_path):
     r = report.game_report(ctx, 1182900, res["options"])
     assert r["injection"]["dir"] and r["settings"]["optipatcher"] is True
     chk = games.launch_check(ctx, 1182900, res["options"])
-    assert chk["expects"] and any("not active in this session" in p for p in chk["problems"])
+    assert chk["expects"] and chk["refused"] and chk["problems"] == ["XMX is not active yet."]
     rr = games.run_result(ctx, 1182900, 1.0)
     assert rr["expects"] and rr["status"] == "no_canary"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "w") as fh:

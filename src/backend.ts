@@ -115,6 +115,7 @@ export interface Report {
   proton_hides_intel?: boolean;
   has_xess?: boolean;
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
+  launch_block?: { reason: string; tip: string; action?: "restart" | "experimental" } | null;
   fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
 }
 
@@ -237,6 +238,7 @@ export interface LaunchCheck extends Result {
   name?: string;
   expects: boolean;
   problems: string[];
+  refused?: boolean;
 }
 
 export interface RunResult extends Result {

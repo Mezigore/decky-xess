@@ -19,6 +19,7 @@ import * as backend from "./backend";
 import type { Candidate, DllInfo, ExeChoice, GlobalStatus, Report } from "./backend";
 import { Confirm, Flows, createFlows } from "./flows";
 import { GlobalAdvanced } from "./global";
+import { launchNotice, runNotice } from "./notices";
 import { Act, Operation, createOperations } from "./ops";
 import { injectionBlock, newerXeSS, nextStep, playerResult, Step, xmxBlock } from "./panel";
 import { WorkRow } from "./progress";
@@ -297,7 +298,10 @@ function MainSection(props: {
   return (
     <PanelSection>
       <PanelSectionRow>
-        <Field focusable={false} padding="compact" label={<span style={{ color: step.verified ? "#6bd66b" : undefined }}>{step.text}</span>} />
+        <Field focusable={false} padding="standard" label={<>
+          <span aria-hidden="true" style={{ color: step.state === "active" || step.state === "ready" ? "#6bd66b"
+            : step.state === "blocked" || step.state === "failed" ? "#ff8080" : "#b6bdc6" }}>● </span>{step.text}
+        </>} />
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label="XMX for every game" checked={!!g?.config.enabled}
@@ -651,7 +655,7 @@ function Content() {
   const runningTitle = (id?: number) => steam.runningTitle(id, games);
   const runningName = runningTitle();
   const title = games.find((x) => x.appid === appId)?.name ?? runningTitle(appId ?? undefined) ?? appId;
-  const step: Step = error ? { text: playerResult(`Could not read settings: ${error}`) }
+  const step: Step = error ? { state: "failed", text: playerResult(`Could not read settings: ${error}`) }
     : loading || !g || !settings ? { text: `Reading ${title ?? "settings"}…`,
         action: session && visible ? nextStep(visible, session, runningName, false).action : undefined }
     : nextStep(report, g, runningName, !!settings.value?.read_only);
@@ -766,29 +770,16 @@ function watchRuns() {
         starts.set(appId, Date.now() / 1000);
         const opts = await steam.readLaunchOptions(appId);
         const c = await backend.launchCheck(appId, opts ?? "");
-        if (c.expects && c.problems.length) {
-          toaster.toast({ title: `No XMX for ${c.name ?? appId}`, body: c.problems.join("; "), critical: true, duration: 8000 });
-        }
+        const notice = launchNotice(c);
+        if (notice) toaster.toast(notice);
         return;
       }
       const since = starts.get(appId);
       starts.delete(appId);
       if (!since) return;
       const r = await backend.runResult(appId, since);
-      if (!r.expects || r.error) return;
-      if (r.status === "xmx") {
-        if (!r.first_after_change) return;
-        toaster.toast({
-          title: "XeSS (XMX)",
-          body: r.used
-            ? `${r.name}: XeSS ran on XMX.`
-            : `${r.name}: the XMX check passed; XeSS runs on XMX when the game uses it.`,
-        });
-      } else if (r.status === "not_used") {
-        toaster.toast({ title: "XeSS (XMX)", body: `${r.name}: ${r.text}` });
-      } else {
-        toaster.toast({ title: `XeSS did not run on XMX: ${r.name}`, body: r.text ?? r.status, critical: true, duration: 10000 });
-      }
+      const notice = runNotice(r);
+      if (notice) toaster.toast(notice);
     } catch (e) {
       console.error("decky-xess", e);
     }

@@ -669,19 +669,21 @@ def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
         return {"appid": appid, "expects": False, "problems": []}
     g = rep["global"]
     expects = expects_xmx(rep)
+    if rep["launch_block"]:
+        return {"appid": appid, "name": rep["name"], "expects": True, "refused": True,
+                "problems": [rep["launch_block"]["reason"]]}
     if expects:
         if g["config"]["enabled"] and not g["active"]:
-            problems.append("XMX for every game is on but not active in this session (%s)"
-                            % ((g.get("check") or {}).get("reason") or "restart Game Mode"))
+            problems.append("XMX isn't active in Game Mode.")
         if not g["active"] and not rep["settings"]["xmx"]:
-            problems.append("XMX is off: this game's XeSS runs on DP4a")
+            problems.append("XMX is off.")
         if rep["support"]["ok"] is False:
-            problems.append(rep["support"]["reason"])
+            problems.append("This graphics setup doesn't support XMX.")
         if rep.get("proton_hides_intel"):
-            problems.append(report.PROTON_HIDES)
+            problems.append("Proton hides the Intel GPU.")
         pf = rep.get("proton_files")
         if pf and pf["igdext"] == "stock":
-            problems.append("%s has its own igdext64.dll back (an update?)" % pf["name"])
+            problems.append("Proton needs XMX setup again.")
     return {"appid": appid, "name": rep.get("name"), "expects": expects, "problems": problems}
 
 

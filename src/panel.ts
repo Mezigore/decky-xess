@@ -1,6 +1,6 @@
 import type { GlobalState, Report } from "./backend";
 
-export type Step = { text: string; action?: "pending" | "restart" | "experimental"; verified?: boolean };
+export type Step = { text: string; action?: "pending" | "restart" | "experimental"; state?: NonNullable<Report["summary"]>["state"] };
 
 export function newerXeSS(r: Report): string {
   const check = r.xess_latest;
@@ -39,12 +39,19 @@ export function injectionBlock(r: Report, g = r.global) {
 /** One instruction and at most one recovery row. Never surface raw driver or launch errors here. */
 export function nextStep(r: Report | null, g: GlobalState, running: string | null, readOnly: boolean): Step {
   const close = (name: string) => ({ text: `Close ${name} first.` });
+  const summary = r?.summary;
+  const last = r?.last_run?.status;
+  if (r?.launch_block && summary) {
+    const action = readOnly ? undefined : r.pending_options ? "pending" : r.launch_block.action;
+    return { ...summary, action: (action === "restart" ? running : r.running) ? undefined : action };
+  }
+  if (summary?.state === "active" && last !== "not_used" && last !== "dlss_hidden" && !r?.pending_options && !g.restart_needed) return summary;
   if (readOnly) return { text: "Read-only mode is on in Advanced." };
   if (r?.pending_options) {
     if (r.running) return close(r.name ?? "the game");
     return { text: "Launch options not confirmed.", action: "pending" };
   }
-  if (g.config.enabled && g.check?.ok === false) return { text: "XMX could not start. See Advanced → Details." };
+  if (g.config.enabled && g.check?.ok === false) return { state: "blocked", text: "XMX could not start. See Advanced → Details." };
   if (g.restart_needed) return running ? close(running) : { text: "Restart Game Mode to apply XMX changes.", action: "restart" };
   if (!r?.found) return { text: r?.error ?? "Pick a game above or start one." };
   const s = r.settings;
@@ -57,28 +64,26 @@ export function nextStep(r: Report | null, g: GlobalState, running: string | nul
   if (blocked) {
     if (r.running) return close(r.name ?? "the game");
     if (r.proton_hides_intel && (s?.xmx || g.active) && r.support?.ok === true) {
-      return { text: "This Proton hides your Intel GPU from XeSS.", action: "experimental" };
+      return { state: "blocked", text: "This Proton hides your Intel GPU from XeSS.", action: "experimental" };
     }
-    return { text: blocked };
+    return summary && (summary.state === "unverified" || summary.state === "blocked") ? summary : { text: blocked };
   }
   if ((s?.inject || s?.fsr_xess) && r.files?.anticheat.length) return { text: "Game files protected. Switch off the replacement." };
   if ((s?.xmx || s?.inject || s?.fg || s?.overlay) && r.route !== "plugin") {
-    return { text: "Launch options missing. See Advanced → Details." };
+    return { text: "Plugin files missing from this game's launch options." };
   }
   if (!r.has_xess && !s?.inject && !s?.fg) {
     return r.running ? close(r.name ?? "the game") : { text: "Switch on XeSS in place of DLSS/FSR." };
   }
-  const last = r.last_run?.status;
-  if (last === "compile_failed") return { text: "Last run: XeSS without XMX (slower). See Details." };
-  if (last === "refused" || last === "unchanged") return { text: "XeSS setup failed at launch. See Details." };
+  if (summary?.state === "failed" || last === "unchanged") return summary ?? { text: "XeSS setup failed at launch. See Details." };
   if (s?.inject && last === "dlss_hidden" && !s.spoof) return { text: "DLSS missing? Try GPU spoofing in Advanced." };
   if (r.xess_needs_dx12 && !s?.inject && !s?.fg) return { text: "XeSS greyed out? Choose DirectX 12 in the game's settings." };
-  if (last === "xmx" && (!s?.inject || r.last_run?.used)) return { text: "XMX verified in the last run.", verified: true };
-  if (s?.inject) return { text: "Choose DLSS or FSR in the game's menu." };
-  if (s?.fsr_xess) return { text: "Choose FSR and frame generation in the game's menu." };
-  if (s?.fg) return { text: "Turn on XeSS frame generation in the game's menu." };
+  if (last === "not_used" && s?.inject) return { text: "XeSS was not used. Choose DLSS or FSR in the game's menu." };
+  if (s?.inject) return { state: summary?.state, text: "Choose DLSS or FSR in the game's menu." };
+  if (s?.fsr_xess) return { state: summary?.state, text: "Choose FSR and frame generation in the game's menu." };
+  if (s?.fg) return { state: summary?.state, text: "Turn on XeSS frame generation in the game's menu." };
   if (r.running || last === "no_canary" || last === "not_used") return { text: "XMX not verified yet. Choose XeSS in the game's menu." };
-  return { text: "XMX not verified yet. Start the game once." };
+  return summary ?? { text: "Not verified yet: start the game once." };
 }
 
 /** Operation failures can include driver diagnostics. Keep the full reply on the Details page. */

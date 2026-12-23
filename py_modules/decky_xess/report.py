@@ -7,8 +7,7 @@ from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optisca
     steam, verify
 
 XESS_LATEST_BELOW = "2.0.2.68"
-PROTON_HIDES = ("this game's Proton reports the Intel GPU as AMD whenever XeSS loads (its DXVK): XeSS runs on DP4a. "
-                "Use Proton Experimental for this game")   # xess-xmx-linux swaps in the SDK's XeSS for a game's older than this
+PROTON_HIDES = "This Proton hides the Intel GPU from XeSS. Use Proton Experimental."
 
 
 class Context:
@@ -167,6 +166,8 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["has_xess"] = bool(names & {"libxess.dll", "libxess_dx11.dll"})
     # Shadow of the Tomb Raider offers a DX12 switch. Imports alone also matched Silent Hill 2, which doesn't.
     rep["xess_needs_dx12"] = appid == 750920 and "libxess.dll" in names and "libxess_dx11.dll" not in names
+    rep["launch_block"] = (launch_block(rep, state.read_conf(state.conf_path(ctx.paths, appid)))
+                           if rep["route"] == "plugin" else None)
     rep["summary"] = summary(rep)
     return rep
 
@@ -214,45 +215,94 @@ DX12_HINT = "This game's XeSS works in DirectX 12 only: if its XeSS option is gr
             "settings"
 
 
+def launch_block(rep: Dict, conf: Dict) -> Optional[Dict]:
+    """Predict a refusal only for settings the installed launch helper would actually enforce."""
+    inject, fsr = conf.get("INJECT") == "1", conf.get("FSR") == "xess"
+    fg, xmx = conf.get("XESS_FG"), conf.get("XMX") == "1"
+    if (inject or fsr) and rep["files"]["anticheat"]:
+        return {"reason": "Game files may be protected.", "tip": "Switch off the replacement."}
+    if inject and (fg or fsr):
+        return {"reason": "Two XeSS overrides conflict.", "tip": "Turn off the frame generation override."}
+    if conf.get("REQUIRE_XMX") != "1" or not (inject or fsr or fg or xmx):
+        return None
+    g = rep["global"]
+    if not g["active"] and not xmx:
+        if not g["config"]["enabled"]:
+            return {"reason": "XMX is off.", "tip": "Switch on XMX for every game."}
+        if (g.get("check") or {}).get("ok") is False:
+            return {"reason": "XMX could not start.", "tip": "See Advanced → Details."}
+        return {"reason": "XMX is not active yet.", "tip": "Restart Game Mode.", "action": "restart"}
+    pkg = conf.get("PKG", "")
+    files = {"layer/libVkLayer_xess_xmx.so", "layer/VkLayer_xess_xmx.json", "tools/cm-compile.sh"}
+    installed = rep["package"] if rep["package"]["dir"] == pkg else package.state(pkg or None)
+    if (not os.path.isabs(pkg) or files.intersection(installed["missing"]) or not installed["compiler"]
+            or (not g["active"] and (not installed["present"] or not os.access(os.path.join(pkg, "xmx-stock.sh"), os.X_OK)))):
+        return {"reason": "XMX setup files are missing.", "tip": "Set up XMX again in Advanced."}
+    if rep["proton_hides_intel"]:
+        return {"reason": "Proton hides the Intel GPU.", "tip": "Use Proton Experimental.", "action": "experimental"}
+    proton = rep["proton_files"]
+    if proton and proton["igdext"] == "stock":
+        return {"reason": "Proton needs XMX setup again.", "tip": "See Advanced → Details."}
+    folder = conf.get("INJECT_DIR")
+    if inject and (not folder or not all(os.path.isfile(os.path.join(folder, f)) for f in ("dxgi.dll", "OptiScaler.ini"))):
+        return {"reason": "Game setup files are missing.", "tip": "Switch XeSS in place of DLSS/FSR off and on again."}
+    return None
+
+
 def summary(rep: Dict) -> Dict:
     """The one status line of the panel's main view: ready, active in the last run, or why not."""
     g, s, sup, lr = rep["global"], rep["settings"], rep["support"], rep["last_run"]
+    block = rep.get("launch_block")
+    if block:
+        return {"state": "blocked", "text": "Won't start: {reason} {tip}".format(**block)}
     chk = g.get("check") or {}
     if g["config"]["enabled"] and chk.get("ok") is False:
-        return {"state": "blocked", "text": "XMX is off in this session: %s" % chk.get("reason")}
+        return {"state": "blocked", "text": "XMX could not start. See Advanced → Details."}
     if not g["active"] and not s.get("xmx"):
         if g["config"]["enabled"]:
             return {"state": "blocked", "text": "Restart Game Mode to switch XMX on"}
-        return {"state": "blocked", "text": "XMX is off: XeSS runs on DP4a"}
+        return {"state": "blocked", "text": "XMX is off. Switch on XMX for every game."}
     if sup.get("ok") is False:
-        return {"state": "blocked", "text": sup["reason"]}
+        return {"state": "blocked", "text": "This graphics setup doesn't support XMX. See Advanced → Details."}
     if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject") or rep["has_dlss_fsr"]):
         return {"state": "blocked", "text": PROTON_HIDES}
     if any(s.get(k) for k in ("xmx", "inject", "fg", "fsr_xess", "overlay")) and rep.get("route") != "plugin":
-        return {"state": "unverified", "text": "The decky-xess wrapper is missing from the launch options"}
+        return {"state": "unverified", "text": "Plugin files missing from this game's launch options."}
     if not rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess") and not s.get("fg"):
         return {"state": "none", "text": "This game has no XeSS" +
                 (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]
                  else "")}
     if sup.get("ok") is not True:
-        return {"state": "unverified", "text": sup.get("reason") or "Layer support is unknown"}
+        return {"state": "unverified", "text": "XMX support not verified. See Advanced → Details."}
     proton = rep.get("proton_files")
     if not proton:
         return {"state": "unverified", "text": "The selected Proton is not installed" if rep.get("compat_tool") else
-                "XeSS on XMX not verified yet: start the game once with Proton"}
+                "Not verified yet: start the game once with Proton."}
     if proton["igdext"] != "shim":
-        return {"state": "unverified", "text": "The XeSS shim is missing from %s" % proton["name"]}
+        return {"state": "unverified", "text": "%s needs XMX setup again." % proton["name"]}
     st = lr.get("status")
-    if st in ("no_canary", "compile_failed", "refused", "dlss_hidden"):
-        return {"state": "failed", "text": "Last run: " + lr["text"]}
-    if st in ("not_used", "unchanged"):
-        return {"state": "unverified", "text": "Last run: " + lr["text"]}
+    last = {
+        "no_canary": ("unverified", "XMX was not verified in the last run."),
+        "compile_failed": ("failed", "XeSS ran without XMX (slower) in the last run."),
+        "refused": ("failed", "The game didn't start last time. See Advanced → Details."),
+        "unchanged": ("unverified", "The game started without the plugin last time."),
+        "dlss_hidden": ("unverified", "DLSS may be hidden. Try GPU spoofing in Advanced."),
+        "not_used": ("unverified", "XeSS was not used. Choose DLSS or FSR in the game's menu."),
+    }
+    if st in last:
+        status, text = last[st]
+        return {"state": status, "text": text}
     # the XMX check (the layer answers XeSS's self-test) passes when XeSS loads, also in a run that never
     # upscales with it (Shadow of the Tomb Raider in DX11, 2026-12-21)
     if st == "xmx":
-        out = {"state": "active", "text": "XeSS on XMX: the last run passed the XMX check"}
+        log = rep.get("injection", {}).get("log", {})
+        used = lr.get("used")
+        if used is None and s.get("inject") and lr.get("start"):
+            used = log.get("upscaler") and log.get("mtime", 0) >= lr["start"]
+        out = {"state": "active", "text": "XeSS ran on Intel's XMX units in the last run." if used else
+               "XMX was available to XeSS in the last run."}
     elif g["active"] and rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess"):
-        out = {"state": "unverified", "text": "XeSS on XMX not verified yet: start the game once"}
+        out = {"state": "unverified", "text": "Not verified yet: start the game once."}
     else:
         out = {"state": "ready", "text": "XeSS on XMX: ready"}
     if rep.get("xess_needs_dx12") and not s.get("inject"):

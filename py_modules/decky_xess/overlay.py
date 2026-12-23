@@ -24,7 +24,7 @@ from .sysutil import atomic_write, mtime
 
 QUALITY = {0: "Performance", 1: "Balanced", 2: "Quality", 3: "Ultra Performance", 4: "Ultra Quality", 5: "DLAA"}
 
-FONT_SIZE = 16
+FONT_SIZE = 18
 
 
 def mangohud_config(text: str) -> str:
@@ -40,7 +40,7 @@ def mangohud_config(text: str) -> str:
         "offset_y=-8",
         "font_size=%d" % FONT_SIZE,
         "no_small_font",
-        "background_alpha=0.35",
+        "background_alpha=0.6",
         "round_corners=4",
         "table_columns=1",
         "toggle_hud=Shift_R+F12",
@@ -157,7 +157,7 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
         tail.read(log, now)
         info = tail.feature
         if info is None:
-            return "no upscaler running (OptiScaler)"
+            return "waiting for DLSS/FSR"
         source = info["input"] + " -> " if info.get("input") else ""
         parts = [(source + "XeSS " + info.get("version", "")).strip(), _mode(compatdata, start, now, tail.created)]
         if info.get("render"):

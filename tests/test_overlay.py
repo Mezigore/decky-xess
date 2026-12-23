@@ -34,7 +34,7 @@ def test_line_optiscaler(tmp_path):
     assert overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS) == "OptiScaler: starting"
     (gdir / "OptiScaler.log").write_text("[I] Upscalers.Dx12Upscaler: xess\n")
     assert overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS) == \
-        "no upscaler running (OptiScaler)"
+        "waiting for DLSS/FSR"
     log = gdir / "OptiScaler.log"
     log.write_text(LOG)
     tail = overlay.OptiLog()
@@ -63,7 +63,14 @@ def test_line_optiscaler(tmp_path):
     assert read(14) == "XeSS · checking"
     with log.open("a") as f:
         f.write("ReleaseFeature\n")
-    assert read(15) == "no upscaler running (OptiScaler)"
+    assert read(15) == "waiting for DLSS/FSR"
+
+
+def test_overlay_fits_atlas_even_with_input_version_and_resolutions():
+    conf = overlay.mangohud_config("DLSS -> XeSS 2.0.2.68 · checking · 1280×800 -> 1920×1200")
+    props = dict(line.split("=", 1) for line in conf.splitlines() if "=" in line)
+    assert props["font_size"] == "18" and props["background_alpha"] == "0.6"
+    assert 0 < int(props["width"]) <= 1920 * 0.4
 
 
 def test_line_own_xess(tree):

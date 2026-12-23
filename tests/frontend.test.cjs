@@ -12,6 +12,7 @@ const { createRequest } = require(join(out, "request.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
 const { nextStep, injectionBlock, newerXeSS } = require(join(out, "panel.js"));
+const { launchNotice, runNotice } = require(join(out, "notices.js"));
 
 const active = { config: { enabled: true }, active: true, check: { ok: true } };
 const off = { config: { enabled: false }, active: false };
@@ -40,13 +41,40 @@ test("a single next step takes precedence over a Proton change or an unavailable
 
 test("the game determines the menu hint and a previous XMX self-test alone cannot prove injection", () => {
   const native = { ...playable, has_xess: true };
-  assert.match(nextStep(native, active, null, false).text, /not verified yet.*Start the game once/);
+  assert.match(nextStep(native, active, null, false).text, /not verified yet.*start the game once/i);
   assert.match(nextStep({ ...native, xess_needs_dx12: true }, active, null, false).text, /DirectX 12/);
   assert.match(nextStep(playable, active, null, false).text, /Switch on XeSS in place/);
   const injected = { ...playable, settings: { inject: true }, route: "plugin", last_run: { status: "xmx" } };
   assert.match(nextStep(injected, active, null, false).text, /Choose DLSS or FSR/);
-  assert.ok(nextStep({ ...injected, last_run: { status: "xmx", used: true } }, active, null, false).verified);
-  assert.match(nextStep({ ...injected, last_run: { status: "compile_failed" } }, active, null, false).text, /without XMX/);
+  const summary = { state: "active", text: "XeSS ran on Intel's XMX units in the last run." };
+  assert.deepEqual(nextStep({ ...injected, summary }, active, null, false), summary);
+  assert.match(nextStep({ ...injected, summary, last_run: { status: "not_used" } }, active, null, false).text, /Choose DLSS or FSR/);
+  assert.match(nextStep({ ...injected, summary, last_run: { status: "dlss_hidden" } }, active, null, false).text, /spoofing/);
+  assert.deepEqual(nextStep({ ...native, summary, xess_needs_dx12: true }, active, null, false), summary);
+});
+
+test("an enforced refusal stays visible even in read-only mode; keep a usable recovery button", () => {
+  const summary = { state: "blocked", text: "Won't start: XMX is off. Switch on XMX for every game." };
+  const r = { ...playable, summary, launch_block: { action: "restart" } };
+  assert.equal(nextStep(r, off, null, true).text, summary.text);
+  assert.equal(nextStep(r, off, null, true).action, undefined);
+  assert.equal(nextStep(r, off, null, false).action, "restart");
+});
+
+test("Steam notices fit a line, distinguish use from availability and suppress repeat successes", () => {
+  const r = { expects: true, name: "God of War", status: "xmx", first_after_change: true, used: true };
+  assert.equal(runNotice(r).body, "God of War: verified");
+  assert.equal(runNotice({ ...r, used: false }).body, "God of War: XMX available");
+  assert.equal(runNotice({ ...r, first_after_change: false }), null);
+  assert.equal(runNotice({ ...r, expects: false }), null);
+  for (const status of ["xmx", "refused", "unchanged", "not_used", "dlss_hidden", "compile_failed", "no_canary"]) {
+    const notice = runNotice({ ...r, status, name: "A very long game name ".repeat(4) });
+    assert.ok(notice.body.length <= 44, status);
+  }
+  assert.match(runNotice({ ...r, status: "not_used" }).body, /DLSS or FSR/);
+  const check = { expects: true, problems: ["XMX is off.", "Secondary reason."] };
+  assert.equal(launchNotice(check).title, "XMX unavailable");
+  assert.equal(launchNotice({ ...check, refused: true }).body, "XMX is off.");
 });
 
 test("newer XeSS names the replacement DLL version or the reason the game keeps its own", () => {
