@@ -1,20 +1,8 @@
-import { ButtonItem, Field, Focusable, Navigation, PanelSection, PanelSectionRow, ScrollPanelGroup } from "@decky/ui";
-import { CSSProperties, FC, ReactNode, useState } from "react";
+import { Field, Focusable } from "@decky/ui";
+import type { ReactNode } from "react";
 
-import type { DllInfo, GameEntry, Report } from "../backend";
-import { DETAILS, useOperations } from "../controller";
-import { Button } from "../controls";
-
-// TODO(part B): open the corresponding tab on the full XeSS page.
-type Target = "games" | "settings" | "diagnostics";
-let target: Target = "settings";
-export function openDetails(view: Target) {
-  target = view;
-  Navigation.Navigate(DETAILS);
-  Navigation.CloseSideMenus();
-}
-
-const Scroll = ScrollPanelGroup as unknown as FC<{ children: ReactNode; style: CSSProperties }>;
+import type { DllInfo, Report } from "../backend";
+import { Button, Card } from "../controls";
 
 function short(path: string | null | undefined, home?: string): string {
   if (!path) return "";
@@ -27,12 +15,9 @@ function Row({ label, value, desc }: { label: string; value?: ReactNode; desc?: 
   return (
     <>
       {(chunks.length ? chunks : [""]).map((text, i) => (
-        <PanelSectionRow key={i}>
-          <Field focusable highlightOnFocus label={i === 0 ? label : undefined} childrenLayout="below"
-            description={text && <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{text}</span>}>
-            {i === 0 && value && <span style={{ wordBreak: "break-all" }}>{value}</span>}
-          </Field>
-        </PanelSectionRow>
+        <Field key={i} focusable highlightOnFocus childrenLayout="below"
+          label={i === 0 && <span className="xs-detail"><b>{label}</b><span>{value}</span></span>}
+          description={text && <span className="xs-log">{text}</span>} />
       ))}
     </>
   );
@@ -48,13 +33,14 @@ function dllLine(dlls: DllInfo[], family: string): string {
   return [...seen.entries()].map(([k, n]) => (n > 1 ? `${k} (${n} copies)` : k)).join(", ");
 }
 
-function DriverSection({ r }: { r: Report }) {
+function DriverSection({ r, action }: { r: Report; action: ReactNode }) {
   const d = r.driver;
   const s = r.support;
+  const p = r.proton;
   if (!d || !s) return null;
   const mesa = d.mesa ? `Mesa ${d.mesa.version}${d.mesa.git ? ` (git-${d.mesa.git})` : ""}` : "unknown";
   return (
-    <PanelSection title="Driver">
+    <Card title="Driver" action={action}>
       <Row label="Vulkan driver" value={mesa} desc={`${d.source}: ${short(d.icd?.json ?? d.icds[0], r.home)}`} />
       <Row
         label="GPU"
@@ -67,25 +53,19 @@ function DriverSection({ r }: { r: Report }) {
       />
       <Row label="Session" value={d.session_layer ? "VK_LAYER_XESS_xmx loaded" : "Layer inactive"}
         desc={r.global?.check?.reason} />
-    </PanelSection>
+      <Row label="Proton" value={p?.name ? `${p.name} ${p.version ?? ""}` : "not run yet"}
+        desc={p?.configured ? `Steam setting: ${p.configured}` : undefined} />
+    </Card>
   );
 }
 
-function GameSection({ r, unread }: { r: Report; unread: boolean }) {
+function GameSection({ r }: { r: Report }) {
   const f = r.files;
   if (!f) return null;
-  const p = r.proton;
   const ac = f.anticheat.map((a) => a.name).join(", ");
-  const route =
-    r.route === "plugin" ? "this plugin" : r.route === "manual" ? "by hand (xess-xmx-linux's wrapper)" : "none";
   return (
-    <PanelSection title="Game files">
+    <Card title="Game files">
       <Row label="Install folder" desc={r.install_path} />
-      <Row
-        label="Proton"
-        value={p?.name ? `${p.name} ${p.version ?? ""}` : "not run yet"}
-        desc={p?.configured ? `Steam setting: ${p.configured}` : undefined}
-      />
       <Row label="XeSS" value={dllLine(f.dlls, "xess")} />
       <Row label="DLSS" value={dllLine(f.dlls, "dlss")} />
       <Row label="FSR" value={dllLine(f.dlls, "fsr")} />
@@ -102,15 +82,7 @@ function GameSection({ r, unread }: { r: Report; unread: boolean }) {
         />
       )}
       {f.optiscaler.length > 0 && <Row label="OptiScaler" value="found" desc={f.optiscaler.join(", ")} />}
-      <Row
-        label="Launch options"
-        value={unread ? "Steam did not answer" : route}
-        desc={
-          unread ? undefined : (r.launch_options || "(empty)") +
-          (r.options_problems && r.options_problems.length ? ` (${r.options_problems.join("; ")})` : "")
-        }
-      />
-    </PanelSection>
+    </Card>
   );
 }
 
@@ -130,7 +102,7 @@ function PackageSection({ r }: { r: Report }) {
     ? { ours: "the plugin's hook", other: `hook of ${short(pf.hook_package, r.home)}`, user: "your own user_settings.py", none: "no hook" }[pf.hook]
     : "";
   return (
-    <PanelSection title="xess-xmx-linux">
+    <Card title="xess-xmx-linux">
       <Row label="Package" value={pkgValue} desc={pkgDesc} />
       {pf && (
         <Row
@@ -146,7 +118,7 @@ function PackageSection({ r }: { r: Report }) {
           desc={`ControlLib.dll: ${xf.controllib === "package" ? "the package's" : xf.controllib}`}
         />
       )}
-    </PanelSection>
+    </Card>
   );
 }
 
@@ -158,7 +130,7 @@ function LastRunSection({ r }: { r: Report }) {
     .filter(Boolean)
     .join("\n");
   return (
-    <PanelSection title="Last run">
+    <Card title="Last run">
       <Row
         label="Result"
         value={
@@ -173,46 +145,31 @@ function LastRunSection({ r }: { r: Report }) {
         desc={l.text}
       />
       {extra && <Row label="Logs" desc={extra} />}
-    </PanelSection>
+    </Card>
   );
 }
 
-export function Details({ r, unread, games, id, choose, refresh, loading, error, children }: {
-  r: Report | null; unread: boolean; games: GameEntry[]; id: number | null; choose: (id: number) => void;
-  refresh: () => void; loading: boolean; error?: string; children: ReactNode;
+export function Diagnostics({ r, unread, refresh, loading, status, children }: {
+  r: Report | null; unread: boolean; refresh: () => void; loading: boolean; status: string | null; children: ReactNode;
 }) {
-  const [view, setView] = useState(target);
-  const { status, busy } = useOperations();
-  const diagnostics = r?.found && <>
-    <DriverSection r={r} />
-    <GameSection r={r} unread={unread} />
-    <PackageSection r={r} />
-    <LastRunSection r={r} />
-  </>;
-  return (
-    <div style={{ height: "100vh", padding: "40px 0 42px", boxSizing: "border-box", background: "#131922" }}>
-      <Scroll style={{ height: "100%", overflowY: "auto" }}>
-        <Focusable flow-children="column" style={{ padding: "8px 7% 22px" }}>
-          <PanelSection title={view === "games" ? "Choose a game" : `XeSS · ${r?.name ?? id ?? "Diagnostics"}`}>
-            {view !== "games" && <PanelSectionRow>
-              <ButtonItem layout="below" disabled={loading || !!busy} onClick={refresh}>
-                {loading ? "Reading…" : "Refresh"}
-              </ButtonItem>
-            </PanelSectionRow>}
-            {(error || r?.error) && <Row label="Error" desc={error ?? r?.error} />}
-            {status && view !== "games" && <Row label="Last change" desc={status} />}
-          </PanelSection>
-          {view === "games" ? <div className="xs-stack">
-            {!games.length && !error && <div className="xs-muted">{loading ? "Reading library…" : "No games found"}</div>}
-            {games.map((game) => <Button key={game.appid} active={game.appid === id} disabled={!!busy}
-              action={() => { choose(game.appid); setView("settings"); }}>{game.name}</Button>)}
-          </div> : <>
-            {view === "diagnostics" && diagnostics}
-            {children}
-            {view === "settings" && diagnostics}
-          </>}
-        </Focusable>
-      </Scroll>
-    </div>
-  );
+  const action = <Button className="xs-refresh" disabled={loading} action={refresh}>Refresh</Button>;
+  const route = r?.route === "plugin" ? "this plugin" : r?.route === "manual" ? "by hand (xess-xmx-linux's wrapper)" : "none";
+  return <Focusable flow-children="column" className="xs-diagnostics">
+    {status && <Row label="Last change" desc={status} />}
+    {r?.found ? <>
+      <Focusable flow-children="row" className="xs-columns">
+        <DriverSection r={r} action={action} />
+        <GameSection r={r} />
+      </Focusable>
+      <Focusable flow-children="row" className="xs-columns">
+        <PackageSection r={r} />
+        <LastRunSection r={r} />
+      </Focusable>
+      <Card title="Launch options">
+        <Row label="Wrapper" value={unread ? "Steam did not answer" : route} desc={unread ? undefined :
+          (r.launch_options || "(empty)") + (r.options_problems?.length ? ` (${r.options_problems.join("; ")})` : "")} />
+      </Card>
+    </> : <div className="xs-line">{loading ? "Reading game…" : "Choose a game for its diagnostics."}{action}</div>}
+    <Focusable flow-children="row" className="xs-columns">{children}</Focusable>
+  </Focusable>;
 }

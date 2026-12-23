@@ -1,4 +1,4 @@
-import type { GlobalState, Report } from "./backend";
+import type { CardState, GameCard, GlobalState, Report } from "./backend";
 
 export type Step = { text: string; reading?: boolean; action?: "pending" | "restart" | "experimental"; state?: NonNullable<Report["summary"]>["state"] };
 
@@ -96,50 +96,33 @@ export function playerResult(text: string) {
   return `${summary} See Diagnostics.`;
 }
 
-export type ChipText = "Verified" | "Ready" | "Not verified" | "Won't start" | "Off" | "No XeSS path";
-type Headline = { title: string; chip: ChipText; hint?: string };
+type Headline = Pick<GameCard, "state" | "chip"> & { title: string; hint?: string };
 
-/** Verified means the XMX self-test passed. Only claim actual use with a matching upscaler log. */
+const titles: Record<CardState, string> = {
+  verified: "XeSS on XMX", ready: "Ready for XeSS on XMX", unverified: "Not verified yet",
+  wont_start: "Won't start", off: "XMX is off", none: "No XeSS for this game",
+};
+
+/** Verified refers to the XMX self-test. Diagnostics distinguishes availability from actual use. */
 export function headline(r: Report | null, g: GlobalState | null, step: Step): Headline {
-  const s = r?.settings;
+  // Before a game is selected only the session has a state.
+  const { state, chip } = r?.card ?? (!g || step.reading || step.state === "failed" || r || g.check?.ok === false
+    ? { state: "unverified", chip: "Not verified" } : g.active ? { state: "ready", chip: "Ready" } : { state: "off", chip: "Off" });
+  const heading = (hint?: string, title = titles[state]): Headline => ({ title, state, chip, hint });
   if (r?.launch_block) {
     const { reason, tip } = r.launch_block;
-    return { title: reason.replace(/\.$/, ""), chip: "Won't start", hint: step.action ? undefined : tip };
+    return heading(step.action ? reason : `${reason} ${tip}`);
   }
-  if (!g || (!r && (step.state === "failed" || step.reading))) {
-    return { title: "XeSS status", chip: "Not verified", hint: step.text };
+  if (!g || step.reading || step.state === "failed") return heading(step.text);
+  if (g.config.enabled && g.check?.ok === false) return heading("XMX could not start. See Diagnostics.");
+  if (r?.pending_options) return heading("Check launch options in Game settings.");
+  if (g.restart_needed) return heading(step.action ? undefined : step.text, "Restart needed");
+  if (!r) return heading(g.active ? step.text : "Switch on XMX for every game to start");
+  if (!r.found) return heading(r.error);
+  if (step.action === "experimental") return heading("Proton hides the Intel GPU.");
+  if (state === "off" && (g.active || r.settings?.xmx)) return heading(undefined, "XeSS replacement");
+  if (state === "ready" || state === "unverified") {
+    return heading(step.text.replace(/^(Ready\. |Not verified yet: |XMX not verified yet\. )/i, "").replace(/^start /, "Start "));
   }
-  if (g.config.enabled && g.check?.ok === false) return { title: "XMX failed", chip: "Not verified", hint: "See Diagnostics." };
-  if (r?.pending_options) return { title: "Setup pending", chip: "Not verified", hint: "Check launch options in Game settings." };
-  if (g.restart_needed) return { title: "Restart needed", chip: "Not verified", hint: step.action ? undefined : step.text };
-  if (!r?.found) return r ? { title: "Game unavailable", chip: "Not verified", hint: r.error }
-    : { title: "XeSS on XMX", chip: g.active ? "Ready" : "Off", hint: step.text };
-  if (!r.has_xess && !s?.inject && !s?.fg && !s?.fsr_xess && (!r.has_dlss_fsr || r.files?.anticheat.length)) {
-    return { title: r.files?.anticheat.length ? "Protected files" : "Game defaults", chip: "No XeSS path" };
-  }
-  if (!g.active && !s?.xmx) return { title: "XMX is off", chip: "Off" };
-  if (step.state === "active") return { title: r.last_run?.used ? "XeSS on XMX" : "XMX available", chip: "Verified" };
-  if (step.action === "experimental") return { title: "Change Proton", chip: "Not verified", hint: "Proton hides the Intel GPU." };
-  if (step.state === "ready") return { title: "XeSS on XMX", chip: "Ready", hint: step.text.replace(/^Ready\. /, "") };
-  if (!r.has_xess && !s?.inject && !s?.fg && !s?.fsr_xess) return { title: "XeSS replacement", chip: "Off" };
-  return { title: "XeSS on XMX", chip: "Not verified", hint: step.text };
-}
-
-const version = (v?: string | null) => v ? ` ${v.split(".").slice(0, 3).join(".")}` : "";
-
-export function pathText(r: Report, g: GlobalState | null) {
-  const s = r.settings;
-  const dlss = r.files?.dlls.some((d) => d.name.toLowerCase() === "nvngx_dlss.dll");
-  const input = dlss && !r.has_fsr ? "DLSS" : !dlss && r.has_fsr ? "FSR" : "DLSS/FSR";
-  const xmx = r.summary?.state === "active" && !g?.restart_needed ? " · XMX" : "";
-  if (s?.fsr_xess) return `FSR → XeSS${version(r.xess_target)}${xmx}`;
-  if (s?.inject) return `${r.has_dlss_fsr ? input : "DLSS/FSR"} → XeSS${version(r.injection?.tools.libxess)}${xmx}`;
-  if (r.has_xess) {
-    const auto = r.xess_latest?.allowed && ((g?.active && g.config.xess_latest !== false) || (s?.xmx && s.xess_latest));
-    const own = `Own XeSS${version(r.xess_latest?.version)}`;
-    return auto ? `${own} →${version(r.xess_target)} · Automatic` : own + xmx;
-  }
-  if (r.files?.anticheat.length) return r.files.anticheat.some((a) => a.name === "scan incomplete")
-    ? "Game scan incomplete" : "Anti-cheat detected";
-  return r.has_dlss_fsr ? `${input} available` : "No XeSS, DLSS or FSR found";
+  return heading();
 }

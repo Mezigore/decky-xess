@@ -1,45 +1,34 @@
-import { ButtonItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { ToggleField } from "@decky/ui";
 import { useState } from "react";
 
 import * as backend from "../backend";
 import { operations, useRefresh } from "../controller";
-import { Choices } from "../controls";
+import { Button, Choices } from "../controls";
 import type { Flows } from "../flows";
-import type { Act, Operation } from "../ops";
-import { ResultRow, WorkRow } from "../progress";
-import { Info } from "./info";
+import type { Act } from "../ops";
 
-export function UninstalledSection(props: { act: Act; disabled: boolean; flows: Flows; op: Operation }) {
+export function UninstalledSection(props: { act: Act; disabled: boolean; flows: Flows }) {
   const [open, setOpen] = useState(false);
   const [selected, select] = useState<number>();
   const request = useRefresh("uninstalled", backend.listUninstalled);
   const list = request?.value;
-  const feedback = props.op.source === "cleanup" && <><WorkRow op={props.op} /><ResultRow status={props.op.status} /></>;
   if (!Array.isArray(list)) {
     const error = request?.error ?? list?.error;
-    return error || feedback ? <PanelSection title="Uninstalled games">{error && <Info label="Error" desc={error} />}{feedback}</PanelSection> : null;
+    return <div className="xs-muted">Uninstalled games · {error ?? "Checking…"}</div>;
   }
   const u = list.find((item) => item.appid === selected) ?? list[0];
-  if (!u) return feedback ? <PanelSection>{feedback}</PanelSection> : null;
+  if (!u) return <div className="xs-muted">Uninstalled games · Nothing to clean up</div>;
   return (
-    <PanelSection>
-      <PanelSectionRow>
-        <ButtonItem layout="below" onClick={() => setOpen(!open)}>
-          Uninstalled games ({list.length}) {open ? "▾" : "▸"}
-        </ButtonItem>
-      </PanelSectionRow>
+    <div className="xs-stack">
+      <Button action={() => setOpen(!open)}>Uninstalled games ({list.length}) {open ? "▾" : "▸"}</Button>
       {open && (
         <>
-          <PanelSectionRow>
-            <Choices label="Uninstalled game" value={list.indexOf(u)} disabled={props.disabled}
-              options={list.map((item) => item.name)}
-              select={(i) => { operations.clearStatus(); select(list[i].appid); }} />
-          </PanelSectionRow>
+          <Choices value={list.indexOf(u)} disabled={props.disabled} options={list.map((item) => item.name)}
+            select={(i) => { operations.clearStatus(); select(list[i].appid); }} />
           <Leftover key={u.appid} u={u} {...props} />
         </>
       )}
-      {feedback}
-    </PanelSection>
+    </div>
   );
 }
 
@@ -50,19 +39,14 @@ function Leftover({ u, act, disabled, flows }: { u: backend.UninstalledGame; act
   return (
     <>
       {u.folder && (
-        <PanelSectionRow>
-          <ToggleField label="Also remove the whole leftover folder" checked={whole} disabled={disabled || !known}
+        <ToggleField label="Also remove the whole leftover folder" checked={whole} disabled={disabled || !known}
             description={known ? `${size?.value?.folder_size.toLocaleString()} bytes, including any personal files.`
               : size?.error ?? size?.value?.error ?? "Checking size…"} onChange={setWhole} />
-        </PanelSectionRow>
       )}
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={disabled}
-          description={`Undo Steam changes and remove the plugin's records and ${u.plugin_files.length} leftover files.`}
-          onClick={() => act("Cleaning up…", () => flows.forget(u, whole), "cleanup")}>
-          Forget and clean up
-        </ButtonItem>
-      </PanelSectionRow>
+      <div className="xs-muted">Undo Steam changes and remove the plugin's records and {u.plugin_files.length} leftover files.</div>
+      <Button className="xs-danger" disabled={disabled} action={() => act("Cleaning up…", () => flows.forget(u, whole), "cleanup")}>
+        Forget and clean up
+      </Button>
     </>
   );
 }

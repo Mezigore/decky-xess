@@ -22,7 +22,7 @@ export const css = `
 .xs .xs-btn.xs-danger { background:#532d31!important; color:#ffccc1!important }
 .xs .xs-btn:hover:not(:disabled) { filter:brightness(1.2) }
 .xs .xs-btn:focus, .xs .xs-btn.gpfocus { outline:2px solid white!important; outline-offset:1px }
-.xs .xs-btn:disabled, .xs .xs-btn.Disabled { opacity:.65 }
+.xs .xs-btn:disabled, .xs .xs-btn.Disabled { opacity:.72 }
 .xs .xs-btn::before { display:none!important }
 .xs .xs-label, .xs .xs-badge, .xs .xs-chip { color:var(--muted); font-weight:650; font-size:11px; letter-spacing:.08em; text-transform:uppercase }
 .xs .xs-label { margin:13px 0 3px }
@@ -30,6 +30,8 @@ export const css = `
 .xs .xs-header { background:#151d27; border-radius:9px; padding:10px 11px; font-size:13px }
 .xs .xs-status { padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid #ffffff20 }
 .xs .xs-status strong { font-size:15px; font-weight:650 }
+.xs .xs-status.xs-off strong { font-size:14px; letter-spacing:-.015em }
+.xs .xs-status.xs-off .xs-chip { padding-inline:4px; letter-spacing:.015em }
 .xs .xs-status i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:var(--tone); vertical-align:2px }
 .xs .xs-ok { --tone:#79e5b8 }
 .xs .xs-ready { --tone:var(--accent) }
@@ -44,10 +46,50 @@ export const css = `
 .xs .xs-strip { margin-top:7px; padding:7px 10px; border-radius:6px; font-size:12px; background:#1a3246; white-space:pre-wrap }
 .xs .xs-track { height:4px; margin-top:6px; border-radius:3px; background:#ffffff26 }
 .xs .xs-track div { height:100%; background:var(--accent); border-radius:inherit }
-.xs .xs-feature { padding:6px 0 }
+.xs .xs-feature { padding:6px 0; text-wrap:balance }
 .xs .xs-fg { margin:5px 0 6px }
 .xs .xs-nav { padding-top:11px; margin-top:12px; border-top:1px solid #ffffff20 }
 .xs .xs-nav .xs-link { margin-top:4px!important }
+
+.xs.xs-full { background:#131922; height:100vh; box-sizing:border-box; padding:40px 0 42px }
+.xs .xs-page { height:100%; display:flex; flex-direction:column; max-width:1180px; margin:0 auto }
+.xs .xs-heading { display:flex; align-items:center; gap:14px; padding:14px 24px 10px }
+.xs .xs-heading h1 { font-size:18px; font-weight:650; margin:0; line-height:1.2; min-width:0 }
+.xs .xs-heading small { font-size:13px; color:var(--accent); letter-spacing:.08em; vertical-align:1px }
+.xs .xs-tabs { width:370px; flex:none; margin-left:auto }
+.xs .xs-heading .xs-done { width:80px!important; flex:none }
+.xs .xs-scroll { min-height:0; flex:1 1 auto; overflow-y:auto }
+.xs .xs-body { padding:4px 24px 14px }
+.xs .xs-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.xs .xs-card { display:flex; flex-direction:column; gap:8px; padding:14px 16px; min-width:0; background:var(--panel); border-radius:9px }
+.xs .xs-card .xs-label { margin:0 0 2px; padding-bottom:9px; color:var(--accent); border-bottom:1px solid #ffffff20 }
+.xs .xs-page .xs-strip { margin:0 24px 6px }
+.xs .xs-notice { margin:0 24px 6px; padding:7px 10px; color:#ffdfae; background:#473725; border-radius:6px; font-size:13px }
+.xs .xs-divider { border-top:1px solid #ffffff20; padding-top:10px; margin-top:3px }
+.xs .xs-setting { display:flex; flex-direction:column; gap:3px; padding:3px 0 }
+.xs .xs-setting strong { font-weight:600; font-size:16px }
+.xs .xs-library { display:flex; flex-direction:column; gap:7px }
+.xs .xs-library .xs-library-btn { flex-direction:column; align-items:stretch; gap:3px; min-height:54px;
+  text-align:left; padding:7px 12px!important; font-size:14px!important }
+.xs .xs-library-btn:not(.xs-selected) { background:var(--panel)!important }
+.xs .xs-library-line { font-weight:600; width:100% }
+.xs .xs-library .xs-muted { font-size:12px; line-height:1.3; font-weight:400 }
+.xs .xs-library .xs-badge { margin-left:9px; color:var(--accent); white-space:nowrap }
+.xs .xs-library .xs-selected .xs-muted { color:#deebfa }
+.xs .xs-diagnostics { display:flex; flex-direction:column; gap:12px }
+.xs .xs-diagnostics .xs-card { gap:5px }
+.xs .xs-diagnostics .xs-detail { font-size:13px; display:flex; justify-content:space-between; align-items:baseline; gap:10px; width:100%; min-width:0 }
+.xs .xs-detail b { font-weight:600; flex:none }
+.xs .xs-detail span { text-align:right; color:#e0ebf8 }
+.xs .xs-log { white-space:pre-wrap; overflow-wrap:anywhere }
+.xs .xs-diagnostics .xs-label .xs-line { min-height:24px }
+.xs .xs-diagnostics .xs-refresh { width:84px!important; margin-left:auto!important; min-height:24px; padding-block:3px!important }
+@media(max-width:720px) {
+  .xs .xs-columns { grid-template-columns:minmax(0,1fr) }
+  .xs .xs-heading { flex-wrap:wrap; gap:6px }
+  .xs .xs-heading h1 { width:100%; font-size:16px }
+  .xs .xs-tabs { flex:1; min-width:0 }
+}
 `;
 
 // Steam resolves the field class names at runtime. Only tighten our own rows.
@@ -63,5 +105,8 @@ ${field}::after { display:none }
 .xs ${first(d.FieldLabelRow)} { margin-bottom:1px!important }
 .xs ${first(d.FieldLabel)} { font-size:14px; line-height:17px }
 .xs ${first(d.FieldDescription)} { font-size:12px; line-height:16px; margin-top:2px }
+${d.Disabled ? `${field}${first(d.Disabled)} { opacity:.8!important }` : ""}
+.xs-full ${first(d.FieldLabel)} { width:100% }
+.xs-full ${first(d.Toggle)} { transform:scale(.9); transform-origin:right center }
 `;
 }

@@ -2,7 +2,7 @@ import { ToggleField } from "@decky/ui";
 import { useEffect, useRef } from "react";
 
 import type { GlobalStatus, Report } from "../backend";
-import { Button, Header, Row, Section, Segments, Strip } from "../controls";
+import { Button, Header, Row, Section, Segments, Strip, Tab } from "../controls";
 import type { Flows } from "../flows";
 import type { Act, Operation } from "../ops";
 import { injectionBlock, Step, xmxBlock } from "../panel";
@@ -12,11 +12,12 @@ type GameProps = { r: Report; g: GlobalStatus; game: Flows; disabled: boolean; a
 
 function FrameGeneration({ r, g, game, disabled, act }: GameProps) {
   const fg = r.settings?.fg ?? 0;
-  const why = r.settings?.inject ? "Replacement on"
+  const why = r.settings?.inject ? "not with XeSS in place of DLSS/FSR"
     : !r.fg?.route ? "No XeSS-FG or FSR 3.1"
     : r.fg.route === "fsr" && r.files?.anticheat.length ? "Protected files"
     : xmxBlock(r, g);
-  if (why && !fg) return <div className="xs-muted xs-feature">Frame generation off · {why}</div>;
+  if (why && !fg) return <div className="xs-muted xs-feature">{r.settings?.inject
+    ? `Frame generation: ${why}` : `Frame generation off · ${why}`}</div>;
   const value = fg ? `${fg}×` : "Off";
   return <>
     <div className="xs-line xs-fg">Frame generation
@@ -29,26 +30,42 @@ function FrameGeneration({ r, g, game, disabled, act }: GameProps) {
   </>;
 }
 
-function GameControls({ r, g, game, disabled, act, patcher, spoof }: GameProps & { patcher: boolean; spoof: boolean }) {
+type ReplacementProps = GameProps & { patcher: boolean; spoof: boolean };
+
+function Replacement({ r, g, game, disabled, act, patcher, spoof }: ReplacementProps) {
   const inject = !!r.settings?.inject;
-  const overlay = !!r.settings?.overlay;
+  if (r.has_xess && !inject) return null;
   const why = !inject && injectionBlock(r, g);
+  if (why) {
+    const protection = r.files?.anticheat;
+    const reason = protection?.length ? (protection.some((a) => a.name === "scan incomplete") ? "Scan incomplete" : "Anti-cheat detected")
+      : !r.has_dlss_fsr ? "No DLSS or FSR" : r.settings?.fg ? "Frame generation is on" : why;
+    return <div className="xs-muted xs-feature">Replacement off · {reason}</div>;
+  }
+  const inputs = r.card?.inputs;
+  const menu = inputs?.dlss && !inputs.fsr ? "DLSS" : inputs?.fsr && !inputs.dlss ? "FSR" : "DLSS or FSR";
+  const hint = r.running ? "Close the game to change" : inject ? `Choose ${menu} in game` : "Use the game's upscaler";
+  return <ToggleField label="XeSS in place of DLSS/FSR" checked={inject}
+    description={`${inject ? "On" : "Off"} · ${hint}`} disabled={disabled || !!r.running}
+    onChange={(on) => act(on ? "Setting up XeSS…" : "Switching off…", () =>
+      on ? game.injectOn(r, patcher, spoof) : game.injectOff(r.appid), "inject")} />;
+}
+
+function GameControls(props: ReplacementProps) {
+  const { r, g, game, disabled, act } = props;
+  const overlay = !!r.settings?.overlay;
+  // An existing override still needs its off control, even if the session now blocks setup.
+  const blocked = r.card?.state !== "none" && !r.settings?.inject && !r.settings?.fg &&
+    (g.restart_needed || (!g.active && !r.settings?.xmx));
   const conflict = !overlay && /(?:^|\s)MANGOHUD_CONFIG=\S/.test(r.launch_options);
   return <>
     <Section>Game</Section>
-    {why ? <div className="xs-muted xs-feature">
-      {r.files?.anticheat.length ? "Replacement off · Protected files"
-        : !r.has_dlss_fsr ? (r.has_xess ? "Replacement off · Uses its own XeSS" : "Replacement off · No DLSS or FSR")
-        : r.settings?.fg ? "Replacement off · Frame generation is on" : `Replacement off · ${why}`}
-    </div> : <ToggleField label="XeSS in place of DLSS/FSR" checked={inject}
-      description={`${inject ? "On" : "Off"} · ${r.running ? "Close the game to change" : inject ? "Choose DLSS or FSR in game" : "Use the game's upscaler"}`}
-      disabled={disabled || !!r.running}
-      onChange={(on) => act(on ? "Setting up XeSS…" : "Switching off…", () =>
-        on ? game.injectOn(r, patcher, spoof) : game.injectOff(r.appid), "inject")} />}
+    {blocked ? <div className="xs-muted xs-feature">{g.restart_needed ? "Game options after the restart" : "Game options after XMX is on"}</div>
+      : <Replacement {...props} />}
     <ToggleField label="Upscaler overlay" checked={overlay}
       description={conflict ? "Off · Conflicts with custom overlay settings" : `${overlay ? "On" : "Off"} · Applies next launch`}
       disabled={disabled || conflict} onChange={(on) => act("Changing overlay…", () => game.overlay(r.appid, on), "overlay")} />
-    <FrameGeneration r={r} g={g} game={game} disabled={disabled} act={act} />
+    {!blocked && <FrameGeneration r={r} g={g} game={game} disabled={disabled} act={act} />}
   </>;
 }
 
@@ -69,7 +86,7 @@ export function MainSection(props: {
   name: string | null; badge: Badge; readOnly: boolean;
   flows: Flows; game: Flows; patcher: boolean; spoof: boolean;
   op: Operation; step: Step; disabled: boolean; act: Act;
-  open: (target: "games" | "settings" | "diagnostics") => void;
+  open: (target: Tab) => void;
 }) {
   const { r, g, choice, running, flows, game, patcher, spoof, op, step, disabled, act, open } = props;
   const recoveryFocused = useRef(false);
@@ -105,10 +122,10 @@ export function MainSection(props: {
       disabled={disabled || !!r.pending_options} act={act} />}
     <div className="xs-nav" ref={navigation}>
       <Row>
-        <Button disabled={!!op.busy || !r?.found} action={() => open("settings")}>Game settings</Button>
-        <Button disabled={!!op.busy} action={() => open("diagnostics")}>Diagnostics</Button>
+        <Button disabled={!!op.busy || !r?.found} action={() => open("Game settings")}>Game settings</Button>
+        <Button disabled={!!op.busy} action={() => open("Diagnostics")}>Diagnostics</Button>
       </Row>
-      <Button className="xs-link" disabled={!!op.busy} action={() => open("games")}>Choose another game</Button>
+      <Button className="xs-link" disabled={!!op.busy} action={() => open("Games")}>Choose another game</Button>
     </div>
   </>;
 }
