@@ -81,11 +81,15 @@ unchanged() { # <reason>: the game as without the plugin
   exec "${cmd[@]}"
 }
 
+refuse() {
+  say "$1 - the game does not start: $2"
+  record "refused: $1"
+  exit 1
+}
+
 fail() { # <reason>: XeSS cannot run on XMX in this start
   if [ "$require" = 1 ]; then
-    say "$1 - the game does not start: XeSS would not run on XMX (decky-xess panel for details)"
-    record "refused: $1"
-    exit 1
+    refuse "$1" "XeSS would not run on XMX (decky-xess panel for details)"
   fi
   unchanged "$1"
 }
@@ -122,12 +126,19 @@ done < "$conf"
 if [ "$inject" = 1 ] || [ "$fsr" = xess ]; then
   game_dir="${STEAM_COMPAT_INSTALL_PATH:-$install_path}"
   # An older helper prints session status for an unknown command. Only an explicit clear scan counts.
-  if ! scan=$("$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1) || [ "$scan" != clear ]; then
-    case "$scan" in '' | clear | null | *$'\n'*) scan="scan incomplete" ;; esac
-    say "anti-cheat: $scan - the game does not start; switch off injection or FSR replacement"
-    record "refused: anti-cheat: $scan"
-    exit 1
+  # Steam's loader can print diagnostics before Python starts. The helper's answer is the last line.
+  if scan=$("$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1); then
+    [ "${scan##*$'\n'}" = clear ] || refuse "anti-cheat: scan incomplete" "update the launch helper"
+  else
+    scan=${scan##*$'\n'}
+    case "$scan" in '' | clear) scan="scan incomplete" ;; esac
+    refuse "anti-cheat: $scan" "switch off injection or FSR replacement"
   fi
+fi
+
+# Earlier versions allowed both settings in the same file.
+if [ "$inject" = 1 ] && { [ -n "$fg" ] || [ "$fsr" = xess ]; }; then
+  refuse "frame generation and OptiScaler cannot run together" "switch one off in the panel"
 fi
 
 run_env() { # frame generation and the XeSS libraries for the run, unless the launch options set them

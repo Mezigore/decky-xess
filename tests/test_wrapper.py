@@ -241,6 +241,23 @@ def test_anticheat_uses_current_folder_and_needs_helper(setup):
     assert run(tree, [game])[0] == 1 and result(paths).startswith("refused: anti-cheat")
 
 
+def test_only_clear_scan_with_success_allows_start(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, fg=2, fsr_xess=True)
+    for answer, code, expected in (("clear", 0, 0), ("clear", 1, 1), ("null", 0, 1), ("BattlEye", 1, 1)):
+        with open(globalmode.Files(paths).cli, "w") as f:
+            f.write("#!/bin/sh\necho 'loader message' >&2\necho %s\nexit %d\n" % (answer, code))
+        assert run(tree, [game])[0] == expected
+    assert "BattlEye" in result(paths) and "loader message" not in result(paths)
+
+
+def test_old_settings_combining_injection_and_frame_generation(setup):
+    tree, paths, pkg, game = setup
+    conf(paths, pkg, require=True, inject=True, fg=3)
+    rc, out, err = run(tree, [game])
+    assert rc == 1 and not out and "cannot run together" in err and result(paths).startswith("refused:")
+
+
 def test_frame_generation_only(setup):
     tree, paths, pkg, game = setup
     conf(paths, pkg, require=True, xmx=False, fg=3, fsr_xess=True)
