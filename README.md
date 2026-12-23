@@ -128,8 +128,9 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    `nvapi64.dll` with it); for a DirectX 11 game `Dx11Upscaler=xess` and xess-xmx-linux's D3D11 bridge
    as `libxess_dx11.dll`. What a game gets comes from a short list of known games (God of War: fakenvapi,
    DX11, no spoofing) or from its executable (`NVSDK_NGX_D3D11/D3D12_Init`, `sl.interposer.dll`,
-   `nvapi64.dll`). GPU spoofing (`[Spoofing] Dxgi=true`) only when switched on in Advanced, for games
-   that hide DLSS from Intel GPUs. The launch wrapper in the launch options sets
+   `nvapi64.dll`). GPU spoofing (`[Spoofing] Dxgi=true`) defaults to on for Horizon Zero Dawn, which
+   hides DLSS without it, and off otherwise. Changing the executable, spoofing or OptiPatcher in
+   Advanced reapplies the settings without changing Proton. The launch wrapper in the launch options sets
    `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
    options stay):
    `VK_DRIVER_FILES=<icd> intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=<file> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.

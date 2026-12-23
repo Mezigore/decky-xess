@@ -25,6 +25,11 @@ UPSCALER_DLLS = {
     "ffx_fsr3upscaler_x64.dll": ("fsr", "FSR 3 upscaler"),
 }
 
+# Super-resolution inputs only. The loader, frame generation and ray reconstruction are not upscalers.
+FSR_INPUTS = {"amd_fidelityfx_dx12.dll", "amd_fidelityfx_vk.dll", "amd_fidelityfx_upscaler_dx12.dll",
+              "ffx_fsr2_api_x64.dll", "ffx_fsr2_api_dx12_x64.dll", "ffx_fsr2_api_vk_x64.dll",
+              "ffx_fsr3upscaler_x64.dll"}
+
 # signs of an anti-cheat in the game folder: folder names and file names, lower case
 ANTICHEAT = [
     ("EasyAntiCheat", {"easyanticheat", "easyanticheat_eos"},

@@ -187,11 +187,32 @@ test("restart and global changes recheck running games and show restart errors",
 
 test("a changed selection after setup stops the game write", async () => {
   let selected = 1;
-  const api = { setupTools: async () => { selected = 2; return {}; } };
+  const api = { checkInject: async () => ({}), setupTools: async () => { selected = 2; return {}; } };
   const flows = createFlows(api, steam(), yes, idle, () => {
     if (selected !== game.appid) throw new Error("selection changed");
   });
-  await assert.rejects(flows.injectOn(game, 0, false, false), /selection changed/);
+  const injection = { selected: { dir: "", exe: "game.exe" }, tools: {} };
+  await assert.rejects(flows.injectOn({ ...game, injection }, false, false), /selection changed/);
+});
+
+test("check the exact game file before downloading and reconfigure without writing Steam settings", async () => {
+  const client = steam();
+  const calls = [];
+  const api = {
+    checkInject: async (_, options, opts) => { calls.push([options, opts]); return { error: "Conflict" }; },
+    setupTools: async () => assert.fail("unexpected download"),
+    reconfigureInject: async (_, opts) => { calls.push(opts); return {}; },
+  };
+  const flows = createFlows(api, client, yes, idle);
+  const injection = { selected: { dir: "bin", exe: "game.exe", stamp: "10:1" }, tools: {} };
+  const choice = { exe_dir: "bin", exe: "game.exe", stamp: "10:1" };
+  await assert.rejects(flows.injectOn({ ...game, injection }, true, false), /Conflict/);
+  await flows.reconfigure(1, choice, false, true);
+  assert.deepEqual(calls, [
+    ["wrapped", { ...choice, optipatcher: true, spoof: false, compat_tool: "experimental" }],
+    { ...choice, optipatcher: false, spoof: true, compat_tool: "experimental", launch_options: "wrapped" },
+  ]);
+  assert.deepEqual(client.writes, []);
 });
 
 test("per-game XMX uses the tool Steam currently has selected", async () => {

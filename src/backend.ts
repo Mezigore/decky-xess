@@ -34,7 +34,7 @@ export interface IcdInfo {
 }
 
 export interface LastRun {
-  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused";
+  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused" | "not_used" | "dlss_hidden";
   text: string;
   start_text: string | null;
   canary_text: string | null;
@@ -49,6 +49,7 @@ export interface GameSettings {
   xess_latest: boolean;
   inject: boolean;
   inject_dir: string;
+  inject_exe: string;
   optipatcher: boolean;
   overlay: boolean;
   spoof: boolean;
@@ -69,6 +70,8 @@ export interface Report {
   proton?: { version?: string; dir?: string; name?: string; configured?: string | null };
   files?: { dlls: DllInfo[]; anticheat: { name: string; path: string }[]; optiscaler: string[] };
   xess_latest?: { allowed: boolean; reason: string; version: string | null };
+  xess_target?: string;
+  xess_needs_dx12?: boolean;
   package?: {
     dir: string | null;
     present: boolean;
@@ -120,7 +123,7 @@ export interface PluginSettings {
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
 export const gameReport = callable<
-  [appid: number, launchOptions: string, running: boolean, compatTool: string | null],
+  [appid: number, launchOptions: string, running: boolean, compatTool: string | null, choice?: ExeChoice],
   Report
 >("game_report");
 export const rememberCompatTool = callable<[appid: number, previous: string, current: string], Result>(
@@ -212,9 +215,14 @@ export interface GlobalStatus extends GlobalState, Result {
   package: { present: boolean; ready: boolean; version: string | null; dir: string | null };
 }
 
+export interface Candidate { dir: string; exe: string; stamp: string }
+export interface ExeChoice { exe_dir: string; exe: string; stamp: string }
+export interface InjectOptions extends ExeChoice { optipatcher: boolean; spoof?: boolean; compat_tool: string }
+
 export interface Injection {
   tools: Tools;
-  candidates: { dir: string; exe: string; size: number; shipping: boolean }[];
+  candidates: Candidate[];
+  selected: Candidate | null;
   plan: { exe: string; api: string; profile: boolean; note: string | null; fakenvapi: boolean; spoof: boolean } | null;
   dir: string | null;
   optipatcher_listed: boolean;
@@ -241,8 +249,12 @@ export interface RunResult extends Result {
 }
 
 export const setupTools = callable<[], Tools & Result>("setup_tools");
+export const checkInject = callable<[appid: number, launchOptions: string, opts: InjectOptions], Result>("check_inject");
+export const reconfigureInject = callable<
+  [appid: number, opts: InjectOptions & { launch_options: string }], Result
+>("reconfigure_inject");
 export const enableInject = callable<
-  [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean; compat_tool?: string | null }, running: boolean],
+  [appid: number, launchOptions: string, opts: InjectOptions, running: boolean],
   EnableResult
 >("enable_inject");
 export const disableInject = callable<[appid: number, launchOptions: string, running: boolean, currentTool: string], EnableResult>(

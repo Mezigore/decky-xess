@@ -10,7 +10,7 @@ from .package import Paths
 from .sysutil import atomic_write
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
-DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "",
+DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "", "inject_exe": "",
                     "optipatcher": False, "overlay": False, "spoof": False, "fsr_xess": False, "install_path": ""}
 
 
@@ -82,6 +82,7 @@ def check_settings(settings: Dict) -> Dict:
     out["xess_latest"] = bool(settings.get("xess_latest", False))
     out["inject"] = bool(settings.get("inject", False))
     out["inject_dir"] = str(settings.get("inject_dir") or "")
+    out["inject_exe"] = str(settings.get("inject_exe") or "")
     out["install_path"] = str(settings.get("install_path") or "")
     out["optipatcher"] = bool(settings.get("optipatcher", False))
     out["overlay"] = bool(settings.get("overlay", False))

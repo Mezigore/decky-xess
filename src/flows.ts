@@ -1,5 +1,5 @@
 import type {
-  Dependent, DisableResult, GameRestore, GlobalChange, GlobalStatus, Report, Result,
+  Dependent, DisableResult, ExeChoice, GameRestore, GlobalChange, GlobalStatus, Report, Result,
   SteamRestore, SteamValues, UninstalledGame,
 } from "./backend";
 
@@ -8,7 +8,7 @@ type Backend = Pick<typeof import("./backend"),
   | "leftoverSize" | "forgetUninstalled" | "removeEverythingPlan" | "removeEverythingFinish"
   | "enableGame" | "disableGame" | "enableInject" | "disableInject" | "setFrameGeneration" | "setOverlay"
   | "updateGameSettings" | "dependents" | "globalEnable" | "globalDisable" | "restartGameMode"
-  | "setupTools" | "setupPackage" | "removePackage"
+  | "setupTools" | "setupPackage" | "removePackage" | "checkInject" | "reconfigureInject"
 >;
 type Steam = Pick<typeof import("./steam"),
   "readLaunchOptions" | "writeLaunchOptions" | "readCompatTool" | "writeCompatTool"
@@ -110,17 +110,32 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     return "Off.";
   }
 
-  async function injectOn(r: Report, exeDir: number, patcher: boolean, spoof: boolean) {
+  async function injectOn(r: Report, patcher: boolean, spoof: boolean) {
     const id = r.appid;
     requireClosed(id);
-    if (!r.injection?.tools.optiscaler) checked(await api.setupTools());
-    const current = await options(id);
-    const proton = await tool(id);
+    const c = r.injection?.selected;
+    if (!c) throw new Error("Choose the game executable in Advanced.");
+    const opts = { exe_dir: c.dir, exe: c.exe, stamp: c.stamp, optipatcher: patcher, spoof };
+    let current = await options(id);
+    let proton = await tool(id);
+    if (!r.injection?.tools.optiscaler) {
+      checked(await api.checkInject(id, current, { ...opts, compat_tool: proton }));
+      requireClosed(id);
+      checked(await api.setupTools());
+      current = await options(id);
+      proton = await tool(id);
+    }
     requireClosed(id);
-    await writeAndConfirm(id, await api.enableInject(id, current, {
-      exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher, spoof, compat_tool: proton,
-    }, false));
+    await writeAndConfirm(id, await api.enableInject(id, current, { ...opts, compat_tool: proton }, false));
     return "On. Choose DLSS or FSR in the game's menu to use XeSS.";
+  }
+
+  async function reconfigure(id: number, choice: ExeChoice, optipatcher: boolean, spoof?: boolean) {
+    const launch_options = await options(id);
+    const compat_tool = await tool(id);
+    requireClosed(id);
+    checked(await api.reconfigureInject(id, { ...choice, optipatcher, spoof, launch_options, compat_tool }));
+    return "OptiScaler settings saved.";
   }
 
   async function overlay(id: number, on: boolean) {
@@ -304,7 +319,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
   }
 
   return {
-    writeAndConfirm, retry, undoPending, useExperimental, restoreProton, injectOn, injectOff, overlay,
+    writeAndConfirm, retry, undoPending, useExperimental, restoreProton, injectOn, injectOff, reconfigure, overlay,
     frameGeneration, saveLatest, gameOn, globalOn, xmxOff, restart, removePackage, forget, removeEverything,
   };
 }

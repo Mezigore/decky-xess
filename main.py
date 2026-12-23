@@ -52,9 +52,10 @@ class Plugin:
     async def list_games(self):
         return await self._bg(report.list_games, self.ctx)
 
-    async def game_report(self, appid: int, launch_options: str, running: bool = False, compat_tool: str = None):
+    async def game_report(self, appid: int, launch_options: str, running: bool = False, compat_tool: str = None,
+                          choice: dict = None):
         return await self._bg(report.game_report, self.ctx, appid, launch_options or "", bool(running),
-                              compat_tool or None)
+                              compat_tool or None, choice)
 
     async def remember_compat_tool(self, appid: int, previous: str, current: str):
         return await self._bg(games.remember_compat, self.ctx, appid, previous or "", current or "",
@@ -134,6 +135,12 @@ class Plugin:
 
     async def setup_tools(self):
         return await self._bg(games.setup_tools, self.ctx, operation="setup_tools")
+
+    async def check_inject(self, appid: int, launch_options: str, opts: dict):
+        return await self._bg(games.check_inject, self.ctx, appid, launch_options, opts)
+
+    async def reconfigure_inject(self, appid: int, opts: dict):
+        return await self._bg(games.reconfigure_inject, self.ctx, appid, opts, operation="reconfigure_inject")
 
     async def enable_inject(self, appid: int, launch_options: str, opts: dict, running: bool = False):
         return await self._bg(games.enable_inject, self.ctx, appid, launch_options or "", opts or {}, WRAPPER_SRC,

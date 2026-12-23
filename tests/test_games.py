@@ -1,5 +1,6 @@
 import os
 import time
+from pathlib import Path
 
 import pytest
 
@@ -144,6 +145,84 @@ def test_failed_injection_undo_only_new_actions(ctx, tree, tmp_path, monkeypatch
     assert not os.path.exists(os.path.join(d, "OptiScaler.ini"))
     assert installer.Manifest(ctx.paths.manifest).actions == before
     assert state.read_conf(state.conf_path(ctx.paths, 1182900))["INJECT"] == "0"
+
+
+@pytest.fixture
+def injected(ctx, tree, tmp_path):
+    from test_optiscaler import plague, tools
+    tools(tree, tmp_path)
+    root = Path(plague(tree))
+    (root / "x64/HorizonZeroDawn.exe").write_bytes(b"MZ")
+    (root / "x64/GoW.exe").write_bytes(b"MZ")
+    (root / "Other.exe").write_bytes(b"MZ")
+    bridge = Path(ctx.paths.pkg_dir()) / "dx11bridge/libxess_dx11.dll"
+    bridge.parent.mkdir()
+    bridge.write_bytes(b"bridge")
+    on = games.enable(ctx, 1182900, "-keep", {}, WRAPPER)
+    games.confirm(ctx, 1182900, on["options"])
+    games.remember_compat(ctx, 1182900, "proton_11", "proton_experimental")
+    opts = {"exe_dir": "x64", "exe": "HorizonZeroDawn.exe"}
+    r = report.game_report(ctx, 1182900, on["options"], choice=opts)
+    assert r["injection"]["plan"]["spoof"] and r["injection"]["plan"]["api"] == "dx12"
+    opts["stamp"] = r["injection"]["selected"]["stamp"]
+    games.check_inject(ctx, 1182900, on["options"], opts)
+    games.enable_inject(ctx, 1182900, on["options"], opts, WRAPPER)
+    return root
+
+
+def test_reconfigure_executable_and_options_in_place(ctx, injected):
+    d = injected / "x64"
+    ini = d / "OptiScaler.ini"
+    prev = state.load_game(ctx.paths, 1182900)
+    assert "Dxgi=true" in ini.read_text() and (d / "plugins/OptiPatcher.asi").exists()
+    ini.write_text(ini.read_text() + "\n; from the menu\n")
+    games.reconfigure_inject(ctx, 1182900, {"spoof": False, "optipatcher": False})
+    assert "Dxgi=false" in ini.read_text() and "LoadAsiPlugins=false" in ini.read_text()
+    assert "from the menu" in ini.read_text() and not (d / "plugins").exists()
+    games.reconfigure_inject(ctx, 1182900, {"exe_dir": "x64", "exe": "GoW.exe"})
+    assert "Dx11Upscaler=xess" in ini.read_text() and (d / "libxess_dx11.dll").exists()
+    r = report.game_report(ctx, 1182900, prev["options"]["applied"])
+    assert r["injection"]["selected"]["exe"] == "GoW.exe" and r["injection"]["plan"]["api"] == "dx11"
+    games.reconfigure_inject(ctx, 1182900, {"exe_dir": "x64", "exe": "APlagueTaleRequiem_x64.exe"})
+    assert not (d / "libxess_dx11.dll").exists() and not (d / "fakenvapi.dll").exists()
+    games.reconfigure_inject(ctx, 1182900, {"exe_dir": "", "exe": "Other.exe", "optipatcher": True})
+    assert not ini.exists() and not (d / "dxgi.dll").exists() and (injected / "plugins/OptiPatcher.asi").exists()
+    after = state.load_game(ctx.paths, 1182900)
+    assert after["settings"]["inject"] and after["settings"]["inject_dir"] == str(injected)
+    assert after["options"] == prev["options"] and after["compat"] == prev["compat"]
+    games.disable_inject(ctx, 1182900, prev["options"]["applied"])
+    assert not (injected / "dxgi.dll").exists() and not (injected / "plugins").exists()
+
+
+@pytest.mark.parametrize("opts", [{"exe_dir": "", "exe": "Other.exe"}, {"spoof": False, "optipatcher": False}])
+def test_reconfigure_rollback(ctx, injected, monkeypatch, opts):
+    def snapshot():
+        return ({str(p): p.read_bytes() for p in injected.rglob("*") if p.is_file()},
+                state.load_game(ctx.paths, 1182900), state.read_conf(state.conf_path(ctx.paths, 1182900)),
+                installer.Manifest(ctx.paths.manifest).actions)
+    before = snapshot()
+
+    def fail(*args):
+        raise OSError("save failed")
+
+    monkeypatch.setattr(state, "save_game", fail)
+    with pytest.raises(games.WriteRefused, match="save failed"):
+        games.reconfigure_inject(ctx, 1182900, opts)
+    assert snapshot() == before
+
+
+def test_enable_refuses_a_stale_executable(ctx, tree):
+    from test_optiscaler import plague
+    d = Path(plague(tree))
+    on = games.enable(ctx, 1182900, "", {}, WRAPPER)
+    games.confirm(ctx, 1182900, on["options"])
+    c = report.game_report(ctx, 1182900, "")["injection"]["selected"]
+    opts = {"exe_dir": c["dir"], "exe": c["exe"], "stamp": c["stamp"]}
+    (d / c["dir"] / c["exe"]).write_bytes(b"updated")
+    for choice in (opts, {"exe_dir": "x64"}, {"exe_dir": "x64", "exe": "Gone.exe"}):
+        with pytest.raises(games.WriteRefused, match="executable changed"):
+            games.enable_inject(ctx, 1182900, on["options"], choice, WRAPPER)
+    assert not (d / "x64/dxgi.dll").exists()
 
 
 def test_save_failure_restores_conf_and_shims(ctx, tree, monkeypatch):

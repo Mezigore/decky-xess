@@ -35,11 +35,11 @@ def _intel_first64(icds: List[Dict]) -> List[str]:
 
 
 def _game(ctx: report.Context, appid: int, launch_options: str, running: bool,
-          compat_tool: Optional[str] = None) -> Dict:
+          compat_tool: Optional[str] = None, choice: Optional[Dict] = None) -> Dict:
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
-    rep = report.game_report(ctx, appid, launch_options, False, compat_tool)
+    rep = report.game_report(ctx, appid, launch_options, False, compat_tool, choice)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
     return rep
@@ -370,10 +370,8 @@ def xmx_available(ctx: report.Context, st: Dict) -> Optional[str]:
     return "XMX is not on: switch on \"XMX for every game\" (or XMX for this game) first"
 
 
-@locked
-def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
-                  running: bool = False) -> Dict:
-    rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"))
+def _plan_inject(ctx, appid, launch_options, opts, running=False):
+    rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"), opts)
     _check_anticheat(rep, "DLL injection")
     st = state.load_game(ctx.paths, appid)
     if st["settings"]["fg"]:
@@ -385,27 +383,76 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
         raise WriteRefused("XeSS on XMX is not available with this game's driver: " + rep["support"]["reason"])
     if rep.get("proton_hides_intel"):
         raise WriteRefused(report.PROTON_HIDES)
-    cands = optiscaler.exe_candidates(rep["install_path"])
-    exe_dir = opts.get("exe_dir")
-    if exe_dir is None:
-        if not cands:
-            raise WriteRefused("no game executable found in %s" % rep["install_path"])
-        exe_dir = cands[0]["dir"]
-    optipatcher = bool(opts.get("optipatcher", int(appid) in optiscaler.OPTIPATCHER_GAMES))
-    exe = next((os.path.join(rep["install_path"], c["dir"], c["exe"]) for c in cands if c["dir"] == exe_dir), "")
-    plan = optiscaler.plan_for(exe, int(appid), opts.get("spoof"))
+    inj = rep["injection"]
+    c = inj["selected"]
+    if not c:
+        raise WriteRefused("The game executable changed. Choose it again in Advanced.")
+    if not rep["has_dlss_fsr"]:
+        raise WriteRefused("No DLSS or FSR upscaler found for this game.")
+    if inj["other"]:
+        raise WriteRefused("Another tool is already in the game folder: " + ", ".join(inj["other"]))
+    plan = inj["plan"]
+    old = st["settings"]
+    same = old["inject"] and c["exe"] == old["inject_exe"] and os.path.realpath(
+        os.path.join(rep["install_path"], c["dir"])) == old["inject_dir"]
+    plan["spoof"] = bool(opts.get("spoof", old["spoof"] if same else plan["spoof"]))
+    patcher = bool(opts.get("optipatcher", old["optipatcher"] if old["inject"] else inj["optipatcher_listed"]))
     bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
+    if plan["dx11"] and not os.path.isfile(bridge):
+        raise WriteRefused("DirectX 11 support is missing. Set up xess-xmx-linux in Advanced.")
+    s = state.check_settings(dict(old, inject=True, inject_exe=c["exe"], optipatcher=patcher,
+                                  install_path=rep["install_path"], spoof=plan["spoof"], fsr_xess=False))
+    return st, s, rep, (ctx.paths, appid, rep["install_path"], c["dir"], rep["files"]["anticheat"], patcher), plan, bridge
+
+
+@locked
+def check_inject(ctx, appid, launch_options, opts):
+    """Check the same selection, conflicts and Steam edit before fetching tools. Recheck after the download."""
+    st, _, rep, *_ = _plan_inject(ctx, appid, launch_options, opts)
+    if rep["global"]["restart_needed"]:
+        raise WriteRefused("Restart Game Mode first.")
+    if not rep["proton_files"] or not rep["prefix_files"]:
+        raise WriteRefused("Start the game once with Proton first.")
+    if state.pending_options(st):
+        raise WriteRefused("Launch options not confirmed. Retry first.")
+    _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(st["settings"]["xmx"]))
+    return {"ok": True}
+
+
+@locked
+def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
+                  running: bool = False) -> Dict:
+    st, s, rep, args, plan, bridge = _plan_inject(ctx, appid, launch_options, opts, running)
+    if st["settings"]["inject"]:
+        raise WriteRefused("Already on. Change the game settings in Advanced.")
     out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(st["settings"]["xmx"]))
     with _file_changes(ctx, appid) as m:
         globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-        res = optiscaler.inject(ctx.paths, appid, rep["install_path"], exe_dir, rep["files"]["anticheat"],
-                                optipatcher, m, plan, bridge)
-        s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
-                                      install_path=rep["install_path"], spoof=plan["spoof"], fsr_xess=False))
+        res = optiscaler.inject(*args, m, plan, bridge)
+        s["inject_dir"] = res["dir"]
         installer.install_wrapper(wrapper_src, ctx.paths)
         _save_switch(ctx, st, s)
     return dict(out, notes=["OptiScaler %s in %s: %s" % (optiscaler.OPTISCALER["version"], res["dir"],
                                                          ", ".join(res["files"]))])
+
+
+@locked
+def reconfigure_inject(ctx: report.Context, appid: int, opts: Dict) -> Dict:
+    """Change only OptiScaler and its settings. Steam's launch options and Proton choice stay in place."""
+    st, s, rep, args, plan, bridge = _plan_inject(ctx, appid, opts.get("launch_options", ""), opts, opts.get("running"))
+    old = st["settings"]
+    if not old["inject"] or state.pending_options(st):
+        raise WriteRefused("Finish switching on XeSS in place of DLSS/FSR first.")
+    with _file_changes(ctx, appid) as m:
+        _check_libraries(ctx, m.scoped(optiscaler.scope(appid)))
+        if optiscaler.injected_dir(m, appid) != old["inject_dir"]:
+            raise WriteRefused("OptiScaler's folder changed. Check the game files first.")
+        with optiscaler.editing(m, appid, old["inject_dir"]):
+            res = optiscaler.inject(*args, m, plan, bridge, previous_exe=old["inject_exe"])
+            s["inject_dir"] = res["dir"]
+            optiscaler.prune(m, appid, res["dir"], plan, s["optipatcher"])
+            _save_switch(ctx, st, s)
+    return {"ok": True}
 
 
 @locked
@@ -442,7 +489,7 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     compat = st.get("compat")
-    st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
+    st["settings"].update(inject=False, inject_dir="", inject_exe="", optipatcher=False, spoof=False)
     res = _off_edit(st, st["settings"], launch_options)
     manifest = installer.Manifest(ctx.paths.manifest)
     _check_libraries(ctx, manifest.scoped(optiscaler.scope(appid)))
@@ -577,11 +624,9 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     status, text = lr["status"], lr["text"]
     if rep["settings"].get("inject") and status == "no_canary" and opti.get("log") and \
             opti.get("mtime", 0) >= start and not opti.get("upscaler"):
-        # OptiScaler logs each session: no upscaler created means the game's menu had no DLSS/FSR on, or the game
-        # never loaded DLSS (no NVSDK_NGX_*_Init): it hides DLSS on this GPU
-        if not opti.get("ngx_init"):
-            status, text = "dlss_hidden", ("the game did not load DLSS: it hides DLSS on this GPU (vendor lock); "
-                                           "GPU spoofing in Advanced may show it")
+        # No NGX call alone is normal in an FSR game. Even in a DLSS-only game a vendor lock is a possibility.
+        if not opti.get("ngx_init") and rep["dlss_evidence"] and not rep["has_fsr"]:
+            status, text = "dlss_hidden", "The game may hide DLSS on this GPU. Try GPU spoofing in Advanced."
         else:
             status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
     # the XMX check alone also passes in a run that loads XeSS without upscaling with it; OptiScaler's log of this

@@ -11,11 +11,13 @@ Every file goes into the manifest, so undo removes exactly what was added and pu
 import os
 import re
 import shutil
+import tempfile
+from contextlib import contextmanager
 from typing import Dict, List, Optional
 
 from . import installer, pe
 from .package import Paths
-from .sysutil import run
+from .sysutil import atomic_write, run, sha256_file
 
 OPTISCALER = {
     "name": "OptiScaler",
@@ -120,13 +122,16 @@ def exe_candidates(install_path: str, max_depth: int = 6) -> List[Dict]:
                 continue
             p = os.path.join(root, f)
             try:
-                size = os.path.getsize(p)
+                if os.path.islink(p):
+                    continue
+                st = os.stat(p)
             except OSError:
                 continue
             rel = os.path.relpath(root, install_path)
-            out.append({"dir": "" if rel == "." else rel, "exe": f, "size": size,
+            out.append({"dir": "" if rel == "." else rel, "exe": f, "size": st.st_size,
+                        "stamp": "%d:%d" % (st.st_size, st.st_mtime_ns),
                         "shipping": f.lower().endswith("-win64-shipping.exe")})
-    out.sort(key=lambda c: (not c["shipping"], -c["size"], c["dir"]))
+    out.sort(key=lambda c: (not c["shipping"], -c["size"], c["dir"], c["exe"]))
     return out
 
 
@@ -186,7 +191,7 @@ def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = 
 
 # What a game needs, by its executable's lower-case name. fakenvapi: OptiScaler 0.9.5 answers the game's nvapi64.dll
 # with the fakenvapi.dll next to it (games ask NVAPI whether DLSS is there); spoof: GPU spoofing ([Spoofing]
-# Dxgi=true) shows DLSS in games that hide it from other vendors (never by default; foliage flicker was reported
+# Dxgi=true) shows DLSS in games that hide it from other vendors (only on by default for Horizon; flicker reported
 # for Horizon Zero Dawn on AMD and Intel, OptiScaler issue #38).
 PROFILES = {
     "gow.exe": {"fakenvapi": True, "spoof": False, "api": "dx11",
@@ -194,8 +199,7 @@ PROFILES = {
     # tested 2026-12-20 (exe 1.0.11.14): with fakenvapi and Dxgi=false the game never initialised DLSS; with
     # Dxgi=true it offered DLSS and OptiScaler created XeSS
     "horizonzerodawn.exe": {"fakenvapi": True, "spoof": True, "api": "dx12",
-                            "note": "Horizon Zero Dawn: DLSS shows only with GPU spoofing; foliage flicker was "
-                                    "reported on AMD and Intel (OptiScaler issue #38)"},
+                            "note": "Horizon Zero Dawn needs it: DLSS shows only with spoofing. Foliage may flicker."},
     # FSR 2 linked into the executable, which exports its API (ffxFsr2ContextCreate ...): OptiScaler's FSR 2
     # inputs find it there; its wiki page: XeSS needs auto exposure, Dxgi=false on Intel
     "thecallistoprotocol-win64-shipping.exe": {"ini": [("InitFlags", "AutoExposure", "true")],
@@ -204,6 +208,7 @@ PROFILES = {
 }
 
 _NEEDLES = {
+    "ngx": b"NVSDK_NGX",
     "ngx_d3d11": b"NVSDK_NGX_D3D11_Init",
     "ngx_d3d12": b"NVSDK_NGX_D3D12_Init",
     "streamline": b"sl.interposer.dll",
@@ -223,7 +228,7 @@ def scan_exe(path: str, limit: int = 512 << 20) -> Dict[str, bool]:
     """Which of _NEEDLES the executable holds (its imports and strings), in one pass; kept per file version."""
     try:
         st = os.stat(path)
-        key = (path, st.st_size, st.st_mtime)
+        key = (path, st.st_size, st.st_mtime_ns)
     except OSError:
         key = None
     if key in _scan_cache:
@@ -289,9 +294,64 @@ def foreign(game_dir: str, ours: List[str]) -> List[str]:
     return sorted(found)
 
 
+@contextmanager
+def editing(m: installer.Manifest, appid: int, old_dir: str):
+    """The normal setup rollback covers additions. Also cover edits and removals, including restored originals.
+    Writes and undo replace or unlink files, so links keep the old bytes without copying the DLLs or logs."""
+    sc = scope(appid)
+    before = list(m.actions)
+    with tempfile.TemporaryDirectory(dir=old_dir, prefix=".decky-xess-") as tmp:
+        saved = {}
+        dirs = []
+        for a in m.scoped(sc):
+            path = a["path"]
+            if a["kind"] == "mkdir":
+                if os.path.isdir(path):
+                    dirs.append(path)
+                continue
+            if not a.get("owned") and os.path.isfile(path) and sha256_file(path) != a["sha256"]:
+                raise installer.SetupError("Game files changed. Switch off XeSS in place of DLSS/FSR first.")
+            for p in (path, a.get("backup")):
+                if not p:
+                    continue
+                if not os.path.isfile(p):
+                    if p != path:
+                        raise installer.SetupError("Missing original: " + p)
+                    saved[p] = None
+                    continue
+                saved[p] = os.path.join(tmp, str(len(saved)))
+                os.link(p, saved[p])
+        try:
+            yield
+        except Exception:
+            installer.undo(m, sc, match=lambda a: a["path"] not in saved and a["path"] not in dirs, rollback=True)
+            for d in dirs:
+                os.makedirs(d, exist_ok=True)
+            for path, copy in saved.items():
+                if copy:
+                    os.replace(copy, path)
+                elif os.path.isfile(path):
+                    os.unlink(path)
+            m.actions = before
+            m.save()
+            raise
+
+
+def prune(m, appid, dest, plan, patcher):
+    """Undo only files no longer in the plan. In particular, restore any original D3D11 bridge."""
+    keep = {"dxgi.dll", "OptiScaler.ini", "OptiScaler.log", "libxess.dll"}
+    if plan["dx11"]:
+        keep.add("libxess_dx11.dll")
+    if plan["fakenvapi"]:
+        keep.update(("fakenvapi.dll", "fakenvapi.ini", "fakenvapi.log"))
+    if patcher:
+        keep.update(("plugins", "plugins/OptiPatcher.asi"))
+    installer.undo(m, scope(appid), match=lambda a: os.path.relpath(a["path"], dest) not in keep)
+
+
 def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat: List[Dict],
            optipatcher: bool, m: installer.Manifest, plan: Optional[Dict] = None,
-           bridge: Optional[str] = None) -> Dict:
+           bridge: Optional[str] = None, previous_exe: Optional[str] = None) -> Dict:
     """plan: plan_for()'s fakenvapi, dx11 and spoof; bridge: xess-xmx-linux's dx11bridge/libxess_dx11.dll."""
     plan = plan or {}
     sc = scope(appid)
@@ -299,7 +359,7 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
         raise installer.SetupError("anti-cheat found (%s): no DLL injection in this game"
                                    % ", ".join(a["name"] for a in anticheat))
     d = os.path.realpath(os.path.join(install_path, exe_dir))
-    if not d.startswith(os.path.realpath(install_path)) or not os.path.isdir(d):
+    if os.path.commonpath([d, os.path.realpath(install_path)]) != os.path.realpath(install_path) or not os.path.isdir(d):
         raise installer.SetupError("game folder %r not found" % exe_dir)
     tools = tools_state(paths)
     if optipatcher and not tools["optipatcher"]:
@@ -317,11 +377,22 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     done = []
     installer.put_file(os.path.join(src, "OptiScaler.dll"), os.path.join(d, "dxgi.dll"), sc, m)
     done.append("dxgi.dll")
-    with open(os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
-        ini = ini_for(f.read(), optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")), plan.get("ini"))
     ini_path = os.path.join(d, "OptiScaler.ini")
-    if ini_path not in ours or not os.path.isfile(ini_path):
+    existing = ini_path in ours and os.path.isfile(ini_path)
+    with open(ini_path if existing else os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    if existing and previous_exe is not None and previous_exe.lower() != plan["exe"]:
+        # Drop the previous profile's overrides, keeping unrelated in-game menu choices.
+        for section, key, _ in PROFILES.get(previous_exe.lower(), {}).get("ini", []):
+            text = set_ini(text, section, key, "auto")
+        if not plan.get("dx11"):
+            text = set_ini(text, "Upscalers", "Dx11Upscaler", "auto")
+    ini = ini_for(text, optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")), plan.get("ini"))
+    if not existing:
         installer.put_text(ini, ini_path, sc, m)
+    elif previous_exe is not None:
+        atomic_write(ini_path, ini)
+        m.add({"kind": "create", "scope": sc, "path": ini_path, "sha256": sha256_file(ini_path), "owned": True})
     done.append("OptiScaler.ini" + (" (Dx11Upscaler=xess)" if plan.get("dx11") else "") +
                 (" (GPU spoofing on)" if plan.get("spoof") else ""))
     lib = os.path.join(d, "libxess.dll")

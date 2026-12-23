@@ -183,21 +183,38 @@ def test_summary_names_a_proton_that_hides_intel(tree):
     assert rep["summary"]["text"] in (report.PROTON_HIDES, "Restart Game Mode to switch XMX on")
 
 
-def test_dx12_hint_for_a_game_that_also_runs_dx11(tree):
+def test_dx12_hint_only_for_games_with_a_switch(tree, monkeypatch):
     sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
     ctx = ctx_for(tree, sysicd)
     x64 = os.path.join(tree.common, "Cyberpunk 2077", "bin", "x64")
     exe = os.path.join(x64, "Cyberpunk2077.exe")
     with open(exe, "wb") as f:      # imports both, as Shadow of the Tomb Raider's SOTTR.exe
         f.write(b"MZ" + b"\0" * 64 + b"D3D11CreateDevice\0D3D12CreateDevice\0")
-    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is True
+    game = report.steam.find_game(ctx.steam_root, 1091500)
+    monkeypatch.setattr(report.steam, "find_game", lambda *_: game)
+    assert report.game_report(ctx, 750920, "")["xess_needs_dx12"] is True  # Shadow of the Tomb Raider
+    assert report.game_report(ctx, 2124490, "")["xess_needs_dx12"] is False  # Silent Hill 2
     with open(os.path.join(x64, "libxess_dx11.dll"), "wb") as f:
         f.write(b"MZ")
-    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is False
-    os.unlink(os.path.join(x64, "libxess_dx11.dll"))
-    with open(exe, "wb") as f:      # DX12 only
-        f.write(b"MZ" + b"\0" * 80 + b"D3D12CreateDevice\0")
-    assert report.game_report(ctx, 1091500, "")["xess_needs_dx12"] is False
+    assert report.game_report(ctx, 750920, "")["xess_needs_dx12"] is False
+
+
+def test_auxiliary_libraries_are_not_upscalers(tree):
+    ctx = ctx_for(tree, main_icd(tree))
+    folder = os.path.join(tree.common, "APlagueTaleRequiem", "x64")
+    for name in os.listdir(folder):
+        os.unlink(os.path.join(folder, name))
+    for name in ("nvngx_dlssg.dll", "nvngx_dlssd.dll", "libxell.dll", "libxess_fg.dll",
+                 "amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll"):
+        open(os.path.join(folder, name), "w").close()
+    exe = os.path.join(folder, "game.exe")
+    with open(exe, "wb") as f:
+        f.write(b"NVSDK_NGX_D3D12_Init")
+    r = report.game_report(ctx, 1182900, "")
+    assert not r["has_dlss_fsr"] and not r["has_xess"] and r["dlss_evidence"]
+    with open(exe, "ab") as f:
+        f.write(b"ffxFsr2ContextCreate")
+    assert report.game_report(ctx, 1182900, "")["has_dlss_fsr"]
 
 
 def test_summary_wording_and_hint():

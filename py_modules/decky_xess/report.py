@@ -75,7 +75,7 @@ def xess_latest_check(files: Dict) -> Dict:
 
 
 def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
-                compat_tool: Optional[str] = None) -> Dict:
+                compat_tool: Optional[str] = None, choice: Optional[Dict] = None) -> Dict:
     """compat_tool: the compatibility tool Steam has set for the game now (the frontend reads it); it decides the
     Proton checks before the game has run with it (config_info names the Proton of the last run)."""
     appid = int(appid)
@@ -95,12 +95,20 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     mapping = steam.compat_tool_mapping(ctx.steam_root)
     rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
 
+    st = state.load_game(ctx.paths, appid)
+    candidates = optiscaler.exe_candidates(g["install_path"])
+    selected = _selected(g["install_path"], candidates, st["settings"], choice or {})
+    folder = os.path.join(g["install_path"], selected["dir"]) if selected else None
+    plan = optiscaler.plan_for(os.path.join(folder, selected["exe"]), appid) if selected else None
+    found = plan.pop("found") if plan else {}
     files = gamefiles.scan(g["install_path"])
-    if not any(d["family"] == "fsr" for d in files["dlls"]):
-        files["dlls"] += _exe_upscalers(g["install_path"])
+    names = {d["name"].lower() for d in files["dlls"]}
+    if not names & gamefiles.FSR_INPUTS and selected:
+        files["dlls"] += _exe_upscalers(selected, found)
     rep["files"] = files
     rep["fg"] = fg_route(files)
     rep["xess_latest"] = xess_latest_check(files)
+    rep["xess_target"] = XESS_LATEST_BELOW
 
     pkg = resolve_package(ctx, launch_options)
     pst = package.state(pkg["dir"])
@@ -134,7 +142,6 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     rep["prefix_files"] = shims.prefix_state(g["compatdata"]) if g["compatdata"] else None
 
-    st = state.load_game(ctx.paths, appid)
     rep["settings"] = st["settings"]
     rep["state_options"] = st.get("options")
     rep["pending_options"] = state.pending_options(st)
@@ -145,29 +152,34 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     injected = optiscaler.injected_dir(m, appid)
     rep["injection"] = {
         "tools": optiscaler.tools_state(ctx.paths),
-        "candidates": optiscaler.exe_candidates(g["install_path"])[:6],
-        "plan": _plan(g["install_path"], appid),
+        "candidates": candidates,
+        "selected": selected,
+        "plan": plan,
         "dir": injected,
         "optipatcher_listed": appid in optiscaler.OPTIPATCHER_GAMES,
-        "other": optiscaler.foreign(injected, [a["path"] for a in m.scoped(optiscaler.scope(appid))])
-        if injected else [],
+        "other": optiscaler.foreign(os.path.realpath(folder), [a["path"] for a in m.scoped(optiscaler.scope(appid))])
+        if folder else [],
         "log": optiscaler.log_summary(injected),
     }
-    fams = {d["family"] for d in files["dlls"]}
-    rep["has_dlss_fsr"] = bool(fams & {"dlss", "fsr"})
-    rep["has_xess"] = "xess" in fams
-    rep["xess_needs_dx12"] = _xess_needs_dx12(g["install_path"], files)
+    rep["has_fsr"] = bool(names & gamefiles.FSR_INPUTS or found.get("ffx_fsr2") or found.get("ffx_fsr3"))
+    rep["dlss_evidence"] = "nvngx_dlss.dll" in names or bool(found.get("ngx"))
+    rep["has_dlss_fsr"] = "nvngx_dlss.dll" in names or rep["has_fsr"]
+    rep["has_xess"] = bool(names & {"libxess.dll", "libxess_dx11.dll"})
+    # Shadow of the Tomb Raider offers a DX12 switch. Imports alone also matched Silent Hill 2, which doesn't.
+    rep["xess_needs_dx12"] = appid == 750920 and "libxess.dll" in names and "libxess_dx11.dll" not in names
     rep["summary"] = summary(rep)
     return rep
 
 
-def _plan(install_path: str, appid: int) -> Optional[Dict]:
-    c = optiscaler.exe_candidates(install_path)[:1]
-    if not c:
-        return None
-    p = optiscaler.plan_for(os.path.join(install_path, c[0]["dir"], c[0]["exe"]), appid)
-    p.pop("found", None)
-    return p
+def _selected(root, candidates, settings, choice):
+    if "exe_dir" in choice or "exe" in choice:
+        return next((c for c in candidates if c["dir"] == choice.get("exe_dir") and c["exe"] == choice.get("exe")
+                     and c["stamp"] == choice.get("stamp", c["stamp"])), None)
+    if settings["inject"]:
+        # Older records saved only the absolute folder.
+        return next((c for c in candidates if os.path.realpath(os.path.join(root, c["dir"])) == settings["inject_dir"]
+                     and (not settings["inject_exe"] or c["exe"] == settings["inject_exe"])), None)
+    return candidates[0] if candidates else None
 
 
 def fg_route(files: Dict) -> Dict:
@@ -186,33 +198,16 @@ def fg_route(files: Dict) -> Dict:
                                    "generation)"}
 
 
-def _exe_upscalers(install_path: str) -> List[Dict]:
+def _exe_upscalers(c: Dict, found: Dict) -> List[Dict]:
     """FSR 2/3 inside the game's executable (no FSR library in the folder; The Callisto Protocol), listed with the
     libraries so that the panel shows it and offers XeSS in its place."""
-    c = optiscaler.exe_candidates(install_path)[:1]
-    if not c:
-        return []
-    found = optiscaler.scan_exe(os.path.join(install_path, c[0]["dir"], c[0]["exe"]))
     out = []
     for k, label in (("ffx_fsr2", "FSR 2"), ("ffx_fsr3", "FSR 3")):
         if found.get(k):
-            out.append({"family": "fsr", "name": "%s in %s" % (label, c[0]["exe"]), "what": label + ", in the executable",
-                        "path": os.path.join(c[0]["dir"], c[0]["exe"]), "version": None, "product_version": None,
+            out.append({"family": "fsr", "name": "%s in %s" % (label, c["exe"]), "what": label + ", in the executable",
+                        "path": os.path.join(c["dir"], c["exe"]), "version": None, "product_version": None,
                         "in_exe": True})
     return out
-
-
-def _xess_needs_dx12(install_path: str, files: Dict) -> bool:
-    """The game ships XeSS for DX12 only (libxess.dll, no libxess_dx11.dll) but its executable can also run
-    DX11: its XeSS option is greyed out in DX11 (Shadow of the Tomb Raider starts in DX11 on this GPU)."""
-    names = {d["name"].lower() for d in files["dlls"]}
-    if "libxess.dll" not in names or "libxess_dx11.dll" in names:
-        return False
-    c = optiscaler.exe_candidates(install_path)[:1]
-    if not c:
-        return False
-    found = optiscaler.scan_exe(os.path.join(install_path, c[0]["dir"], c[0]["exe"]))
-    return found["d3d11"] and found["d3d12"]
 
 
 DX12_HINT = "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its " \

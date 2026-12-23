@@ -14,7 +14,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { FaMicrochip } from "react-icons/fa";
 
 import * as backend from "./backend";
-import type { DllInfo, GlobalStatus, Report } from "./backend";
+import type { Candidate, DllInfo, ExeChoice, GlobalStatus, Report } from "./backend";
 import { Confirm, Flows, createFlows } from "./flows";
 import { GlobalAdvanced } from "./global";
 import { Act, createOperations } from "./ops";
@@ -211,7 +211,6 @@ function MainSection(props: {
   running: string | null;
   flows: Flows;
   game: Flows;
-  exeDir: number;
   patcher: boolean;
   spoof: boolean;
   busy: string | null;
@@ -219,7 +218,7 @@ function MainSection(props: {
   status: string | null;
   act: Act;
 }) {
-  const { r, g, choice, running, flows, game, exeDir, patcher, spoof, busy, disabled, status, act } = props;
+  const { r, g, choice, running, flows, game, patcher, spoof, busy, disabled, status, act } = props;
   const sum = r?.found ? r.summary : null;
   const color = sum?.state === "active" || sum?.state === "ready" ? "#6bd66b"
     : sum?.state === "unverified" ? "#ffcb60" : sum?.state === "none" ? undefined : "#ff6b6b";
@@ -298,7 +297,7 @@ function MainSection(props: {
             checked={injectOn}
             disabled={disabled || !!r.pending_options || (!injectOn && !!injectWhy)}
             onChange={(on) => act(on ? "Setting up XeSS…" : "Switching off…", () =>
-              on ? game.injectOn(r, exeDir, patcher, spoof) : game.injectOff(r.appid))}
+              on ? game.injectOn(r, patcher, spoof) : game.injectOff(r.appid))}
           />
         </PanelSectionRow>
       )}
@@ -335,8 +334,7 @@ function MainSection(props: {
 function AdvancedGame(props: {
   r: Report;
   game: Flows;
-  exeDir: number;
-  setExeDir: (i: number) => void;
+  setExe: (choice: ExeChoice) => void;
   patcher: boolean;
   setPatcher: (v: boolean) => void;
   spoof: boolean;
@@ -344,7 +342,7 @@ function AdvancedGame(props: {
   disabled: boolean;
   act: Act;
 }) {
-  const { r, game, exeDir, setExeDir, patcher, setPatcher, spoof, setSpoof, disabled, act } = props;
+  const { r, game, setExe, patcher, setPatcher, spoof, setSpoof, disabled, act } = props;
   const fg = r.settings?.fg ?? 0;
   const [latest, setLatest] = useState(!!r.settings?.xess_latest);
   const id = r.appid;
@@ -353,6 +351,11 @@ function AdvancedGame(props: {
   const xmxOn = !!r.settings?.xmx;
   const injectOn = !!r.settings?.inject;
   const inj = r.injection;
+  const selected = inj?.selected;
+  const choice = (c: Candidate) => ({ exe_dir: c.dir, exe: c.exe, stamp: c.stamp });
+  const edit = (c: Candidate, usePatcher: boolean, useSpoof?: boolean) =>
+    act("Updating OptiScaler…", () => game.reconfigure(id, choice(c), usePatcher, useSpoof));
+  const locked = disabled || !!r.running || !!r.pending_options;
   const pkg = r.package;
   const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
 
@@ -366,16 +369,21 @@ function AdvancedGame(props: {
           </ButtonItem>
         </PanelSectionRow>
       )}
-      {!injectOn && inj && inj.candidates.length > 0 && (
+      {inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
             <DropdownItem
-              label="OptiScaler's folder"
-              description="Where the game's executable is: OptiScaler goes next to it."
+              label="Game executable"
+              description={inj.plan ? `OptiScaler: ${inj.plan.api.toUpperCase()}${inj.plan.fakenvapi ? ", fakenvapi" : ""}${
+                inj.plan.api === "dx11" ? ", D3D11 bridge" : ""}${inj.plan.profile ? " (known game)" : ""}.` : "Choose the game's executable again."}
               rgOptions={inj.candidates.map((c, i) => ({ data: i, label: `${c.dir || "."}/${c.exe}` }))}
-              selectedOption={exeDir}
-              disabled={disabled}
-              onChange={(o) => setExeDir(o.data as number)}
+              selectedOption={inj.candidates.findIndex((c) => c.dir === selected?.dir && c.exe === selected.exe)}
+              disabled={locked}
+              onChange={(o) => {
+                const c = inj.candidates[o.data as number];
+                if (injectOn) edit(c, patcher);
+                else setExe(choice(c));
+              }}
             />
           </PanelSectionRow>
           <PanelSectionRow>
@@ -387,30 +395,20 @@ function AdvancedGame(props: {
                   : "Not in the plugin's list of OptiPatcher games."
               }
               checked={patcher}
-              disabled={disabled}
-              onChange={setPatcher}
+              disabled={locked || !selected}
+              onChange={(v) => injectOn && selected ? edit(selected, v, spoof) : setPatcher(v)}
             />
           </PanelSectionRow>
           <PanelSectionRow>
             <ToggleField
-              label="GPU spoofing (Dxgi=true)"
-              description={
-                (inj.plan?.note ? inj.plan.note + ". " : "") +
-                "Only for games that hide DLSS from Intel GPUs; foliage flicker was reported in Horizon Zero Dawn. Off by default."
-              }
+              label="GPU spoofing"
+              description={`${inj.plan?.spoof ? "On" : "Off"} by default. ${inj.plan?.note ?? "Try this if the game hides DLSS on Intel GPUs."}`}
               checked={spoof}
-              disabled={disabled}
-              onChange={setSpoof}
+              disabled={locked || !selected}
+              onChange={(v) => injectOn && selected ? edit(selected, patcher, v) : setSpoof(v)}
             />
           </PanelSectionRow>
         </>
-      )}
-      {inj?.plan && (
-        <Row
-          label="OptiScaler plan"
-          desc={`${inj.plan.exe}: ${inj.plan.api.toUpperCase()}${inj.plan.fakenvapi ? ", fakenvapi" : ""}${
-            inj.plan.api === "dx11" ? ", xess-xmx-linux's D3D11 bridge" : ""}${inj.plan.profile ? " (known game)" : ""}`}
-        />
       )}
       {!globalOn && (
         <PanelSectionRow>
@@ -565,14 +563,14 @@ function Content() {
     setAdvancedState(a);
   };
   const [driver, setDriver] = useState(0);
-  const [exeDir, setExeDir] = useState(0);
+  const [exe, setExe] = useState<ExeChoice>();
   const [patcher, setPatcher] = useState<boolean>();
   const [spoof, setSpoof] = useState<boolean>();
   const [refresh, setRefresh] = useState(0);
   const key = `${revision}:${refresh}`;
   const appId = choice === RUNNING ? running : choice;
   useEffect(() => {
-    setExeDir(0);
+    setExe(undefined);
     setPatcher(undefined);
     setSpoof(undefined);
     if (remembered.appId !== appId) {
@@ -594,21 +592,28 @@ function Content() {
     setDriver(Math.max(i, 0));
   }, [g]);
 
-  const current = useRefresh(`${key}:${appId}:${running}`, async () => {
+  const preview = remembered.appId === appId ? exe : undefined;
+  const current = useRefresh(`${key}:${appId}:${running}:${JSON.stringify(preview)}`, async () => {
     if (appId === null) return null;
     const [opts, tool] = await Promise.all([steam.readLaunchOptions(appId, 3000, true), steam.readCompatTool(appId)]);
-    const r = await backend.gameReport(appId, opts ?? "", !!steam.runningTitle(appId), tool);
+    const r = await backend.gameReport(appId, opts ?? "", !!steam.runningTitle(appId), tool, preview);
     if (r.appid !== appId) throw new Error(r.error ?? "Steam returned a different game. Refresh and try again.");
     return { report: r, optionsUnread: opts === null };
   });
   const loading = appId !== null && !current;
   const report = current?.value?.report.appid === appId ? current.value.report : null;
+  useEffect(() => {
+    if (report?.settings?.inject) {
+      setExe(undefined);
+      setPatcher(undefined);
+      setSpoof(undefined);
+    }
+  }, [report]);
   const error = current?.error ?? global?.error ?? global?.value?.error ?? settings?.error ?? settings?.value?.error
     ?? library?.error ?? (!Array.isArray(library?.value) && library?.value?.error);
   const drafts = {
-    exeDir,
-    patcher: patcher ?? !!report?.injection?.optipatcher_listed,
-    spoof: spoof ?? (report?.settings?.inject ? !!report.settings.spoof : !!report?.injection?.plan?.spoof),
+    patcher: report?.settings?.inject ? report.settings.optipatcher : patcher ?? !!report?.injection?.optipatcher_listed,
+    spoof: report?.settings?.inject ? report.settings.spoof : spoof ?? !!report?.injection?.plan?.spoof,
   };
 
   const runningTitle = (id?: number) => steam.runningTitle(id, games);
@@ -670,7 +675,7 @@ function Content() {
               r={report}
               game={game}
               {...drafts}
-              setExeDir={setExeDir}
+              setExe={(c) => { setExe(c); setSpoof(undefined); }}
               setPatcher={setPatcher}
               setSpoof={setSpoof}
               disabled={disabled}
