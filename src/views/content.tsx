@@ -57,7 +57,8 @@ export function Content({ page = false }: { page?: boolean }) {
   const key = `${revision}:${refresh}`;
   const library = useRefresh(`library:${refresh}:${browsing}`, async () => browsing ? null : backend.listGames());
   const overview = useRefresh(`overview:${key}:${browsing}`, async () => browsing ? backend.gamesOverview() : null);
-  const list = browsing ? overview?.value : library?.value;
+  const libraryRequest = browsing ? overview : library;
+  const list = libraryRequest?.value;
   const games = Array.isArray(list) ? list : [];
   const { appId, badge, name, runningId, runningName, ready, choose } = useSubject(games);
   const previous = useRef<{ report: Report | null; global: GlobalStatus | null }>({ report: null, global: null });
@@ -73,9 +74,13 @@ export function Content({ page = false }: { page?: boolean }) {
   const global = useRefresh(key, () => readGlobal(revision));
   const g = global?.value && !global.value.error ? global.value : null;
   const preview = diagnostics ? { ...exe, details: true as const } : exe;
-  const current = useRefresh(`${key}:${browsing}:${appId}:${runningId}:${JSON.stringify(preview)}`, async () =>
+  // useSubject checks Steam history in an effect once both reads finish. Start a
+  // fresh request even for "none" so we don't paint first-run before that effect.
+  const subjectReady = ready && !!libraryRequest;
+  const subjectKey = appId ?? (subjectReady ? "none" : "waiting");
+  const current = useRefresh(`${key}:${browsing}:${subjectKey}:${runningId}:${JSON.stringify(preview)}`, async () =>
     browsing || appId === null ? null : readGame(appId, preview));
-  const loading = appId === null ? !ready : !current;
+  const loading = !subjectReady || !current;
   const disabled = !!busy || loading || settings?.value?.read_only !== false || !g;
   const received = current?.value?.report;
   const report = received && received.appid === appId ? received : null;
@@ -117,7 +122,7 @@ export function Content({ page = false }: { page?: boolean }) {
   const style = <style>{css + steamCss()}</style>;
   if (!page) return <div className="xs xs-panel">
     {style}
-    <MainSection r={visible} g={session} choice={choice} running={runningName} name={title} badge={badge}
+    <MainSection r={subjectReady ? visible : null} g={session} choice={choice} running={runningName} name={title} badge={badge}
       readOnly={!!settings?.value?.read_only} flows={flows} game={game} {...drafts} op={op} step={step}
       disabled={disabled} act={act} open={openPage} />
   </div>;

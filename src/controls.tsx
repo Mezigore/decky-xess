@@ -1,7 +1,7 @@
 // Adapted from decky-atlas8 (BSD-3-Clause, see LICENSE).
 // Copyright (c) 2026, David Melikidze; Original Copyright (c) 2022-2024, Steam Deck Homebrew.
-import { DialogButton, Focusable, Navigation, QuickAccessTab, ScrollPanelGroup } from "@decky/ui";
-import type { FC, ReactNode } from "react";
+import { DialogButton, Focusable, type FocusableProps, Navigation, QuickAccessTab, ScrollPanelGroup } from "@decky/ui";
+import { type FC, type ReactNode, useLayoutEffect, useRef } from "react";
 import type { CardState, GameCard, GlobalStatus, Report } from "./backend";
 import type { Operation } from "./ops";
 import { headline, playerResult, Step } from "./panel";
@@ -23,6 +23,7 @@ export function Header({ r, g, step, name, badge, readOnly }: {
   r: Report | null; g: GlobalStatus | null; step: Step; name: string | null;
   badge: Badge; readOnly: boolean;
 }) {
+  if (step.reading && !r) return <div className="xs-header" role="status">Reading…</div>;
   const { title, state, chip, hint } = headline(r, g, step);
   const time = r?.last_run?.start_text?.match(/\b\d\d:\d\d/)?.[0];
   const fg = r?.settings?.fg;
@@ -59,6 +60,13 @@ export function Row({ children }: { children: ReactNode }) {
   return <Focusable flow-children="row" className="xs-row">{children}</Focusable>;
 }
 
+// Steam nav options missing from Decky's FocusableProps. Enter the first available
+// control even on returning from the tabs; layout groups never take focus themselves.
+const groupNav = { focusable: false, resetNavOnEntry: true };
+export function Group(props: FocusableProps) {
+  return <Focusable {...props} {...groupNav} />;
+}
+
 export function Button({ children, active, disabled, action, className = "", label }: {
   children: ReactNode; active?: boolean; disabled?: boolean; action: () => void; className?: string; label?: string;
 }) {
@@ -76,17 +84,17 @@ export function Segments<T extends string>({ labels, value, select, disabled }: 
 export function Choices({ label, description, options, value, disabled, select }: {
   label?: string; description?: string; options: string[]; value: number; disabled: boolean; select: (i: number) => void;
 }) {
-  return <Focusable flow-children="column" className="xs-stack">
+  return <Group flow-children="column" className="xs-stack">
     {label && <div>{label}</div>}
     {description && <div className="xs-muted">{description}</div>}
     {options.map((text, i) => <Button key={i} active={value === i} disabled={disabled} action={() => select(i)}>{text}</Button>)}
-  </Focusable>;
+  </Group>;
 }
 
 export function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return <Focusable flow-children="column" className="xs-card">
+  return <Group flow-children="column" className="xs-card">
     <Section><div className="xs-line">{title}{action}</div></Section>{children}
-  </Focusable>;
+  </Group>;
 }
 
 const tabs = ["Games", "Game settings", "Diagnostics"] as const;
@@ -102,19 +110,26 @@ function closePage() {
   } catch (error) { console.warn("decky-xess: returning to Quick Access", error); }
 }
 
-// Steam only follows D-pad focus inside a native scroll panel. Reset the scroll
-// position when changing tabs, but leave the heading and its focus mounted.
-const Scroll = ScrollPanelGroup as unknown as FC<{ children: ReactNode; className: string }>;
+// Steam follows D-pad focus inside a native scroll panel. Put the tabs inside it
+// too: entering a separate scroll group would take an extra press of A.
+const Scroll = ScrollPanelGroup as FC<{ children: ReactNode; className: string; focusable: boolean }>;
 export function Page({ name, tab, select, children, notes }: {
   name: string | null; tab: Tab; select: (tab: Tab) => void; children: ReactNode; notes: ReactNode;
 }) {
-  return <Focusable flow-children="column" className="xs-page" onCancel={(e) => { e.stopPropagation(); closePage(); }}>
-    <Focusable flow-children="row" className="xs-heading">
-      <h1><small>XESS</small>{name && <> · {name}</>}</h1>
-      <div className="xs-tabs"><Segments labels={tabs} value={tab} select={select} /></div>
-      <Button className="xs-done" action={closePage}>Done</Button>
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroll = page.current?.closest(".xs-scroll");
+    if (scroll) scroll.scrollTop = 0;
+  }, [tab]);
+  return <Scroll className="xs-scroll" focusable={false}>
+    <Focusable ref={page} flow-children="column" className="xs-page" onCancel={(e) => { e.stopPropagation(); closePage(); }}>
+      <Focusable flow-children="row" className="xs-heading">
+        <h1><small>XESS</small>{name && <> · {name}</>}</h1>
+        <div className="xs-tabs"><Segments labels={tabs} value={tab} select={select} /></div>
+        <Button className="xs-done" action={closePage}>Done</Button>
+      </Focusable>
+      {notes}
+      <div key={tab} className="xs-body">{children}</div>
     </Focusable>
-    {notes}
-    <Scroll key={tab} className="xs-scroll"><div className="xs-body">{children}</div></Scroll>
-  </Focusable>;
+  </Scroll>;
 }

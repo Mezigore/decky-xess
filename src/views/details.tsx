@@ -1,8 +1,8 @@
-import { Field, Focusable } from "@decky/ui";
+import { Field } from "@decky/ui";
 import type { ReactNode } from "react";
 
 import type { DllInfo, Report } from "../backend";
-import { Button, Card } from "../controls";
+import { Button, Card, Group } from "../controls";
 
 function short(path: string | null | undefined, home?: string): string {
   if (!path) return "";
@@ -154,22 +154,22 @@ export function Diagnostics({ r, unread, refresh, loading, status, children }: {
 }) {
   const action = <Button className="xs-refresh" disabled={loading} action={refresh}>Refresh</Button>;
   const route = r?.route === "plugin" ? "this plugin" : r?.route === "manual" ? "by hand (xess-xmx-linux's wrapper)" : "none";
-  return <Focusable flow-children="column" className="xs-diagnostics">
+  return <Group flow-children="column" className="xs-diagnostics">
     {status && <Row label="Last change" desc={status} />}
     {r?.found ? <>
-      <Focusable flow-children="row" className="xs-columns">
+      <Group flow-children="row" className="xs-columns">
         <DriverSection r={r} action={action} />
         <GameSection r={r} />
-      </Focusable>
-      <Focusable flow-children="row" className="xs-columns">
+      </Group>
+      <Group flow-children="row" className="xs-columns">
         <PackageSection r={r} />
         <LastRunSection r={r} />
-      </Focusable>
+      </Group>
       <Card title="Launch options">
         <Row label="Wrapper" value={unread ? "Steam did not answer" : route} desc={unread ? undefined :
           (r.launch_options || "(empty)") + (r.options_problems?.length ? ` (${r.options_problems.join("; ")})` : "")} />
       </Card>
     </> : <div className="xs-line">{loading ? "Reading game…" : "Choose a game for its diagnostics."}{action}</div>}
-    <Focusable flow-children="row" className="xs-columns">{children}</Focusable>
-  </Focusable>;
+    <Group flow-children="row" className="xs-columns">{children}</Group>
+  </Group>;
 }

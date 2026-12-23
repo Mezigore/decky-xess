@@ -100,7 +100,7 @@ type Headline = Pick<GameCard, "state" | "chip"> & { title: string; hint?: strin
 
 const titles: Record<CardState, string> = {
   verified: "XeSS on XMX", ready: "Ready for XeSS on XMX", unverified: "Not verified yet",
-  wont_start: "Won't start", off: "XMX is off", none: "No XeSS for this game",
+  wont_start: "Check game setup", off: "XMX is off", none: "No XeSS for this game",
 };
 
 /** Verified refers to the XMX self-test. Diagnostics distinguishes availability from actual use. */
@@ -111,15 +111,17 @@ export function headline(r: Report | null, g: GlobalState | null, step: Step): H
   const heading = (hint?: string, title = titles[state]): Headline => ({ title, state, chip, hint });
   if (r?.launch_block) {
     const { reason, tip } = r.launch_block;
-    return heading(step.action ? reason : `${reason} ${tip}`);
+    const cause = reason.replace(/\.$/, "").replace(/^(XMX|Game) setup files are missing$/, "Setup files missing");
+    const hint = step.action === "pending" ? "Retry launch options." : tip.replace(/Advanced( → Details)?/, "Diagnostics");
+    return heading(hint, cause);
   }
   if (!g || step.reading || step.state === "failed") return heading(step.text);
-  if (g.config.enabled && g.check?.ok === false) return heading("XMX could not start. See Diagnostics.");
+  if (g.config.enabled && g.check?.ok === false) return heading("See Diagnostics.", "XMX could not start");
   if (r?.pending_options) return heading("Check launch options in Game settings.");
   if (g.restart_needed) return heading(step.action ? undefined : step.text, "Restart needed");
   if (!r) return heading(g.active ? step.text : "Switch on XMX for every game to start");
   if (!r.found) return heading(r.error);
-  if (step.action === "experimental") return heading("Proton hides the Intel GPU.");
+  if (step.action === "experimental") return heading("Use Proton Experimental.", "Proton hides the Intel GPU");
   if (state === "off" && (g.active || r.settings?.xmx)) return heading(undefined, "XeSS replacement");
   if (state === "ready" || state === "unverified") {
     return heading(step.text.replace(/^(Ready\. |Not verified yet: |XMX not verified yet\. )/i, "").replace(/^start /, "Start "));

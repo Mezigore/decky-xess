@@ -1,7 +1,7 @@
-import { Focusable, ToggleField } from "@decky/ui";
+import { ToggleField } from "@decky/ui";
 
 import type { Candidate, ExeChoice, Report } from "../backend";
-import { Button, Card, Choices, Row } from "../controls";
+import { Button, Card, Choices, Group, Row } from "../controls";
 import type { Flows } from "../flows";
 import type { Act } from "../ops";
 import { newerXeSS } from "../panel";
@@ -95,7 +95,7 @@ function Compatibility({ r, game, disabled, act, unread }: Props) {
 }
 
 export function GameSettings(props: Props) {
-  return <Focusable flow-children="row" className="xs-columns">
+  return <Group flow-children="row" className="xs-columns">
     <Upscaler {...props} /><Compatibility {...props} />
-  </Focusable>;
+  </Group>;
 }

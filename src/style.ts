@@ -52,13 +52,13 @@ export const css = `
 .xs .xs-nav .xs-link { margin-top:4px!important }
 
 .xs.xs-full { background:#131922; height:100vh; box-sizing:border-box; padding:40px 0 42px }
-.xs .xs-page { height:100%; display:flex; flex-direction:column; max-width:1180px; margin:0 auto }
+.xs .xs-page { min-height:100%; display:flex; flex-direction:column; max-width:1180px; margin:0 auto }
 .xs .xs-heading { display:flex; align-items:center; gap:14px; padding:14px 24px 10px }
 .xs .xs-heading h1 { font-size:18px; font-weight:650; margin:0; line-height:1.2; min-width:0 }
 .xs .xs-heading small { font-size:13px; color:var(--accent); letter-spacing:.08em; vertical-align:1px }
 .xs .xs-tabs { width:370px; flex:none; margin-left:auto }
 .xs .xs-heading .xs-done { width:80px!important; flex:none }
-.xs .xs-scroll { min-height:0; flex:1 1 auto; overflow-y:auto }
+.xs .xs-scroll { height:100%; overflow-y:auto }
 .xs .xs-body { padding:4px 24px 14px }
 .xs .xs-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
 .xs .xs-card { display:flex; flex-direction:column; gap:8px; padding:14px 16px; min-width:0; background:var(--panel); border-radius:9px }
@@ -68,7 +68,7 @@ export const css = `
 .xs .xs-divider { border-top:1px solid #ffffff20; padding-top:10px; margin-top:3px }
 .xs .xs-setting { display:flex; flex-direction:column; gap:3px; padding:3px 0 }
 .xs .xs-setting strong { font-weight:600; font-size:16px }
-.xs .xs-library { display:flex; flex-direction:column; gap:7px }
+.xs .xs-library { row-gap:7px }
 .xs .xs-library .xs-library-btn { flex-direction:column; align-items:stretch; gap:3px; min-height:54px;
   text-align:left; padding:7px 12px!important; font-size:14px!important }
 .xs .xs-library-btn:not(.xs-selected) { background:var(--panel)!important }
@@ -102,6 +102,7 @@ export function steamCss() {
 ${field}, ${field}${first(d.StandardPadding)}, ${field}${first(d.CompactPadding)} { padding:5px 0!important; margin:0!important;
   --field-negative-horizontal-margin:0px; --field-row-children-spacing:6px }
 ${field}::after { display:none }
+.xs-full ${first(d.Field)}:is(:focus-within,.gpfocus,.gpfocuswithin) { outline:2px solid white!important; outline-offset:1px; border-radius:6px }
 .xs ${first(d.FieldLabelRow)} { margin-bottom:1px!important }
 .xs ${first(d.FieldLabel)} { font-size:14px; line-height:17px }
 .xs ${first(d.FieldDescription)} { font-size:12px; line-height:16px; margin-top:2px }

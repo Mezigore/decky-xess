@@ -1,8 +1,7 @@
-import { Focusable } from "@decky/ui";
 import { memo, useEffect, useMemo, useState } from "react";
 
 import { GameCard, GameOverview, gameCard } from "../backend";
-import { Button, Chip } from "../controls";
+import { Button, Chip, Group } from "../controls";
 
 function known(game: GameOverview) {
   const { inject, xmx, fg, overlay } = game.plugin;
@@ -50,11 +49,9 @@ export function Games({ games, appId, runningId, disabled, select }: {
   }, [ordered]);
 
   if (!ordered.length) return <div className="xs-muted">No installed games found.</div>;
-  return <Focusable flow-children="column" className="xs-library">
-    {ordered.map((first, index) => index % 2 === 0 && <Focusable flow-children="row" className="xs-columns" key={first.appid}>
-      {ordered.slice(index, index + 2).map((game) => <GameButton key={game.appid} game={game}
-        card={game.card ?? cards[game.appid]} running={game.appid === runningId} active={game.appid === appId}
-        disabled={disabled} select={select} />)}
-    </Focusable>)}
-  </Focusable>;
+  return <Group flow-children="grid" className="xs-library xs-columns">
+    {ordered.map((game) => <GameButton key={game.appid} game={game}
+      card={game.card ?? cards[game.appid]} running={game.appid === runningId} active={game.appid === appId}
+      disabled={disabled} select={select} />)}
+  </Group>;
 }
