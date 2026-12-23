@@ -31,6 +31,8 @@ cmd=("$@")
 unset DECKY_XESS_ANTICHEAT_CLEAR
 
 base="${DECKY_XESS_HOME:-$HOME/.local/share/decky-xess}"
+# the system's Python, as in the plugin's systemd units (Steam's runtime may put another python3 first in PATH)
+py="${DECKY_XESS_PYTHON:-/usr/bin/python3}"
 id="${SteamAppId:-${SteamGameId:-}}"
 pkg=""
 require=0
@@ -70,7 +72,7 @@ overlay_on() { # the upscaler line (OVERLAY=1)
   # script becomes by exec and which waits for every process below it, so the updater runs as a unit of the user's
   # systemd (outside the game's process tree), never as a child here: it would keep the game "running" for Steam
   if ! systemd-run --user --quiet --collect --no-block -p Nice=19 --unit="decky-xess-overlay-$id-$$" \
-      /usr/bin/python3 "$base/bin/decky-xess-global" overlay "$id" "$$" </dev/null >/dev/null 2>&1; then
+      "$py" "$base/bin/decky-xess-global" overlay "$id" "$$" </dev/null >/dev/null 2>&1; then
     say "systemd-run failed: the upscaler line stays at its first text"
   fi
 }
@@ -128,7 +130,7 @@ if [ "$inject" = 1 ] || [ "$fsr" = xess ]; then
   game_dir="${STEAM_COMPAT_INSTALL_PATH:-$install_path}"
   # An older helper prints session status for an unknown command. Only an explicit clear scan counts.
   # Steam's loader can print diagnostics before Python starts. The helper's answer is the last line.
-  if scan=$("$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1); then
+  if scan=$("$py" "$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1); then
     [ "${scan##*$'\n'}" = clear ] || refuse "anti-cheat: scan incomplete" "update the launch helper"
     export DECKY_XESS_ANTICHEAT_CLEAR="$game_dir"
   else

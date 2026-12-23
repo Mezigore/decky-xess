@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -32,7 +33,8 @@ def run(tree, args, appid="1091500", **env):
     out = os.path.join(tree.root, "out.txt")
     if os.path.exists(out):
         os.unlink(out)
-    e = {"PATH": "/usr/bin:/bin", "HOME": tree.home, "OUT": out}
+    # CI's Python image has no /usr/bin/python3: the helper runs with this test's interpreter
+    e = {"PATH": "/usr/bin:/bin", "HOME": tree.home, "OUT": out, "DECKY_XESS_PYTHON": sys.executable}
     if appid:
         e["SteamAppId"] = appid
     e.update(env)
@@ -260,7 +262,9 @@ def test_only_clear_scan_with_success_allows_start(setup):
     conf(paths, pkg, fg=2, fsr_xess=True)
     for answer, code, expected in (("clear", 0, 0), ("clear", 1, 1), ("null", 0, 1), ("BattlEye", 1, 1)):
         with open(globalmode.Files(paths).cli, "w") as f:
-            f.write("#!/bin/sh\necho 'loader message' >&2\necho %s\nexit %d\n" % (answer, code))
+            # the wrapper runs the helper with $DECKY_XESS_PYTHON, so the stand-in is Python too
+            f.write("import sys\nprint('loader message', file=sys.stderr)\nprint(%r)\nsys.exit(%d)\n"
+                    % (answer, code))
         assert run(tree, [game])[0] == expected
     assert "BattlEye" in result(paths) and "loader message" not in result(paths)
 
