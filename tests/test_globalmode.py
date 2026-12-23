@@ -350,15 +350,19 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
         f.write("cache")
     left = games.uninstalled_games(ctx)
     assert [x["appid"] for x in left] == [1182900] and left[0]["folder"] == os.path.realpath(folder)
-    assert left[0]["folder_size"] > 0 and any(p.endswith("dxgi.dll") for p in left[0]["plugin_files"])
+    assert "folder_size" not in left[0] and any(p.endswith("dxgi.dll") for p in left[0]["plugin_files"])
+    assert games.leftover_size(ctx, 1182900)["folder_size"] > 0
     os.makedirs(g["paths"].cache, exist_ok=True)
     with open(verify.hook_log_path(g["paths"], 1182900), "w") as f:
         f.write("XESS=latest: libxess.dll 1.1.0.21 -> 2.0.2.68\n")
-    out = games.forget_uninstalled(ctx, 1182900)          # the plugin's files only
+    edits = games.forget_uninstalled(ctx, 1182900, False, res["options"], "proton_11")
+    assert not edits["done"] and edits["options_reset"] == "" and edits["compat_reset"] is None
+    assert os.path.exists(state.game_path(g["paths"], 1182900))
+    out = games.forget_uninstalled(ctx, 1182900, False, "", "proton_11")
     assert not os.path.exists(verify.hook_log_path(g["paths"], 1182900))
     assert os.path.isfile(os.path.join(folder, "vkd3d-proton.cache"))
     assert not os.path.exists(os.path.join(folder, "x64", "dxgi.dll"))
-    assert out["options_reset"] == "" and out["compat_reset"] == ""
+    assert out["done"] and out["options_reset"] == "" and out["compat_reset"] is None
     for p in (state.game_path(g["paths"], 1182900), state.conf_path(g["paths"], 1182900),
               os.path.join(g["paths"].base, "run", "overlay-1182900.conf")):
         assert not os.path.exists(p)

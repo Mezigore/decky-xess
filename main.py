@@ -63,8 +63,14 @@ class Plugin:
     async def uninstalled_games(self):
         return await self._bg(games.uninstalled_games, self.ctx)
 
-    async def forget_uninstalled(self, appid: int, remove_folder: bool = False):
-        return await self._bg(games.forget_uninstalled, self.ctx, appid, bool(remove_folder),
+    async def leftover_size(self, appid: int):
+        return await self._bg(games.leftover_size, self.ctx, appid)
+
+    async def forget_uninstalled(self, appid: int, remove_folder: bool = False, current_options: str = None,
+                                 current_tool: str = None):
+        if current_options is None or current_tool is None:
+            return {"error": "Read the current launch options and compatibility tool from Steam first"}
+        return await self._bg(games.forget_uninstalled, self.ctx, appid, bool(remove_folder), current_options, current_tool,
                               operation="forget_uninstalled")
 
     async def forget_compat_tool(self, appid: int):

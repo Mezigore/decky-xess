@@ -86,7 +86,10 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
         return rep
     g = steam.find_game(ctx.steam_root, appid)
     if not g:
-        rep.update(found=False, error="not installed in a Steam library")
+        st = state.load_game(ctx.paths, appid)
+        missing = steam.missing_state(steam.libraries(ctx.steam_root), appid,
+                                      [st.get("install_path"), st["settings"]["install_path"], st["settings"]["inject_dir"]])
+        rep.update(found=False, error="library offline" if missing == "library offline" else "not installed in a Steam library")
         return rep
     rep.update(found=True, name=g["name"], install_path=g["install_path"], compatdata=g["compatdata"])
     mapping = steam.compat_tool_mapping(ctx.steam_root)

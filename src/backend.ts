@@ -265,16 +265,28 @@ export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_
 export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");
 export const runResult = callable<[appid: number, since: number], RunResult>("run_result");
 
-export interface Uninstalled {
+export interface UninstalledGame {
   appid: number;
   name: string;
   folder: string | null;
-  folder_size: number;
   plugin_files: string[];
 }
 
+export const listUninstalled = callable<[], UninstalledGame[] | Result>("uninstalled_games");
+export const leftoverSize = callable<[appid: number], Result & { folder: string | null; folder_size: number }>(
+  "leftover_size",
+);
+export interface SteamRestore {
+  options_reset: string | null;
+  compat_reset: string | null;
+}
+
+// The old two-argument call is refused: that panel would turn a null restore into an empty string.
+/** @deprecated Use listUninstalled and request leftoverSize only for the confirmation. */
+export type Uninstalled = UninstalledGame & { folder_size: number };
+/** @deprecated Old panel only. */
 export const uninstalledGames = callable<[], Uninstalled[] | Result>("uninstalled_games");
 export const forgetUninstalled = callable<
-  [appid: number, removeFolder: boolean],
-  Result & { log?: string[]; options_reset?: string; compat_reset?: string }
+  [appid: number, removeFolder: boolean, currentOptions?: string, currentTool?: string],
+  Result & SteamRestore & { appid: number; done: boolean; log: string[] }
 >("forget_uninstalled");

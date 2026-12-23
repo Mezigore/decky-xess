@@ -17,7 +17,7 @@ import urllib.request
 import zipfile
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import shims
+from . import shims, steam
 from .package import FAUX_MARK, PACKAGE, Paths, state as package_state
 from .sysutil import atomic_write, run, sha256_file
 
@@ -425,7 +425,15 @@ def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dic
     """Undoes the recorded changes (of one Proton or prefix, or all), newest first. A file changed since (Proton
     put its own back, the user edited it) stays, as does its backup."""
     log = []
-    actions = [x for x in m.scoped(scope) if match is None or match(x)]
+    actions = []
+    for a in m.scoped(scope):
+        if match and not match(a):
+            continue
+        lib = steam.library_of(a["path"])
+        if lib and not steam.available(lib):
+            log.append("library offline; kept record for " + a["path"])
+            continue
+        actions.append(a)
     for a in reversed(actions):
         kind, path = a["kind"], a["path"]
         if kind == "replace":

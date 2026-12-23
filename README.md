@@ -147,12 +147,11 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    resolutions ("size n/a"); XMX or DP4a from the layer's self-test answer.
    Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
-7. **A game uninstalled since**: the panel lists it under "Uninstalled games" (the plugin has records
-   of it, its appmanifest is gone from every library). "Forget and clean up" removes the plugin's
-   files from its old folder (per the manifest), optionally the whole folder Steam left behind (its
-   size shown), and every record of the plugin's, then empties the game's launch options and sets
-   Steam's default compatibility tool (`SetAppLaunchOptions(appId, "")`,
-   `SpecifyCompatTool(appId, "")`, both read back).
+7. **A game uninstalled since**: cleanup needs a known, available library and no game manifest.
+   Forget removes only the plugin's launch edits and restores the previous compatibility tool only
+   if Steam still has the one the plugin set. It keeps the record until Steam confirms. The default
+   removes only recorded files. Whole-folder removal is optional and refused for links or a folder
+   used by another installed game. A prefix alone never makes a game a cleanup candidate.
 
 **Anti-cheat**: the session layer and shared Proton files still apply. If the game folder has known
 anti-cheat markers or the scan cannot finish, the Proton hook skips library swaps. The plugin refuses

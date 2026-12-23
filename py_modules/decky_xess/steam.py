@@ -19,20 +19,11 @@ def find_steam_root(home: str) -> Optional[str]:
     return None
 
 
-def library_paths(steam_root: str) -> List[str]:
-    """Every library folder with a steamapps folder, Steam's own first, no duplicates."""
-    out: List[str] = []
-    seen = set()
-
-    def add(p: str) -> None:
-        if not p or not os.path.isdir(os.path.join(p, "steamapps")):
-            return
-        rp = os.path.realpath(p)
-        if rp not in seen:
-            seen.add(rp)
-            out.append(p)
-
-    add(steam_root)
+def libraries(steam_root: str) -> Dict:
+    """Include offline libraries and the app IDs Steam still associates with them."""
+    if not steam_root:
+        return {}
+    out = {os.path.realpath(steam_root): set()}
     for rel in ("steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"):
         data = vdf.load_file(os.path.join(steam_root, rel))
         folders = vdf.get(data, "libraryfolders") if data else None
@@ -40,10 +31,40 @@ def library_paths(steam_root: str) -> List[str]:
             continue
         for key, entry in folders.items():
             if isinstance(entry, dict):
-                add(str(vdf.get(entry, "path") or ""))
+                path = vdf.get(entry, "path")
+                if isinstance(path, str) and path:
+                    out.setdefault(os.path.realpath(path), set()).update(vdf.get(entry, "apps") or {})
             elif key.isdigit() and isinstance(entry, str):
-                add(entry)   # the old format: "1" "/path"
+                out.setdefault(os.path.realpath(entry), set())   # old format: "1" "/path"
     return out
+
+
+def available(lib: str) -> bool:
+    apps = os.path.join(lib, "steamapps")
+    return os.path.isdir(apps) and os.access(apps, os.R_OK | os.X_OK)
+
+
+def library_paths(steam_root: str) -> List[str]:
+    return [p for p in libraries(steam_root) if available(p)]
+
+
+def library_of(path: str) -> Optional[str]:
+    root, sep, _ = os.path.abspath(path).rpartition("/steamapps/")
+    return os.path.realpath(root) if sep else None
+
+
+def missing_state(libs: Dict, appid: int, paths: List[str]) -> str:
+    """A missing manifest alone cannot distinguish an uninstall from an ejected card."""
+    known = {p for p, apps in libs.items() if str(appid) in apps}
+    for path in paths:
+        if path:
+            lib = library_of(path)
+            if lib not in libs:
+                return "library offline"
+            known.add(lib)
+    if not known:
+        return "unknown"
+    return "uninstalled" if all(available(p) for p in known) else "library offline"
 
 
 def _is_tool(install_path: str) -> bool:
