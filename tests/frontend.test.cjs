@@ -1,0 +1,186 @@
+const { test, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+
+const out = mkdtempSync(join(tmpdir(), "decky-xess-test-"));
+after(() => rmSync(out, { recursive: true }));
+execFileSync("tsc", ["-p", ".", "--module", "commonjs", "--outDir", out], { stdio: "inherit" });
+const { createRequest } = require(join(out, "request.js"));
+const { createOperations } = require(join(out, "ops.js"));
+const { createFlows } = require(join(out, "flows.js"));
+
+test("B owns the report, errors and loading flag even when A finishes last", async () => {
+  const request = createRequest();
+  const events = [];
+  const a = Promise.withResolvers();
+  const refresh = (read) => request.run(read, (x) => events.push(x), (e) => events.push(e), () => events.push("done"));
+  const slow = refresh(() => a.promise);
+  const failed = refresh(async () => { throw new Error("stale"); });
+  await refresh(async () => "B");
+  a.resolve("A");
+  await Promise.all([slow, failed]);
+  assert.deepEqual(events, ["B", "done"]);
+});
+
+test("one busy state survives a remount and a selection change drops the old result", async () => {
+  const ops = createOperations();
+  const work = Promise.withResolvers();
+  const first = ops.act("Main", () => work.promise);
+  let other = false;
+  await ops.act("Advanced", async () => { other = true; });
+  assert.equal(other, false);
+  assert.equal(ops.snapshot().busy, "Main");
+  ops.clearStatus();
+  work.resolve("from A");
+  await first;
+  assert.deepEqual(ops.snapshot(), { busy: null, status: null, revision: 1 });
+  await ops.act("Advanced", async () => { throw new Error("failed"); });
+  assert.equal(ops.snapshot().status, "failed");
+});
+
+const idle = () => null;
+const yes = async () => true;
+const game = { appid: 1, name: "A", folder: "/games/A" };
+const unchanged = { options: "", changed: false };
+
+function steam(options = "wrapped", tool = "experimental") {
+  const writes = [];
+  return {
+    writes,
+    readLaunchOptions: async () => options,
+    readCompatTool: async () => tool,
+    writeLaunchOptions: async (id, value) => { writes.push([id, "options", value]); return options = value; },
+    writeCompatTool: async (id, value) => { writes.push([id, "tool", value]); return tool = value; },
+  };
+}
+
+test("a missing read-back cannot confirm removal to empty options", async () => {
+  const flows = createFlows({}, { writeLaunchOptions: async () => null }, yes, idle);
+  await assert.rejects(flows.writeAndConfirm(1, { options: "", changed: true }), /Steam did not answer; nothing confirmed/);
+});
+
+test("Forget checks both Steam edits before letting go of the record", async () => {
+  const calls = [];
+  const client = steam();
+  const api = { forgetUninstalled: async (...args) => {
+    calls.push(args);
+    return { done: calls.length === 2, options_reset: "-user", compat_reset: "" };
+  } };
+  await createFlows(api, client, yes, idle).forget(game, false);
+  assert.deepEqual(calls, [[1, false, "wrapped", "experimental"], [1, false, "-user", ""]]);
+  assert.deepEqual(client.writes, [[1, "options", "-user"], [1, "tool", ""]]);
+});
+
+test("Forget preserves a different Proton chosen later", async () => {
+  const client = steam("wrapped", "custom");
+  const api = { forgetUninstalled: async (id, whole, options, tool) => {
+    assert.equal(tool, "custom");
+    return { done: options === "", options_reset: "", compat_reset: null };
+  } };
+  await createFlows(api, client, yes, idle).forget(game, false);
+  assert.deepEqual(client.writes, [[1, "options", ""]]);
+});
+
+test("canceling whole-folder removal after seeing the path and size touches nothing", async () => {
+  const api = { leftoverSize: async () => ({ folder: game.folder, folder_size: 123 }) };
+  const cancel = async (_, body) => {
+    assert.match(body, /\/games\/A/);
+    assert.match(body, /123 bytes/);
+    return false;
+  };
+  assert.equal(await createFlows(api, {}, cancel, idle).forget(game, true), null);
+});
+
+test("Retry skips an already confirmed edit and verifies a new one", async () => {
+  const client = steam("user");
+  const confirmed = [];
+  const api = {
+    retryPending: async (_, options) => ({ changed: options !== "wrapped user", options: "wrapped user" }),
+    confirmOptions: async (...args) => { confirmed.push(args); return { ok: true }; },
+  };
+  const flows = createFlows(api, client, yes, idle);
+  await flows.retry(1);
+  await flows.retry(1);
+  assert.deepEqual(client.writes, [[1, "options", "wrapped user"]]);
+  assert.deepEqual(confirmed, [[1, "wrapped user"]]);
+});
+
+test("Undo turns the game's features off before removing its XMX source", async () => {
+  const calls = [];
+  const api = {
+    setFrameGeneration: async (id, _, n) => { calls.push([id, n]); return unchanged; },
+    setOverlay: async (id, _, on) => { calls.push([id, on]); return unchanged; },
+    dependents: async (what) => { calls.push(what); return []; },
+    disableGame: async (id) => { calls.push(id); return unchanged; },
+  };
+  await createFlows(api, steam(), yes, idle).undoPending({
+    ...game, pending_options: { kind: "on" }, settings: { xmx: true, fg: 2, overlay: true },
+  });
+  assert.deepEqual(calls, [[1, 0], [1, false], "xmx:1", 1]);
+});
+
+test("restore keeps a manual Proton choice and asks before forgetting", async () => {
+  const client = steam("", "custom");
+  const forgotten = [];
+  const api = { forgetCompatTool: async (id) => { forgotten.push(id); return {}; } };
+  const compat = { previous: "", set: "experimental" };
+  await createFlows(api, client, async () => false, idle).restoreProton(1, compat);
+  assert.deepEqual(forgotten, []);
+  await createFlows(api, client, yes, idle).restoreProton(1, compat);
+  assert.deepEqual(forgotten, [1]);
+  assert.deepEqual(client.writes, []);
+});
+
+test("global off asks once and stops on an unconfirmed Proton restore", async () => {
+  const calls = [];
+  const api = {
+    dependents: async (what) => {
+      assert.equal(what, "global");
+      return [{ appid: 2, name: "Two", needs: ["fg", "fsr_xess"] }, { ...game, needs: ["inject"] }];
+    },
+    setFrameGeneration: async (id, _, n) => { calls.push([id, n]); return unchanged; },
+    disableInject: async (...args) => { calls.push(args); return { ...unchanged, compat_restore: "" }; },
+    forgetCompatTool: async () => { calls.push("forgot"); },
+    globalDisable: async () => { calls.push("global off"); },
+  };
+  const client = { ...steam(), writeCompatTool: async () => "experimental" };
+  const confirm = async (_, body) => { assert.match(body, /Two, A/); calls.push("confirm"); return true; };
+  await assert.rejects(createFlows(api, client, confirm, idle).xmxOff(), /A: Steam did not confirm/);
+  assert.deepEqual(calls, ["confirm", [2, 0], [1, "wrapped", false, "experimental"]]);
+});
+
+test("Remove everything passes only verified games and names those left", async () => {
+  const confirmed = [];
+  const api = {
+    removeEverythingPlan: async (current) => {
+      if (current) assert.deepEqual(current, { 1: { options: "wrapped" }, 2: { tool: "experimental" } });
+      return { steps: [
+        { step: "game", appid: 1, name: "One", updated: 31, needs_options: true, options_reset: "" },
+        { step: "game", appid: 2, name: "Two", updated: 42, needs_tool: true, compat_reset: "" },
+        { step: "remove_package" },
+      ] };
+    },
+    removeEverythingFinish: async (games) => { confirmed.push(games); return { ok: false, left: [2] }; },
+  };
+  const client = { ...steam(), writeCompatTool: async () => null };
+  const result = await createFlows(api, client, yes, idle).removeEverything();
+  assert.deepEqual(confirmed, [{ 1: { updated: 31, options: "" } }]);
+  assert.match(result, /Steam did not confirm: Two/);
+});
+
+test("restart and global changes recheck running games and show restart errors", async () => {
+  let running = "Two";
+  const api = {
+    setupPackage: async () => { running = "One"; return {}; },
+    restartGameMode: async () => ({ ok: false, error: "restart failed (exit 3)" }),
+  };
+  const flows = createFlows(api, {}, yes, () => running);
+  await assert.rejects(flows.restart(), /Close Two first/);
+  await assert.rejects(flows.xmxOff(), /Close Two first/);
+  running = null;
+  await assert.rejects(flows.restart(), /restart failed \(exit 3\)/);
+  await assert.rejects(flows.globalOn({ package: {}, choices: [{}] }, 0), /Close One first/);
+});

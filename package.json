@@ -6,7 +6,8 @@
   "scripts": {
     "build": "rollup -c",
     "watch": "rollup -c -w",
-    "test": "python3 -m pytest -q"
+    "test": "python3 -m pytest -q",
+    "test:ts": "node --test tests/frontend.test.cjs"
   },
   "repository": {
     "type": "git",
