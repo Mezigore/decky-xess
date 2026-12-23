@@ -15,8 +15,14 @@ sys.path.insert(0, os.path.join(HERE, "py_modules"))
 from decky_xess import games, installer, report, state, verify  # noqa: E402
 from decky_xess.sysutil import state_lock  # noqa: E402
 
-WRAPPER_SRC = os.path.join(HERE, "bin", "decky-xess-run")
+WRAPPER_SRC = games.WRAPPER_SRC
 EXPECTED = (games.WriteRefused, installer.SetupError, ValueError)
+
+
+def _log_failure(operation, appid, error):
+    # Keep file, line and function, even for a raise with private text in the source line.
+    frames = [frame.splitlines()[0] for frame in traceback.format_tb(error.__traceback__)]
+    decky.logger.error("%s %s: failed (%s)\n%s", operation, appid, type(error).__name__, "\n".join(frames))
 
 
 class Plugin:
@@ -41,10 +47,7 @@ class Plugin:
             decky.logger.info("%s %s: refused (%s)", operation or fn.__name__, appid, type(e).__name__)
             return {"error": str(e)}
         except Exception as e:
-            # Keep file, line and function, even for a raise with private text in the source line.
-            frames = [frame.splitlines()[0] for frame in traceback.format_tb(e.__traceback__)]
-            decky.logger.error("%s %s: failed (%s)\n%s", operation or fn.__name__, appid, type(e).__name__,
-                               "\n".join(frames))
+            _log_failure(operation or fn.__name__, appid, e)
             return {"error": str(e)}
         if operation:
             outcome = "ok"
@@ -185,6 +188,11 @@ class Plugin:
     async def _main(self):
         self.loop = asyncio.get_running_loop()
         self.ctx = report.Context(decky.DECKY_USER_HOME, journal=verify.journal_lines)
+        try:
+            summary = await self.loop.run_in_executor(None, games.refresh_runtime, self.ctx)
+            decky.logger.info("refresh_runtime: %s", summary)
+        except Exception as e:
+            _log_failure("refresh_runtime", "-", e)
         decky.logger.info("decky-xess loaded")
 
     async def _unload(self):

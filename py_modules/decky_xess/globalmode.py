@@ -21,7 +21,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import driver, gpu, installer, launchopts, package, shims, state, steam, vdf
 from .package import Paths
-from .sysutil import atomic_write, clean_env, locked, run, state_lock
+from .sysutil import atomic_write, clean_env, locked, run, sha256_file, state_lock, write_if_changed
 
 SCOPE = "global"
 SESSION_UNIT = "gamescope-session-plus@.service"
@@ -328,12 +328,26 @@ def _unit_path(p: str) -> str:
     return p.replace("%", "%%")
 
 
-def install_cli(f: Files, src_lib: str) -> None:
+def _lib_contents(folder):
+    """Compare the installed source, not Python's generated files or the zip's timestamps."""
+    files = {}
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for name in names:
+            if not name.endswith(".pyc"):
+                path = os.path.join(root, name)
+                files[os.path.relpath(path, folder)] = sha256_file(path)
+    return files
+
+
+def install_cli(f: Files, src_lib: str) -> bool:
     """The plugin's Python code and decky-xess-global, where units and the launch wrapper run them without Decky."""
     dest = os.path.join(f.lib, "decky_xess")
     tmp, old = dest + ".new", dest + ".old"
     if not os.path.exists(dest) and os.path.isdir(old):
         os.replace(old, dest)
+    if os.path.isdir(dest) and _lib_contents(src_lib) == _lib_contents(dest):
+        return write_if_changed(f.cli, cli_text(f.lib), 0o755, check_mode=True)
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(src_lib, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     if os.path.isdir(dest):
@@ -346,13 +360,15 @@ def install_cli(f: Files, src_lib: str) -> None:
             os.replace(old, dest)
         raise
     shutil.rmtree(old, ignore_errors=True)
-    atomic_write(f.cli, cli_text(f.lib), 0o755)
+    write_if_changed(f.cli, cli_text(f.lib), 0o755, check_mode=True)
+    return True
 
 
-def install_units(f: Files, steam_root: str, src_lib: str) -> None:
-    install_cli(f, src_lib)
+def install_units(f: Files, steam_root: str, src_lib: Optional[str] = None, *, existing_only=False) -> int:
+    if src_lib:
+        install_cli(f, src_lib)
     cli = _unit_path(f.cli)
-    atomic_write(f.dropin, "\n".join([
+    dropin = "\n".join([
         "# decky-xess: XeSS on XMX for every game of Game Mode. The check writes the environment file at each start",
         "# (empty when XMX cannot work, so Game Mode starts as without the plugin). Remove this file and run",
         "# systemctl --user daemon-reload to switch it off, or: %s off" % f.cli,
@@ -360,7 +376,7 @@ def install_units(f: Files, steam_root: str, src_lib: str) -> None:
         "ExecStartPre=-/usr/bin/python3 \"%s\" check" % cli,
         "EnvironmentFile=-%s" % _unit_path(f.session_env),
         "",
-    ]), 0o600)
+    ])
     watch = []
     for p in steam.protons(steam_root):
         dll = os.path.join(p, shims.PROTON_IGDEXT)
@@ -374,13 +390,16 @@ def install_units(f: Files, steam_root: str, src_lib: str) -> None:
     ctd = os.path.join(steam_root, "compatibilitytools.d")
     if os.path.isdir(ctd):
         watch.append("PathModified=" + _unit_path(ctd))
-    atomic_write(f.path_unit, "\n".join(
+    path_unit = "\n".join(
         ["[Unit]", "Description=decky-xess: the XeSS shim for updated Protons and new prefixes", "[Path]"] + watch +
-        ["TriggerLimitIntervalSec=10", "TriggerLimitBurst=20", "[Install]", "WantedBy=default.target", ""]))
-    atomic_write(f.service_unit, "\n".join([
+        ["TriggerLimitIntervalSec=10", "TriggerLimitBurst=20", "[Install]", "WantedBy=default.target", ""])
+    service_unit = "\n".join([
         "[Unit]", "Description=decky-xess: put the XeSS shim into Protons and prefixes",
         "ConditionPathExists=%s" % _unit_path(f.cli), "[Service]", "Type=oneshot",
-        "ExecStart=/usr/bin/python3 \"%s\" reshim 90" % cli, ""]))
+        "ExecStart=/usr/bin/python3 \"%s\" reshim 90" % cli, ""])
+    units = ((f.dropin, dropin, 0o600), (f.path_unit, path_unit, 0o644), (f.service_unit, service_unit, 0o644))
+    return sum(write_if_changed(path, text, mode) for path, text, mode in units
+               if not existing_only or os.path.isfile(path))
 
 
 def remove_units(f: Files) -> List[str]:

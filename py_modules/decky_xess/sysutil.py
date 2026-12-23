@@ -95,6 +95,20 @@ def atomic_write(path: str, data: Union[bytes, str], mode: int = 0o644) -> None:
         raise
 
 
+def write_if_changed(path: str, data: Union[bytes, str], mode: int = 0o644, *, check_mode=False) -> bool:
+    """Keep the installed file (and its timestamps) if it already matches."""
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    try:
+        with open(path, "rb") as f:
+            if (not check_mode or os.fstat(f.fileno()).st_mode & 0o777 == mode) and f.read() == data:
+                return False
+    except FileNotFoundError:
+        pass
+    atomic_write(path, data, mode)
+    return True
+
+
 def sha256_file(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:

@@ -7,7 +7,7 @@ import time
 from typing import Dict, Optional
 
 from .package import Paths
-from .sysutil import atomic_write
+from .sysutil import atomic_write, write_if_changed
 
 FG_CHOICES = (0, 2, 3, 4)   # 0: the game's own choice; at most 4x (what Intel offers on Windows)
 DEFAULT_SETTINGS = {"xmx": False, "fg": 0, "xess_latest": False, "inject": False, "inject_dir": "", "inject_exe": "",
@@ -58,6 +58,9 @@ def load_game(paths: Paths, appid: int) -> Dict:
     data = data or {}
     s = dict(DEFAULT_SETTINGS)
     s.update({k: v for k, v in (data.get("settings") or {}).items() if k in DEFAULT_SETTINGS})
+    if (s["inject"] or s["fsr_xess"]) and not s["install_path"]:
+        # Runtime refresh can recover this for an older save without changing the last user edit's time.
+        s["install_path"] = data.get("install_path") or read_conf(conf_path(paths, appid)).get("INSTALL_PATH", "")
     data["settings"] = s
     data.setdefault("options", None)
     data["appid"] = int(appid)
@@ -99,7 +102,7 @@ def save_game(paths: Paths, data: Dict) -> None:
     atomic_write(game_path(paths, data["appid"]), json.dumps(data, indent=2, sort_keys=True) + "\n", 0o600)
 
 
-def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_xmx: bool = True) -> str:
+def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_xmx: bool = True) -> bool:
     """The file decky-xess-run reads at the game's start: one KEY=value per line, nothing to execute."""
     for v in (pkg_dir, settings.get("inject_dir") or "", settings.get("install_path") or ""):
         if "\n" in v or "\r" in v:
@@ -118,9 +121,7 @@ def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_x
     ]
     if settings.get("install_path"):
         lines.append("INSTALL_PATH=" + settings["install_path"])
-    path = conf_path(paths, appid)
-    atomic_write(path, "\n".join(lines) + "\n", 0o600)
-    return path
+    return write_if_changed(conf_path(paths, appid), "\n".join(lines) + "\n", 0o600, check_mode=True)
 
 
 def read_conf(path: str) -> Dict[str, str]:

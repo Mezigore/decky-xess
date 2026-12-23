@@ -25,7 +25,6 @@ def load_plugin(home):
 
 def test_panel_calls(tree):
     p = load_plugin(tree.home)
-    run = asyncio.get_event_loop().run_until_complete if sys.version_info < (3, 10) else asyncio.run
 
     async def go():
         await p._main()
@@ -39,7 +38,7 @@ def test_panel_calls(tree):
         no_pkg = await p.enable_game(1091500, "", {}, False)
         return games, rep, bad, s0, s1, s2, refused, no_pkg
 
-    games, rep, bad, s0, s1, s2, refused, no_pkg = run(go())
+    games, rep, bad, s0, s1, s2, refused, no_pkg = asyncio.run(go())
     assert [g["name"] for g in games][:2] == ["A Plague Tale: Requiem", "Cyberpunk 2077"]
     assert rep["found"] and rep["name"] == "Cyberpunk 2077"
     assert "error" in bad

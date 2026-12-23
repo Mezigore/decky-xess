@@ -19,7 +19,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import shims, steam
 from .package import FAUX_MARK, PACKAGE, Paths, state as package_state
-from .sysutil import atomic_write, run, sha256_file
+from .sysutil import atomic_write, run, sha256_file, write_if_changed
 
 Runner = Callable[..., Tuple[int, str]]
 Fetcher = Callable[[str, str, int], None]
@@ -185,17 +185,9 @@ def fetch_ffx(pkg_dir: str, runner: Runner = run, progress=None) -> List[str]:
     return ["AMD's FidelityFX loader (FSR SDK 2.4.0) fetched into %s" % os.path.dirname(loader)]
 
 
-def install_wrapper(src: str, paths: Paths) -> str:
+def install_wrapper(src: str, paths: Paths) -> bool:
     with open(src, "rb") as f:
-        data = f.read()
-    try:
-        with open(paths.wrapper, "rb") as f:
-            if f.read() == data and os.access(paths.wrapper, os.X_OK):
-                return paths.wrapper
-    except OSError:
-        pass
-    atomic_write(paths.wrapper, data, 0o755)
-    return paths.wrapper
+        return write_if_changed(paths.wrapper, f.read(), 0o755, check_mode=True)
 
 
 def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None,
@@ -362,6 +354,21 @@ def hook_text(pkg_dir: str) -> str:
                                 depth=gamefiles.MAX_DEPTH, entries=gamefiles.MAX_ENTRIES)
 
 
+def refresh_hook(action: Dict, pkg_dir: str, m: Manifest) -> bool:
+    """Update only our unchanged hook, without installing a shim or moving any user's settings."""
+    u = action["path"]
+    if action["kind"] != "hook" or os.path.basename(u) != "user_settings.py" or os.path.islink(u) or \
+            not _same(u, action.get("sha256")):
+        return False
+    owner = shims.hook_package(u)
+    if not owner or os.path.realpath(owner) != os.path.realpath(pkg_dir):
+        return False
+    if not write_if_changed(u, hook_text(pkg_dir)):
+        return False
+    m.add(dict(action, sha256=sha256_file(u)))
+    return True
+
+
 def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:
     """The shim in place of the Proton's own igdext64.dll, and the launch hook. Returns notes."""
     scope = scope or proton_dir
@@ -379,13 +386,10 @@ def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str]
         if os.path.realpath(owner) != os.path.realpath(pkg_dir):
             notes.append("%s runs the hook of %s; left as it is" % (u, owner))
             return notes
-        text = hook_text(pkg_dir)
-        mine = [a for a in m.actions if a["kind"] == "hook" and a["path"] == u]
-        if mine and _same(u, mine[0].get("sha256")):
-            with open(u, encoding="utf-8", errors="replace") as fh:
-                if fh.read() != text:   # the plugin's own hook of an older version: brought up to date
-                    atomic_write(u, text)
-                    m.add(dict(mine[0], sha256=sha256_file(u)))
+        for action in m.actions:
+            if action["path"] == u and action["kind"] == "hook":
+                refresh_hook(action, pkg_dir, m)
+                break
         return notes
     moved = False
     if os.path.isfile(u):

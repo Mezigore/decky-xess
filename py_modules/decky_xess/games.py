@@ -15,9 +15,10 @@ from contextlib import contextmanager
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam, verify
-from .sysutil import atomic_write, locked, state_lock
+from .sysutil import atomic_write, locked, run, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
+WRAPPER_SRC = os.path.join(os.path.dirname(os.path.dirname(PY_MODULES)), "bin", "decky-xess-run")
 
 
 class WriteRefused(RuntimeError):
@@ -27,6 +28,66 @@ class WriteRefused(RuntimeError):
 def require_writes(ctx: report.Context) -> None:
     if state.load_plugin_settings(ctx.paths)["read_only"]:
         raise WriteRefused("read-only mode is on (Advanced): the plugin changes nothing")
+
+
+def _refresh_confs(ctx, configs):
+    installs = None
+    changed = 0
+    for appid, conf in configs.items():
+        st = state.load_game(ctx.paths, appid)
+        s = st["settings"]
+        if (s["inject"] or s["fsr_xess"]) and not s["install_path"]:
+            # Before the launch-time scan, even the saved settings had only the executable folder.
+            if installs is None:
+                games = steam.scan_games(ctx.steam_root) if ctx.steam_root else []
+                installs = {g["appid"]: g["install_path"] for g in games}
+            s["install_path"] = installs.get(appid, "")
+        # A pending removal must still allow the game to start without XMX.
+        required = (st.get("options") or {}).get("removing") is None
+        if "REQUIRE_XMX" in conf:
+            required = conf["REQUIRE_XMX"] == "1"
+        changed += state.write_conf(ctx.paths, appid, s, conf.get("PKG") or _pkg_dir(ctx), require_xmx=required)
+    return changed
+
+
+def refresh_runtime(ctx: report.Context, runner=run) -> Dict:
+    """Bring installed launch helpers up to date without enabling anything or changing Steam settings."""
+    paths = ctx.paths
+    f = globalmode.Files(paths)
+    changed = {"cli_and_lib": False, "wrapper": False, "units": 0, "hooks": 0, "confs": 0}
+    if not os.path.isdir(paths.base):
+        return changed
+    if state.load_plugin_settings(paths)["read_only"]:
+        return {"skipped": "read-only mode"}
+    try:
+        with state_lock(paths):
+            if state.load_plugin_settings(paths)["read_only"]:
+                return {"skipped": "read-only mode"}
+            configs = {i: state.read_conf(state.conf_path(paths, i)) for i in state.game_ids(paths)
+                       if os.path.isfile(state.conf_path(paths, i)) and os.path.isfile(state.game_path(paths, i))}
+            wrapper = os.path.isfile(paths.wrapper)
+            # Older per-game installs could have injection without a CLI. Upgrade that runtime as a pair:
+            # the new wrapper must never be published before its anti-cheat command is available.
+            needs_cli = wrapper and any(c.get("INJECT") == "1" or c.get("FSR") == "xess" for c in configs.values())
+            if needs_cli or os.path.isfile(f.cli) or os.path.isdir(os.path.join(f.lib, "decky_xess")):
+                changed["cli_and_lib"] = globalmode.install_cli(f, PY_MODULES)
+            if wrapper:
+                changed["wrapper"] = installer.install_wrapper(WRAPPER_SRC, paths)
+            cfg = globalmode.load_config(f)
+            if cfg["enabled"]:
+                if ctx.steam_root:
+                    changed["units"] = globalmode.install_units(f, ctx.steam_root, existing_only=True)
+                m = installer.Manifest(paths.manifest)
+                changed["hooks"] = sum(installer.refresh_hook(a, cfg["pkg"] or _pkg_dir(ctx), m)
+                                       for a in m.actions if a["kind"] == "hook")
+            changed["confs"] = _refresh_confs(ctx, configs)
+    finally:
+        # A later hook or config failure must not leave already updated units waiting for another change.
+        if changed["units"]:
+            rc, _ = globalmode.systemctl(runner, "daemon-reload")
+            if rc:
+                raise RuntimeError("systemctl --user daemon-reload failed")
+    return changed
 
 
 def _intel_first64(icds: List[Dict]) -> List[str]:
