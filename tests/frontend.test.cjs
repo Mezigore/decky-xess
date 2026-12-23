@@ -184,3 +184,44 @@ test("restart and global changes recheck running games and show restart errors",
   await assert.rejects(flows.restart(), /restart failed \(exit 3\)/);
   await assert.rejects(flows.globalOn({ package: {}, choices: [{}] }, 0), /Close One first/);
 });
+
+test("a changed selection after setup stops the game write", async () => {
+  let selected = 1;
+  const api = { setupTools: async () => { selected = 2; return {}; } };
+  const flows = createFlows(api, steam(), yes, idle, () => {
+    if (selected !== game.appid) throw new Error("selection changed");
+  });
+  await assert.rejects(flows.injectOn(game, 0, false, false), /selection changed/);
+});
+
+test("per-game XMX uses the tool Steam currently has selected", async () => {
+  const calls = [];
+  const api = { enableGame: async (...args) => { calls.push(args); return unchanged; } };
+  await createFlows(api, steam("wrapped", "custom"), yes, idle).gameOn(game, true);
+  assert.deepEqual(calls, [[1, "wrapped", { xess_latest: true }, false, "custom"]]);
+});
+
+test("restoring Steam's default confirms the empty tool before forgetting", async () => {
+  const client = steam();
+  const api = { forgetCompatTool: async (id) => {
+    assert.equal(await client.readCompatTool(id), "");
+    return {};
+  } };
+  await createFlows(api, client, yes, idle).restoreProton(1, { previous: "", set: "experimental" });
+  assert.deepEqual(client.writes, [[1, "tool", ""]]);
+});
+
+test("global result includes the failed step and Proton notes", async () => {
+  const api = {
+    dependents: async () => [],
+    globalDisable: async () => ({
+      ok: false, restart_needed: true, shim: { notes: ["Proton changed"] },
+      steps: [{ step: "reload", ok: true, detail: "ok" }, { step: "stop", ok: false, detail: "timeout" }],
+    }),
+  };
+  const result = await createFlows(api, {}, yes, idle).xmxOff();
+  assert.match(result, /stop: timeout/);
+  assert.match(result, /Proton changed/);
+  assert.match(result, /Restart Game Mode/);
+  assert.doesNotMatch(result, /reload/);
+});

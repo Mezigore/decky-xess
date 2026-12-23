@@ -1,59 +1,46 @@
 import {
   ButtonItem,
+  ConfirmModal,
   DropdownItem,
   Field,
   PanelSection,
   PanelSectionRow,
   ToggleField,
+  showModal,
   staticClasses,
 } from "@decky/ui";
 import { definePlugin, toaster } from "@decky/api";
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { FaMicrochip } from "react-icons/fa";
 
-import {
-  DllInfo,
-  EnableResult,
-  GameEntry,
-  GlobalStatus,
-  Report,
-  confirmOptions,
-  disableGame,
-  disableInject,
-  enableGame,
-  enableInject,
-  gameReport,
-  forgetCompatTool,
-  forgetUninstalled,
-  getPluginSettings,
-  globalDisable,
-  globalEnable,
-  globalStatus,
-  launchCheck,
-  listGames,
-  rememberCompatTool,
-  restartGameMode,
-  runResult,
-  setFrameGeneration,
-  setOverlay,
-  setReadOnly,
-  setupPackage,
-  setupTools,
-  uninstalledGames,
-  updateGameSettings,
-  Uninstalled,
-} from "./backend";
+import * as backend from "./backend";
+import type { DllInfo, GlobalStatus, Report } from "./backend";
+import { Confirm, Flows, createFlows } from "./flows";
 import { GlobalAdvanced } from "./global";
-import {
-  onAppLifetime,
-  readCompatTool,
-  readLaunchOptions,
-  runningAppId,
-  writeCompatTool,
-  writeLaunchOptions,
-} from "./steam";
+import { Act, createOperations } from "./ops";
+import { createRequest } from "./request";
+import * as steam from "./steam";
 
 const RUNNING = -1;
+const operations = createOperations();
+
+const confirmChange: Confirm = (title, description, action) => new Promise((resolve) => {
+  const cancel = () => resolve(false);
+  showModal(
+    <ConfirmModal
+      strTitle={title}
+      strDescription={<span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{description}</span>}
+      strOKButtonText={action}
+      strCancelButtonText="Cancel"
+      bDestructiveWarning
+      onOK={() => resolve(true)}
+      onCancel={cancel}
+      onEscKeypress={cancel}
+    />,
+    undefined,
+    { fnOnClose: () => setTimeout(cancel, 0) },
+  );
+});
 
 function short(path: string | null | undefined, home?: string): string {
   if (!path) return "";
@@ -210,125 +197,42 @@ function LastRunSection({ r }: { r: Report }) {
 }
 
 const FG_OPTIONS = [
-  { data: 0, label: "Game's choice" },
+  { data: 0, label: "No override" },
   { data: 2, label: "2×" },
   { data: 3, label: "3×" },
   { data: 4, label: "4×" },
 ];
-
-async function writeAndConfirm(id: number, res: { options: string; changed: boolean }, removing: boolean) {
-  if (!res.changed && !removing) return null;
-  const back = res.changed ? await writeLaunchOptions(id, res.options) : res.options;
-  if (back === null) return "Steam did not answer";
-  const c = await confirmOptions(id, back);
-  if (c.error) return c.error;
-  if (!c.ok) return `Steam has other launch options than the plugin wrote: ${back ?? "(no answer)"}`;
-  return null;
-}
-
-type Act = (label: string, fn: () => Promise<string>) => Promise<void>;
 
 /** The four things a player needs: the status line and three switches. */
 function MainSection(props: {
   r: Report | null;
   g: GlobalStatus | null;
   choice: number;
-  running: number | null;
+  running: string | null;
+  flows: Flows;
+  game: Flows;
   exeDir: number;
   patcher: boolean;
   spoof: boolean;
   busy: string | null;
+  disabled: boolean;
   status: string | null;
   act: Act;
 }) {
-  const { r, g, choice, running, exeDir, patcher, spoof, busy, status, act } = props;
+  const { r, g, choice, running, flows, game, exeDir, patcher, spoof, busy, disabled, status, act } = props;
   const sum = r?.found ? r.summary : null;
-  const color =
-    sum?.state === "active" || sum?.state === "ready" ? "#6bd66b" : sum?.state === "none" ? undefined : "#ff6b6b";
+  const color = sum?.state === "active" || sum?.state === "ready" ? "#6bd66b"
+    : sum?.state === "unverified" ? "#ffcb60" : sum?.state === "none" ? undefined : "#ff6b6b";
   const ac = r?.files?.anticheat ?? [];
   const injectOn = !!r?.settings?.inject;
   const overlayOn = !!r?.settings?.overlay;
   const injectWhy = !r?.found
     ? null
-    : ac.length
-      ? `Not with anti-cheat (${ac.map((a) => a.name).join(", ")}).`
-      : r.proton_hides_intel
-        ? "This game's Proton hides the Intel GPU from XeSS: use Proton Experimental."
-      : !r.has_dlss_fsr
-        ? r.has_xess
-          ? "The game has XeSS of its own."
-          : "The game has no DLSS or FSR."
-        : null;
-
-  const switchGlobal = (on: boolean) =>
-    act(on ? "Switching on…" : "Switching off…", async () => {
-      if (!g) return "No status yet.";
-      if (on && !g.package.ready) {
-        const s = await setupPackage();
-        if (s.error) return s.error;
-      }
-      const c = g.choices[choice] ?? g.choices[0];
-      const res = on ? await globalEnable({ kind: c.kind, icd: c.icd }) : await globalDisable();
-      return res.error ?? "Restart Game Mode to apply.";
-    });
-
-  const switchInject = (on: boolean) =>
-    act(on ? "Putting OptiScaler in…" : "Taking OptiScaler out…", async () => {
-      if (!r) return "No game.";
-      const id = r.appid;
-      if (on && !r.injection?.tools.optiscaler) {
-        const t = await setupTools();
-        if (t.error) return t.error;
-      }
-      const opts = await readLaunchOptions(id, 3000, true);
-      if (opts === null) return "Steam did not give the launch options; nothing changed.";
-      const tool = await readCompatTool(id);
-      const res = on
-        ? await enableInject(
-            id,
-            opts,
-            { exe_dir: r.injection?.candidates[exeDir]?.dir, optipatcher: patcher, spoof, compat_tool: tool },
-            id === running,
-          )
-        : await disableInject(id, opts, id === running);
-      if (res.error) return res.error;
-      const err = await writeAndConfirm(id, res, !on && res.changed);
-      if (err) return err;
-      if (!on && res.compat_restore !== undefined) {
-        // the plugin set Proton Experimental for this game: the tool it had before comes back
-        const back = await writeCompatTool(id, res.compat_restore);
-        if (back !== res.compat_restore) return `Off, but Steam kept the tool "${back}" (wanted "${res.compat_restore}").`;
-        await forgetCompatTool(id);
-        return `Off; its compatibility tool is back to ${res.compat_restore || "Steam's default"}.`;
-      }
-      return on ? "On: choose DLSS (or FSR) in the game's menu; it runs as XeSS." : "Off.";
-    });
-
-  const useExperimental = () =>
-    act("Switching to Proton Experimental…", async () => {
-      if (!r) return "No game.";
-      const id = r.appid;
-      const prev = await readCompatTool(id);
-      if (prev === null) return "Steam did not give the game's compatibility tool; nothing changed.";
-      const rem = await rememberCompatTool(id, prev, "proton_experimental");
-      if (rem.error) return rem.error;
-      const back = await writeCompatTool(id, "proton_experimental");
-      if (back !== "proton_experimental") return `Steam kept the tool "${back}".`;
-      return "Proton Experimental set (Steam may prepare the game once at its next start). Now switch on XeSS in place of DLSS/FSR.";
-    });
-
-  const switchOverlay = (on: boolean) =>
-    act(on ? "Switching the line on…" : "Switching the line off…", async () => {
-      if (!r) return "No game.";
-      const id = r.appid;
-      const opts = await readLaunchOptions(id, 3000, true);
-      if (opts === null) return "Steam did not give the launch options; nothing changed.";
-      const res = await setOverlay(id, opts, on);
-      if (res.error) return res.error;
-      const err = await writeAndConfirm(id, res, !on && res.changed);
-      if (err) return err;
-      return on ? "From the game's next start (Shift+F12 hides it)." : "Off from the next start.";
-    });
+    : r.settings?.fg ? "Set frame generation to No override first."
+    : ac.length ? `Not with anti-cheat (${ac.map((a) => a.name).join(", ")}).`
+    : r.proton_hides_intel ? "This game's Proton hides the Intel GPU from XeSS: use Proton Experimental."
+    : r.has_dlss_fsr ? null
+    : r.has_xess ? "The game has XeSS of its own." : "The game has no DLSS or FSR.";
 
   return (
     <PanelSection>
@@ -344,15 +248,15 @@ function MainSection(props: {
           <ToggleField
             label="XMX for every game"
             description={
-              g.check?.ok === false && g.config.enabled
+              running ? `Close ${running} first` : g.check?.ok === false && g.config.enabled
                 ? `Off in this session: ${g.check.reason}`
                 : g.restart_needed
                   ? "Restart Game Mode to apply."
                   : undefined
             }
             checked={g.config.enabled}
-            disabled={!!busy}
-            onChange={switchGlobal}
+            disabled={disabled || !!running}
+            onChange={(on) => act(on ? "Switching on…" : "Switching off…", () => on ? flows.globalOn(g, choice) : flows.xmxOff())}
           />
         </PanelSectionRow>
       )}
@@ -360,17 +264,31 @@ function MainSection(props: {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={!!busy}
-            onClick={() =>
-              act("Restarting…", async () => {
-                const x = await restartGameMode();
-                return x.error ?? "Restarting Game Mode.";
-              })
-            }
+            disabled={disabled || !!running}
+            description={running ? `Close ${running} to restart Game Mode` : undefined}
+            onClick={() => act("Restarting…", flows.restart)}
           >
             Restart Game Mode
           </ButtonItem>
         </PanelSectionRow>
+      )}
+      {r?.pending_options && (
+        <>
+          <Row label="Launch options not confirmed" desc={r.pending_options.kind === "off"
+            ? "Already switched off. Retry to finish removing the launch options."
+            : "Retry the change or undo it by switching off this game's features."} />
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={disabled} onClick={() => act("Retrying…", () => game.retry(r.appid))}>
+              Retry
+            </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={disabled || r.pending_options.kind === "off"}
+              onClick={() => act("Undoing…", () => game.undoPending(r))}>
+              Undo
+            </ButtonItem>
+          </PanelSectionRow>
+        </>
       )}
       {r?.found && (
         <PanelSectionRow>
@@ -378,8 +296,9 @@ function MainSection(props: {
             label="XeSS in place of DLSS/FSR"
             description={injectOn ? undefined : injectWhy ?? undefined}
             checked={injectOn}
-            disabled={!!busy || (!injectOn && !!injectWhy)}
-            onChange={switchInject}
+            disabled={disabled || !!r.pending_options || (!injectOn && !!injectWhy)}
+            onChange={(on) => act(on ? "Setting up XeSS…" : "Switching off…", () =>
+              on ? game.injectOn(r, exeDir, patcher, spoof) : game.injectOff(r.appid))}
           />
         </PanelSectionRow>
       )}
@@ -387,9 +306,9 @@ function MainSection(props: {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={!!busy}
-            description="This game's Proton hides the Intel GPU from XeSS. The tool it has now comes back when XeSS in place of DLSS/FSR is switched off."
-            onClick={useExperimental}
+            disabled={disabled}
+            description="This game's Proton hides the Intel GPU from XeSS. Restore the previous Proton in Advanced."
+            onClick={() => act("Switching to Proton Experimental…", () => game.useExperimental(r.appid))}
           >
             Use Proton Experimental for this game
           </ButtonItem>
@@ -401,12 +320,13 @@ function MainSection(props: {
             label="Upscaler overlay"
             description={overlayOn ? "A line in the bottom-right corner of this game." : undefined}
             checked={overlayOn}
-            disabled={!!busy}
-            onChange={switchOverlay}
+            disabled={disabled || !!r.pending_options}
+            onChange={(on) => act("Changing overlay…", () => game.overlay(r.appid, on))}
           />
         </PanelSectionRow>
       )}
-      {(busy || status) && <Row label={busy ? "Working" : "Result"} desc={busy ?? status} />}
+      {(busy || status) && <Row label={busy ? "Working" : "Result"}
+        desc={<span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{busy ?? status}</span>} />}
     </PanelSection>
   );
 }
@@ -414,70 +334,38 @@ function MainSection(props: {
 /** Advanced, per game: where OptiScaler goes, XMX for one game, frame generation, newer XeSS. */
 function AdvancedGame(props: {
   r: Report;
-  running: number | null;
+  game: Flows;
   exeDir: number;
   setExeDir: (i: number) => void;
   patcher: boolean;
   setPatcher: (v: boolean) => void;
   spoof: boolean;
   setSpoof: (v: boolean) => void;
-  busy: string | null;
+  disabled: boolean;
   act: Act;
 }) {
-  const { r, running, exeDir, setExeDir, patcher, setPatcher, spoof, setSpoof, busy, act } = props;
-  const [fg, setFg] = useState(r.settings?.fg ?? 0);
+  const { r, game, exeDir, setExeDir, patcher, setPatcher, spoof, setSpoof, disabled, act } = props;
+  const fg = r.settings?.fg ?? 0;
   const [latest, setLatest] = useState(!!r.settings?.xess_latest);
-  useEffect(() => {
-    setFg(r.settings?.fg ?? 0);
-    setLatest(!!r.settings?.xess_latest);
-  }, [r.appid, r.settings?.fg, r.settings?.xess_latest]);
   const id = r.appid;
+  const compat = r.compat;
   const globalOn = !!r.global?.config.enabled;
-  const xmxOn = !!r.settings?.xmx && r.route === "plugin";
+  const xmxOn = !!r.settings?.xmx;
   const injectOn = !!r.settings?.inject;
   const inj = r.injection;
   const pkg = r.package;
   const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
 
-  const switchXmx = (on: boolean) =>
-    act(on ? "Switching on…" : "Switching off…", async () => {
-      const opts = await readLaunchOptions(id, 3000, true);
-      if (opts === null) return "Steam did not give the launch options; nothing changed.";
-      const res = on
-        ? await enableGame(id, opts, { fg, xess_latest: latest }, id === running)
-        : await disableGame(id, opts, id === running);
-      if (res.error) return res.error;
-      const err = await writeAndConfirm(id, res, !on && res.changed);
-      if (err) return err;
-      const notes = on && (res as EnableResult).notes?.length ? ` ${(res as EnableResult).notes.join(" ")}` : "";
-      return (on ? `XMX for ${r.name} only: on from its next start.` : "Off.") + notes;
-    });
-
-  const switchFg = (n: number) =>
-    act("Saving…", async () => {
-      const opts = await readLaunchOptions(id, 3000, true);
-      if (opts === null) return "Steam did not give the launch options; nothing changed.";
-      const res = await setFrameGeneration(id, opts, n);
-      if (res.error) return res.error;
-      const err = await writeAndConfirm(id, res, n === 0 && res.changed);
-      if (err) return err;
-      setFg(n);
-      const notes = res.notes?.length ? ` ${res.notes.join(" ")}` : "";
-      return (n ? `${n}× from the next start.` : "The game's choice from the next start.") + notes;
-    });
-
-  const saveSettings = (next: { fg: number; xess_latest: boolean }) => {
-    setFg(next.fg);
-    setLatest(next.xess_latest);
-    if (!xmxOn && !injectOn) return;
-    act("Saving…", async () => {
-      const res = await updateGameSettings(id, next, r.launch_options);
-      return res.error ?? "Saved; the next start uses it.";
-    });
-  };
-
   return (
     <PanelSection title="This game">
+      {compat && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={disabled}
+            onClick={() => act("Checking Proton…", () => game.restoreProton(id, compat))}>
+            Restore previous Proton ({compat.previous || "Steam's default"})
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
       {!injectOn && inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
@@ -486,7 +374,7 @@ function AdvancedGame(props: {
               description="Where the game's executable is: OptiScaler goes next to it."
               rgOptions={inj.candidates.map((c, i) => ({ data: i, label: `${c.dir || "."}/${c.exe}` }))}
               selectedOption={exeDir}
-              disabled={!!busy}
+              disabled={disabled}
               onChange={(o) => setExeDir(o.data as number)}
             />
           </PanelSectionRow>
@@ -499,7 +387,7 @@ function AdvancedGame(props: {
                   : "Not in the plugin's list of OptiPatcher games."
               }
               checked={patcher}
-              disabled={!!busy}
+              disabled={disabled}
               onChange={setPatcher}
             />
           </PanelSectionRow>
@@ -511,7 +399,7 @@ function AdvancedGame(props: {
                 "Only for games that hide DLSS from Intel GPUs; foliage flicker was reported in Horizon Zero Dawn. Off by default."
               }
               checked={spoof}
-              disabled={!!busy}
+              disabled={disabled}
               onChange={setSpoof}
             />
           </PanelSectionRow>
@@ -538,19 +426,21 @@ function AdvancedGame(props: {
                     : r.support?.reason
             }
             checked={xmxOn}
-            disabled={!!busy || (!xmxOn && !canXmx)}
-            onChange={switchXmx}
+            disabled={disabled || !!r.pending_options || (!xmxOn && !canXmx)}
+            onChange={(on) => act(on ? "Switching on…" : "Switching off…", () =>
+              on ? game.gameOn(r, latest) : game.xmxOff(id))}
           />
         </PanelSectionRow>
       )}
       <PanelSectionRow>
         <DropdownItem
           label="Frame generation"
-          description={`${r.fg?.text ?? ""}. At most 4×; the game's menu still switches it on and off.`}
+          description={injectOn ? "Switch off XeSS in place of DLSS/FSR first."
+            : `${r.fg?.text ?? ""}. At most 4×; the game's menu still switches it on and off.`}
           rgOptions={FG_OPTIONS}
           selectedOption={fg}
-          disabled={!!busy || (!r.fg?.route && fg === 0)}
-          onChange={(o) => switchFg(o.data as number)}
+          disabled={disabled || !!r.pending_options || ((injectOn || !r.fg?.route) && fg === 0)}
+          onChange={(o) => act("Saving…", () => game.frameGeneration(id, o.data as number))}
         />
       </PanelSectionRow>
       <PanelSectionRow>
@@ -558,38 +448,53 @@ function AdvancedGame(props: {
           label="Newer XeSS (SDK 3.0.2) for the run"
           description={r.xess_latest?.reason}
           checked={latest}
-          disabled={!!busy || (!latest && !r.xess_latest?.allowed)}
-          onChange={(v) => saveSettings({ fg, xess_latest: v })}
+          disabled={disabled || !!r.pending_options || (!latest && !r.xess_latest?.allowed)}
+          onChange={(v) => {
+            if (!xmxOn && !injectOn) setLatest(v);
+            else act("Saving…", () => game.saveLatest(id, v));
+          }}
         />
       </PanelSectionRow>
     </PanelSection>
   );
 }
 
-/** Games the plugin managed that Steam has uninstalled: forget them, clean their old folder, reset Steam's settings. */
-function UninstalledSection(props: { act: Act; busy: string | null; tick: number }) {
-  const { act, busy, tick } = props;
-  const [list, setList] = useState<Uninstalled[]>([]);
-  const [whole, setWhole] = useState<Record<number, boolean>>({});
+/** A new key hides the old answer immediately, before React runs the next effect. */
+function useRefresh<T>(key: string, read: () => Promise<T>) {
+  const [request] = useState(createRequest);
+  const task = useMemo(() => ({ read }), [key]);
+  const [result, setResult] = useState<{ task: typeof task; value?: T; error?: string }>();
   useEffect(() => {
-    uninstalledGames().then((x) => setList(Array.isArray(x) ? x : []));
-  }, [tick]);
+    request.run(task.read, (value) => setResult({ task, value }), (error) => setResult({ task, error }));
+    return request.cancel;
+  }, [task, request]);
+  return result?.task === task ? result : null;
+}
+
+function UninstalledSection(props: { act: Act; disabled: boolean; flows: Flows }) {
+  const { act, disabled, flows } = props;
+  const [whole, setWhole] = useState<Record<number, boolean>>({});
+  const request = useRefresh("uninstalled", backend.listUninstalled);
+  const list = request?.value;
+  if (!Array.isArray(list)) {
+    const error = request?.error ?? list?.error;
+    return error ? <PanelSection title="Uninstalled games"><Row label="Error" desc={error} /></PanelSection> : null;
+  }
   if (!list.length) return null;
-  const mb = (n: number) => `${Math.round(n / 1048576)} MB`;
   return (
     <PanelSection title="Uninstalled games">
       {list.map((u) => (
         <div key={u.appid}>
           <Row
             label={u.name}
-            desc={`${u.plugin_files.length} file(s) of the plugin in its old folder${u.folder ? `; Steam left ${mb(u.folder_size)} there` : ""}.`}
+            desc={`${u.plugin_files.length} plugin file(s) left in the game folder.`}
           />
           {u.folder && (
             <PanelSectionRow>
               <ToggleField
-                label={`Also remove the whole leftover folder (${mb(u.folder_size)})`}
+                label="Also remove the whole leftover folder"
                 checked={!!whole[u.appid]}
-                disabled={!!busy}
+                disabled={disabled}
                 onChange={(v) => setWhole({ ...whole, [u.appid]: v })}
               />
             </PanelSectionRow>
@@ -597,17 +502,9 @@ function UninstalledSection(props: { act: Act; busy: string | null; tick: number
           <PanelSectionRow>
             <ButtonItem
               layout="below"
-              disabled={!!busy}
-              description="Removes the plugin's files and records for this game, empties its launch options and sets Steam's default compatibility tool."
-              onClick={() =>
-                act("Cleaning up…", async () => {
-                  const r = await forgetUninstalled(u.appid, !!whole[u.appid]);
-                  if (r.error) return r.error;
-                  const opts = await writeLaunchOptions(u.appid, r.options_reset ?? "");
-                  const tool = await writeCompatTool(u.appid, r.compat_reset ?? "");
-                  return `${u.name}: cleaned up (${(r.log ?? []).length} item(s)); launch options "${opts ?? "?"}", compatibility tool "${tool ?? "?"}".`;
-                })
-              }
+              disabled={disabled}
+              description="Removes the plugin's files and records and undoes its changes in Steam."
+              onClick={() => act("Cleaning up…", () => flows.forget(u, !!whole[u.appid]))}
             >
               Forget and clean up
             </ButtonItem>
@@ -620,105 +517,109 @@ function UninstalledSection(props: { act: Act; busy: string | null; tick: number
 
 // kept outside the component: Decky mounts the panel again each time the Quick Access menu opens, and a
 // dropdown's menu opens outside it
-const remembered = { choice: RUNNING, advanced: false };
+const remembered = { choice: RUNNING, advanced: false, appId: null as number | null };
+
+function useOperations() {
+  const [state, setState] = useState(operations.snapshot);
+  useEffect(() => {
+    const update = () => setState(operations.snapshot());
+    const unsubscribe = operations.subscribe(update);
+    update();
+    return unsubscribe;
+  }, []);
+  return state;
+}
+
+function useRunning() {
+  const [running, setRunning] = useState(steam.runningAppId);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => setRunning(steam.runningAppId());
+    const reg = steam.onAppLifetime(() => {
+      update();
+      clearTimeout(timer);
+      timer = setTimeout(update, 500); // Steam can update the router after the notification.
+    });
+    update();
+    return () => {
+      clearTimeout(timer);
+      reg.unregister();
+    };
+  }, []);
+  return running;
+}
 
 function Content() {
-  const [games, setGames] = useState<GameEntry[]>([]);
+  const { busy, status, revision } = useOperations();
+  const { act } = operations;
+  const running = useRunning();
   const [choice, setChoiceState] = useState<number>(remembered.choice);
   const setChoice = (c: number) => {
+    if (operations.snapshot().busy) return;
     remembered.choice = c;
     setChoiceState(c);
   };
-  const [running, setRunning] = useState<number | null>(runningAppId());
-  const [report, setReport] = useState<Report | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [optionsUnread, setOptionsUnread] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [readOnly, setReadOnlyState] = useState(false);
   const [advanced, setAdvancedState] = useState(remembered.advanced);
   const setAdvanced = (a: boolean) => {
     remembered.advanced = a;
     setAdvancedState(a);
   };
-  const [g, setG] = useState<GlobalStatus | null>(null);
   const [driver, setDriver] = useState(0);
   const [exeDir, setExeDir] = useState(0);
-  const [patcher, setPatcher] = useState(false);
-  const [spoof, setSpoof] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-
+  const [patcher, setPatcher] = useState<boolean>();
+  const [spoof, setSpoof] = useState<boolean>();
+  const [refresh, setRefresh] = useState(0);
+  const key = `${revision}:${refresh}`;
   const appId = choice === RUNNING ? running : choice;
-
-  const loadGlobal = async () => {
-    const s = await globalStatus();
-    if (s.error) return;
-    setG(s);
-    const i = s.choices.findIndex(
-      (c) => c.kind === s.config.driver.kind && (c.kind === "system" || c.icd === s.config.driver.icd),
-    );
-    if (s.config.enabled) setDriver(i >= 0 ? i : 0);
-  };
-
-  useEffect(() => {
-    getPluginSettings().then((s) => setReadOnlyState(!!s.read_only));
-    loadGlobal();
-    listGames().then((x) => {
-      if (Array.isArray(x)) setGames(x);
-      else setError(x.error);
-    });
-    const reg = onAppLifetime(() => setTimeout(() => setRunning(runningAppId()), 500));
-    return () => reg.unregister();
-  }, []);
-
-  const refresh = useCallback(async () => {
-    setError(null);
-    loadGlobal();
-    if (appId == null) {
-      setReport(null);
-      return;
-    }
-    setLoading(true);
-    try {
-      const opts = await readLaunchOptions(appId);
-      setOptionsUnread(opts === null);
-      const tool = await readCompatTool(appId);
-      const r = await gameReport(appId, opts ?? "", appId === running, tool);
-      if (r.error) setError(r.error);
-      setReport(r);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [appId, running]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
   useEffect(() => {
     setExeDir(0);
-    setPatcher(!!report?.injection?.optipatcher_listed);
-    setSpoof(report?.settings?.inject ? !!report.settings.spoof : !!report?.injection?.plan?.spoof);
-    setStatus(null);
-  }, [report?.appid]);
-
-  const act: Act = async (label, fn) => {
-    setBusy(label);
-    setStatus(null);
-    try {
-      setStatus(await fn());
-    } catch (e) {
-      setStatus(String(e));
-    } finally {
-      setBusy(null);
-      setTick((t) => t + 1);
-      refresh();
+    setPatcher(undefined);
+    setSpoof(undefined);
+    if (remembered.appId !== appId) {
+      remembered.appId = appId;
+      operations.clearStatus();
     }
+  }, [appId]);
+
+  const library = useRefresh(String(refresh), backend.listGames);
+  const games = Array.isArray(library?.value) ? library.value : [];
+  const settings = useRefresh(key, backend.getPluginSettings);
+  const disabled = !!busy || settings?.value?.read_only !== false;
+  const global = useRefresh(key, backend.globalStatus);
+  const g = global?.value && !global.value.error ? global.value : null;
+  useEffect(() => {
+    if (!g?.config.enabled) return;
+    const selected = g.config.driver;
+    const i = g.choices.findIndex((c) => c.kind === selected.kind && (c.kind === "system" || c.icd === selected.icd));
+    setDriver(Math.max(i, 0));
+  }, [g]);
+
+  const current = useRefresh(`${key}:${appId}:${running}`, async () => {
+    if (appId === null) return null;
+    const [opts, tool] = await Promise.all([steam.readLaunchOptions(appId, 3000, true), steam.readCompatTool(appId)]);
+    const r = await backend.gameReport(appId, opts ?? "", !!steam.runningTitle(appId), tool);
+    if (r.appid !== appId) throw new Error(r.error ?? "Steam returned a different game. Refresh and try again.");
+    return { report: r, optionsUnread: opts === null };
+  });
+  const loading = appId !== null && !current;
+  const report = current?.value?.report.appid === appId ? current.value.report : null;
+  const error = current?.error ?? global?.error ?? global?.value?.error ?? settings?.error ?? settings?.value?.error
+    ?? library?.error ?? (!Array.isArray(library?.value) && library?.value?.error);
+  const drafts = {
+    exeDir,
+    patcher: patcher ?? !!report?.injection?.optipatcher_listed,
+    spoof: spoof ?? (report?.settings?.inject ? !!report.settings.spoof : !!report?.injection?.plan?.spoof),
   };
 
-  const runningName = games.find((x) => x.appid === running)?.name;
+  const runningTitle = (id?: number) => steam.runningTitle(id, games);
+  const runningName = runningTitle();
+  const flows = createFlows(backend, steam, confirmChange, runningTitle);
+  const game = createFlows(backend, steam, confirmChange, runningTitle, () => {
+    const selected = remembered.choice === RUNNING ? steam.runningAppId() : remembered.choice;
+    if (!report?.found || report.appid !== appId || selected !== appId || revision !== operations.snapshot().revision) {
+      throw new Error("The game changed. Check the selection and try again.");
+    }
+  });
   const options = [
     { data: RUNNING, label: running ? `Running: ${runningName ?? running}` : "Running game (none)" },
     ...games.map((x) => ({ data: x.appid, label: x.name })),
@@ -732,10 +633,12 @@ function Content() {
             label="Game"
             rgOptions={options}
             selectedOption={choice}
+            disabled={!!busy}
             onChange={(o) => setChoice(o.data as number)}
           />
         </PanelSectionRow>
         {error && <Row label="Error" desc={error} />}
+        {loading && <Row label={`Reading ${games.find((g) => g.appid === appId)?.name ?? appId}…`} />}
         {appId == null && <Row label="No game" desc="Start a game or pick one above." />}
         {report && !report.found && <Row label="Not found" desc={report.error} />}
       </PanelSection>
@@ -743,15 +646,16 @@ function Content() {
         r={report}
         g={g}
         choice={driver}
-        running={running}
-        exeDir={exeDir}
-        patcher={patcher}
-        spoof={spoof}
+        running={runningName}
+        flows={flows}
+        game={game}
+        {...drafts}
         busy={busy}
-        status={status}
+        disabled={disabled}
+        status={remembered.appId === appId ? status : null}
         act={act}
       />
-      <UninstalledSection act={act} busy={busy} tick={tick} />
+      <UninstalledSection key={key} act={act} disabled={disabled} flows={flows} />
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => setAdvanced(!advanced)}>
@@ -764,18 +668,16 @@ function Content() {
           {report && report.found && (
             <AdvancedGame
               r={report}
-              running={running}
-              exeDir={exeDir}
+              game={game}
+              {...drafts}
               setExeDir={setExeDir}
-              patcher={patcher}
               setPatcher={setPatcher}
-              spoof={spoof}
               setSpoof={setSpoof}
-              busy={busy}
+              disabled={disabled}
               act={act}
             />
           )}
-          {g && <GlobalAdvanced st={g} choice={driver} setChoice={setDriver} onChanged={refresh} />}
+          {g && <GlobalAdvanced st={g} choice={driver} setChoice={setDriver} act={act} disabled={disabled} flows={flows} running={runningName} />}
           {report && report.found && (
             <>
               <DriverSection r={report} />
@@ -785,21 +687,29 @@ function Content() {
             </>
           )}
           <PanelSection title="Plugin">
-            {optionsUnread && <Row label="Launch options" desc="Steam did not answer: shown as empty." />}
+            {current?.value?.optionsUnread && <Row label="Launch options" desc="Steam did not answer: shown as empty." />}
             <PanelSectionRow>
               <ToggleField
                 label="Read-only mode"
-                description="The plugin only reads: every switch is refused. Off by default."
-                checked={readOnly}
-                onChange={async (v) => {
-                  const s = await setReadOnly(v);
-                  setReadOnlyState(!!s.read_only);
-                }}
+                description="Blocks changes from this panel. Existing settings still apply."
+                checked={!!settings?.value?.read_only}
+                disabled={!!busy || !settings?.value}
+                onChange={(v) => act("Saving…", async () => {
+                  const s = await backend.setReadOnly(v);
+                  return s.error ?? (s.read_only ? "Read-only mode on." : "Read-only mode off.");
+                })}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem layout="below" onClick={() => refresh()} disabled={loading}>
+              <ButtonItem layout="below" onClick={() => setRefresh((n) => n + 1)} disabled={loading || !!busy}>
                 {loading ? "Reading…" : "Refresh"}
+              </ButtonItem>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" disabled={disabled || !!runningName}
+                description={runningName ? `Close ${runningName} first` : "Undo the plugin's changes before uninstalling it."}
+                onClick={() => act("Removing…", flows.removeEverything)}>
+                Remove everything
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>
@@ -809,15 +719,15 @@ function Content() {
   );
 }
 
-/** After each run: whether the XMX check passed; at each start: what keeps XeSS from XMX. Never silent. */
+/** Show every failure, but only the first success after a change. */
 function watchRuns() {
   const starts = new Map<number, number>();
-  return onAppLifetime(async (appId, isRunning) => {
+  return steam.onAppLifetime(async (appId, isRunning) => {
     try {
       if (isRunning) {
         starts.set(appId, Date.now() / 1000);
-        const opts = await readLaunchOptions(appId);
-        const c = await launchCheck(appId, opts ?? "");
+        const opts = await steam.readLaunchOptions(appId);
+        const c = await backend.launchCheck(appId, opts ?? "");
         if (c.expects && c.problems.length) {
           toaster.toast({ title: `No XMX for ${c.name ?? appId}`, body: c.problems.join("; "), critical: true, duration: 8000 });
         }
@@ -826,9 +736,10 @@ function watchRuns() {
       const since = starts.get(appId);
       starts.delete(appId);
       if (!since) return;
-      const r = await runResult(appId, since);
+      const r = await backend.runResult(appId, since);
       if (!r.expects || r.error) return;
       if (r.status === "xmx") {
+        if (!r.first_after_change) return;
         toaster.toast({
           title: "XeSS (XMX)",
           body: r.used

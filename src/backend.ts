@@ -168,7 +168,7 @@ export interface RemoveResult extends Result {
 export const setupPackage = callable<[], SetupResult>("setup_package");
 export const removePackage = callable<[], RemoveResult>("remove_package");
 export const enableGame = callable<
-  [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean, compatTool?: string | null],
+  [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean, compatTool: string],
   EnableResult
 >("enable_game");
 export const disableGame = callable<[appid: number, launchOptions: string, running: boolean], DisableResult>(
@@ -233,6 +233,7 @@ export interface RunResult extends Result {
   appid: number;
   name?: string;
   expects: boolean;
+  first_after_change: boolean;
   status?: string;
   text?: string;
   used?: boolean;
@@ -244,7 +245,7 @@ export const enableInject = callable<
   [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean; compat_tool?: string | null }, running: boolean],
   EnableResult
 >("enable_inject");
-export const disableInject = callable<[appid: number, launchOptions: string, running: boolean, currentTool?: string | null], EnableResult>(
+export const disableInject = callable<[appid: number, launchOptions: string, running: boolean, currentTool: string], EnableResult>(
   "disable_inject",
 );
 export const globalStatus = callable<[], GlobalStatus>("global_status");
@@ -281,17 +282,8 @@ export interface SteamRestore {
   compat_reset: string | null;
 }
 
-// The old two-argument call is refused: that panel would turn a null restore into an empty string.
-/** @deprecated Use listUninstalled and request leftoverSize only for the confirmation. */
-export type Uninstalled = UninstalledGame & { folder_size: number };
-/** @deprecated Old panel only. */
-export async function uninstalledGames(): Promise<Uninstalled[] | Result> {
-  const games = await listUninstalled();
-  // The old view always shows a size and has no path confirmation. Hide its whole-folder control.
-  return Array.isArray(games) ? games.map((game) => ({ ...game, folder: null, folder_size: 0 })) : games;
-}
 export const forgetUninstalled = callable<
-  [appid: number, removeFolder: boolean, currentOptions?: string, currentTool?: string],
+  [appid: number, removeFolder: boolean, currentOptions: string, currentTool: string],
   Result & SteamRestore & { appid: number; done: boolean; log: string[] }
 >("forget_uninstalled");
 

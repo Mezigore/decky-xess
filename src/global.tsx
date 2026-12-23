@@ -1,7 +1,8 @@
 import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow } from "@decky/ui";
-import { useEffect, useState } from "react";
 
-import { GlobalStatus, removePackage, setupPackage, setupTools } from "./backend";
+import { GlobalStatus, setupPackage, setupTools } from "./backend";
+import type { Act } from "./ops";
+import type { Flows } from "./flows";
 
 export function globalLine(st: GlobalStatus): { value: string; desc: string; error: boolean } {
   const c = st.config;
@@ -20,25 +21,12 @@ export function GlobalAdvanced(props: {
   st: GlobalStatus;
   choice: number;
   setChoice: (i: number) => void;
-  onChanged: () => void;
+  disabled: boolean;
+  act: Act;
+  flows: Flows;
+  running: string | null;
 }) {
-  const { st, choice, setChoice, onChanged } = props;
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => setMsg(null), [st.config.enabled]);
-
-  const act = async (label: string, fn: () => Promise<string>) => {
-    setBusy(label);
-    setMsg(null);
-    try {
-      setMsg(await fn());
-    } catch (e) {
-      setMsg(String(e));
-    } finally {
-      setBusy(null);
-      onChanged();
-    }
-  };
+  const { st, choice, setChoice, disabled, act, flows, running } = props;
 
   const l = globalLine(st);
   const chosen = st.choices[choice];
@@ -64,7 +52,7 @@ export function GlobalAdvanced(props: {
             label: `${c.label}${c.mesa ? ` (Mesa ${c.mesa})` : ""}${c.supported ? "" : " – no XMX"}`,
           }))}
           selectedOption={choice}
-          disabled={!!busy || st.config.enabled}
+          disabled={disabled || st.config.enabled}
           onChange={(o) => setChoice(o.data as number)}
         />
       </PanelSectionRow>
@@ -72,7 +60,7 @@ export function GlobalAdvanced(props: {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={!!busy}
+            disabled={disabled}
             description="Release 20261219 from GitHub (34 MB, sha256 checked), then Intel's compiler and XeSS SDK through the package's own scripts. The switches do this by themselves when needed."
             onClick={() =>
               act("Setting up…", async () => {
@@ -89,7 +77,7 @@ export function GlobalAdvanced(props: {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={!!busy}
+            disabled={disabled}
             description={`OptiScaler ${st.tools.optiscaler_version} (70 MB) and OptiPatcher ${st.tools.optipatcher_version} from GitHub, sha256 checked.`}
             onClick={() =>
               act("Downloading…", async () => {
@@ -106,22 +94,12 @@ export function GlobalAdvanced(props: {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={!!busy}
-            description="Undoes the plugin's files in Protons, prefixes and game folders, then deletes the package. Switch the plugin off in every game first."
-            onClick={() =>
-              act("Removing…", async () => {
-                const r = await removePackage();
-                return r.error ?? `Removed (${r.log.length} changes undone or deleted).`;
-              })
-            }
+            disabled={disabled || !!running}
+            description={running ? `Close ${running} first` : "Undoes the plugin's files in Proton and game folders, then deletes the package. Switch the plugin off in every game first."}
+            onClick={() => act("Removing…", flows.removePackage)}
           >
             Remove xess-xmx-linux
           </ButtonItem>
-        </PanelSectionRow>
-      )}
-      {(busy || msg) && (
-        <PanelSectionRow>
-          <Field label={busy ? "Working" : "Result"} description={busy ?? msg} focusable={true} />
         </PanelSectionRow>
       )}
     </PanelSection>
