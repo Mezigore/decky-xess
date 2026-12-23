@@ -67,4 +67,5 @@ def test_logs_omit_options_readbacks_and_exception_text(tree, caplog):
     asyncio.run(go())
     assert "set_overlay 1091500: ok" in caplog.text and "confirm_options 1091500: mismatch" in caplog.text
     assert "refused (ValueError)" in caplog.text and "failed (OSError)" in caplog.text
+    assert "test_main.py" in caplog.text and "in fail" in caplog.text
     assert "private-" not in caplog.text

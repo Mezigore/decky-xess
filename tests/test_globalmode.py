@@ -122,10 +122,14 @@ def test_enable_disable(g, tree):
     assert ["systemctl", "--user", "enable", "--now", "decky-xess-shim.path"] in [c[0] for c in sd.calls]
     assert shims.proton_state(tree.proton, g["pkg"])["igdext"] == "shim"
     assert all(shims.prefix_state(tree.compatdata(a))["shim"] for a in (1091500, 1182900, 264710))
-    st = globalmode.status(f, {"VK_LOADER_LAYERS_ENABLE": "VK_LAYER_XESS_xmx"})
+    env = res["status"]["vars"]
+    st = globalmode.status(f, env)
     assert st["active"] and st["config"]["enabled"] and not st["restart_needed"]
+    assert globalmode.status(f, dict(env, VK_DRIVER_FILES=g["main"]))["restart_needed"]
+    assert globalmode.status(f, dict(env, VK_ADD_LAYER_PATH="/old/layer"))["restart_needed"]
 
     out = globalmode.disable(f, tree.steam, sd)
+    assert out["ok"] and ["systemctl", "--user", "stop", "decky-xess-shim.service"] in [c[0] for c in sd.calls]
     assert not os.path.exists(f.dropin) and not os.path.exists(f.path_unit)
     assert os.path.exists(f.cli)   # kept for the overlay of single games; remove_package deletes it
     assert shims.proton_state(tree.proton)["igdext"] == "stock" and not shims.prefix_state(tree.compatdata(1091500))["shim"]
@@ -154,6 +158,56 @@ def test_reshim_waits_for_a_new_prefix(g, tree):
         os.makedirs(os.path.join(shims.system32(new), "driverstore", "filerepository"))
     res = globalmode.reshim(f, tree.steam, wait=60, sleep=sleep)
     assert sleeps == [5] and res["waiting"] == [] and shims.prefix_state(new)["shim"]
+
+
+def test_reshim_rechecks_after_sleep(g, tree):
+    f = g["f"]
+    globalmode.save_config(f, {"enabled": True, "pkg": g["pkg"]})
+    os.makedirs(os.path.join(tree.compatdata(777), "pfx"))
+
+    def sleep(_):
+        globalmode.disable(f, tree.steam, Systemd())
+
+    assert globalmode.reshim(f, tree.steam, 60, sleep)["skipped"] == "global mode off"
+    assert not installer.Manifest(f.paths.manifest).actions
+
+
+def test_stale_environment_removed_before_check(g, monkeypatch):
+    f = g["f"]
+    globalmode.save_config(f, {"enabled": True, "pkg": g["pkg"]})
+    globalmode.run_check(f, g["sysicd"], g["drm"], Systemd())
+    assert globalmode.LAYER in open(f.session_env).read()
+
+    def crash(*args):
+        raise SystemExit()
+
+    monkeypatch.setattr(globalmode, "check", crash)
+    with pytest.raises(SystemExit):
+        globalmode.run_check(f)
+    assert not os.path.exists(f.session_env)
+
+
+def test_step_errors_and_restart(g, tree):
+    first = [True]
+
+    def fail(cmd, **kw):
+        if cmd[0] == "vulkaninfo" and first:
+            first.pop()
+            return 0, ""
+        # systemctl must not wait under the writer lock.
+        if cmd[0] == "systemctl":
+            import fcntl
+            with open(os.path.join(g["paths"].base, ".lock")) as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return 1, "broken"
+
+    ctx = report.Context(tree.home, sys_drm=g["drm"], system_icd=g["sysicd"])
+    res = games.global_enable(ctx, {}, fail)
+    assert not res["ok"] and "enable --now" in res["error"] and "vulkaninfo failed" in res["error"]
+    assert len(res["steps"]) == 3 and not any(s["ok"] for s in res["steps"])
+    assert "broken" in games.restart_game_mode(ctx, fail)["error"]
+    off = games.global_disable(ctx, fail)
+    assert not off["ok"] and "stop decky-xess-shim.service" in off["error"] and off["steps"][-1]["ok"]
 
 
 def test_cli_fails_safe(g, tree):

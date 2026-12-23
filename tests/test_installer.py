@@ -136,6 +136,44 @@ def pkg_in(tree):
     return tree.package(os.path.join(tree.home, ".local", "share", "decky-xess", "pkg"))
 
 
+@pytest.mark.parametrize("broken", ["{", "{}", '{"version":1,"actions":[{}]}'])
+def test_corrupt_manifest_keeps_previous_copy(tmp_path, broken):
+    p = tmp_path / "installed.json"
+    m = installer.Manifest(str(p))
+    installer.note_generated("one", "global", m)
+    previous = p.read_bytes()
+    installer.note_generated("two", "global", m)
+    p.write_text(broken)
+    for fn in (lambda: installer.Manifest(str(p)), m.save):
+        with pytest.raises(installer.SetupError, match="installed.json.bak"):
+            fn()
+    assert p.read_text() == broken and (tmp_path / "installed.json.bak").read_bytes() == previous
+
+
+def test_manifest_writers_load_under_the_same_lock(tree):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from decky_xess.sysutil import state_lock
+
+    paths = Paths(tree.home)
+    started, entered = Event(), Event()
+
+    def second():
+        started.set()
+        with state_lock(paths):
+            entered.set()
+            installer.note_generated("watcher", "global", installer.Manifest(paths.manifest))
+
+    with ThreadPoolExecutor() as pool:
+        with state_lock(paths):
+            m = installer.Manifest(paths.manifest)
+            writer = pool.submit(second)
+            assert started.wait(5) and not entered.wait(0.1)
+            installer.note_generated("panel", "inject:42", m)
+        writer.result(timeout=5)
+    assert [a["path"] for a in installer.Manifest(paths.manifest).actions] == ["panel", "watcher"]
+
+
 def test_shim_and_undo_proton(tree):
     pkg = pkg_in(tree)
     m = installer.Manifest(os.path.join(tree.root, "installed.json"))

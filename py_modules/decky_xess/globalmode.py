@@ -20,7 +20,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import driver, gpu, installer, package, shims, steam
 from .package import Paths
-from .sysutil import atomic_write, clean_env, run
+from .sysutil import atomic_write, clean_env, locked, run, state_lock
 
 SCOPE = "global"
 SESSION_UNIT = "gamescope-session-plus@.service"
@@ -102,7 +102,7 @@ def intel_icds(f: Files, cfg: Dict, pkg: str, system_icd: str) -> List[str]:
     if kind == "icd" and cfg["driver"].get("icd"):
         return [cfg["driver"]["icd"]]
     if kind == "package":
-        return [package_icd(f, pkg, cfg["driver"]["icd"])]
+        return [os.path.join(f.run, "intel_icd.%s.json" % cfg["driver"]["icd"])]
     return [system_icd]
 
 
@@ -155,6 +155,8 @@ def check(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, sys_drm: str
             pkg, ", ".join(st["missing"] or ["the compiler"])), {}
     the_gpu = gpu.intel_gpu(sys_drm)
     ids = package.read_gpu_ids(os.path.join(pkg, "layer", "gpu-ids.txt"))
+    if cfg["driver"]["kind"] == "package":
+        package_icd(f, pkg, cfg["driver"]["icd"])
     icds = intel_icds(f, cfg, pkg, system_icd)
     drv = driver.detect("", {"VK_DRIVER_FILES": ":".join(icds)}, system_icd=system_icd, package_dir=None)
     sup = driver.layer_support(drv, the_gpu, ids)
@@ -174,9 +176,18 @@ def check(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, sys_drm: str
     return True, sup["reason"], v
 
 
+@locked
 def run_check(f: Files, system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM,
               runner: Runner = run) -> Dict:
     """What ExecStartPre runs: the session's environment file and the status. Never fails the session."""
+    return _run_check(f, system_icd, sys_drm, runner)
+
+
+def _run_check(f: Files, system_icd: str, sys_drm: str, runner: Runner) -> Dict:
+    try:
+        os.unlink(f.session_env)
+    except FileNotFoundError:
+        pass
     cfg = load_config(f)
     os.makedirs(f.run, exist_ok=True)
     if not cfg["enabled"]:
@@ -232,13 +243,13 @@ def shim_all(steam_root: str, pkg: str, m: installer.Manifest) -> Dict:
 
 def reshim(f: Files, steam_root: str, wait: float = 0, sleep=time.sleep) -> Dict:
     """The watcher's pass: again every 5 s for up to wait seconds while a prefix is still being made."""
-    cfg = load_config(f)
-    if not cfg["enabled"] or not cfg.get("pkg"):
-        return {"skipped": "global mode off"}
-    m = installer.Manifest(f.paths.manifest)
     deadline = time.time() + wait
     while True:
-        res = shim_all(steam_root, cfg["pkg"], m)
+        with state_lock(f.paths):
+            cfg = load_config(f)
+            if not cfg["enabled"] or not cfg.get("pkg"):
+                return {"skipped": "global mode off"}
+            res = shim_all(steam_root, cfg["pkg"], installer.Manifest(f.paths.manifest))
         if not res["waiting"] or time.time() >= deadline:
             return res
         sleep(5)
@@ -366,6 +377,22 @@ def systemctl(runner: Runner, *args: str) -> Tuple[int, str]:
 
 # --- switching on and off -----------------------------------------------------------------------------------------
 
+def _system_step(runner, *args):
+    rc, out = systemctl(runner, *args)
+    return {"step": "systemctl --user " + " ".join(args), "ok": rc == 0,
+            "detail": out.strip()[-300:] or ("exit %d" % rc if rc else "ok")}
+
+
+def _outcome(steps, status, **extra):
+    steps.append({"step": "session check", "ok": status["ok"] is not False, "detail": status["reason"]})
+    log = ["%s: %s" % (s["step"], s["detail"]) for s in steps]
+    errors = [line for s, line in zip(steps, log) if not s["ok"]]
+    result = dict(extra, ok=not errors, steps=steps, status=status, log=log, restart_needed=True)
+    if errors:
+        result["error"] = "; ".join(errors)
+    return result
+
+
 def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runner: Runner = run,
            system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM) -> Dict:
     cfg = {"enabled": True, "pkg": pkg, "driver": {"kind": choice.get("kind", "system"), "icd": choice.get("icd")},
@@ -373,33 +400,33 @@ def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runn
     ok, reason, _v = check(f, cfg, system_icd, sys_drm, runner)
     if not ok:
         raise installer.SetupError("XMX would not work this way: " + reason)
-    m = installer.Manifest(f.paths.manifest)
-    res = shim_all(steam_root, pkg, m)
-    save_config(f, cfg)
-    install_units(f, steam_root, src_lib)
-    status = run_check(f, system_icd, sys_drm, runner)
-    log = []
-    for args in (("daemon-reload",), ("enable", "--now", "decky-xess-shim.path")):
-        rc, out = systemctl(runner, *args)
-        log.append("systemctl --user %s: %s" % (" ".join(args), "ok" if rc == 0 else out.strip()[-200:]))
-    return {"shim": res, "status": status, "log": log, "restart_needed": True}
+    with state_lock(f.paths):
+        res = shim_all(steam_root, pkg, installer.Manifest(f.paths.manifest))
+        save_config(f, cfg)
+        install_units(f, steam_root, src_lib)
+        status = _run_check(f, system_icd, sys_drm, runner)
+    steps = [_system_step(runner, "daemon-reload"), _system_step(runner, "enable", "--now", "decky-xess-shim.path")]
+    return _outcome(steps, status, shim=res)
 
 
 def disable(f: Files, steam_root: Optional[str], runner: Runner = run) -> Dict:
-    cfg = load_config(f)
-    cfg["enabled"] = False
-    save_config(f, cfg)
-    log = []
-    rc, out = systemctl(runner, "disable", "--now", "decky-xess-shim.path")
-    log.append("systemctl --user disable --now decky-xess-shim.path: %s" % ("ok" if rc == 0 else out.strip()[-200:]))
-    log += ["removed " + p for p in remove_units(f)]
-    rc, out = systemctl(runner, "daemon-reload")
-    log.append("systemctl --user daemon-reload: %s" % ("ok" if rc == 0 else out.strip()[-200:]))
-    os.makedirs(f.run, exist_ok=True)
-    atomic_write(f.session_env, "# decky-xess: global XMX mode off\n")
-    log += installer.undo(installer.Manifest(f.paths.manifest), SCOPE)
-    atomic_write(f.status, json.dumps({"ok": None, "enabled": False, "reason": "off", "time": time.time()}) + "\n")
-    return {"log": log, "restart_needed": True}
+    with state_lock(f.paths):
+        m = installer.Manifest(f.paths.manifest)
+        cfg = load_config(f)
+        cfg["enabled"] = False
+        save_config(f, cfg)
+        status = _run_check(f, driver.SYSTEM_ICD, gpu.SYS_DRM, runner)
+        notes = installer.undo(m, SCOPE)
+    # The service can itself be waiting for the lock. Its next pass will see enabled=False.
+    steps = [_system_step(runner, "disable", "--now", "decky-xess-shim.path"),
+             _system_step(runner, "stop", "decky-xess-shim.service")]
+    with state_lock(f.paths):
+        if load_config(f)["enabled"]:
+            raise installer.SetupError("Global mode was switched on again; check the watcher")
+        if all(s["ok"] for s in steps):
+            notes += ["removed " + p for p in remove_units(f)]
+    steps.append(_system_step(runner, "daemon-reload"))
+    return _outcome(steps, status, shim={"notes": notes})
 
 
 def restart_game_mode(runner: Runner = run) -> Tuple[int, str]:
@@ -410,6 +437,11 @@ def status(f: Files, steam_env: Optional[Dict[str, str]]) -> Dict:
     cfg = load_config(f)
     st = read_status(f)
     active = bool(steam_env and LAYER in steam_env.get("VK_LOADER_LAYERS_ENABLE", ""))
+    restart = cfg["enabled"] != active
+    if active and cfg["enabled"]:
+        want = session_vars(f, cfg, cfg["pkg"] or f.paths.pkg_dir())
+        actual = steam_env.get("VK_DRIVER_FILES") or steam_env.get("VK_ICD_FILENAMES")
+        restart = actual != want.get("VK_DRIVER_FILES") or steam_env.get("VK_ADD_LAYER_PATH") != want["VK_ADD_LAYER_PATH"]
     return {"config": cfg, "check": st, "active": active,
             "installed": os.path.isfile(f.dropin),
-            "restart_needed": bool(cfg["enabled"]) != active}
+            "restart_needed": restart}

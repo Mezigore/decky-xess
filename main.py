@@ -2,6 +2,7 @@ import asyncio
 import functools
 import os
 import sys
+import traceback
 
 # The decky plugin module is located at decky-loader/plugin
 # For easy intellisense checkout the decky-loader code repo
@@ -12,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "py_modules"))
 
 from decky_xess import games, installer, report, state, verify  # noqa: E402
+from decky_xess.sysutil import state_lock  # noqa: E402
 
 WRAPPER_SRC = os.path.join(HERE, "bin", "decky-xess-run")
 EXPECTED = (games.WriteRefused, installer.SetupError, ValueError)
@@ -29,7 +31,10 @@ class Plugin:
             decky.logger.info("%s %s: refused (%s)", operation or fn.__name__, appid, type(e).__name__)
             return {"error": str(e)}
         except Exception as e:
-            decky.logger.error("%s %s: failed (%s)", operation or fn.__name__, appid, type(e).__name__)
+            # Keep file, line and function, even for a raise with private text in the source line.
+            frames = [frame.splitlines()[0] for frame in traceback.format_tb(e.__traceback__)]
+            decky.logger.error("%s %s: failed (%s)\n%s", operation or fn.__name__, appid, type(e).__name__,
+                               "\n".join(frames))
             return {"error": str(e)}
         if operation:
             outcome = "ok"
@@ -72,10 +77,11 @@ class Plugin:
 
     async def set_read_only(self, on: bool):
         def save():
-            s = state.load_plugin_settings(self.ctx.paths)
-            s["read_only"] = bool(on)
-            state.save_plugin_settings(self.ctx.paths, s)
-            return s
+            with state_lock(self.ctx.paths):
+                s = state.load_plugin_settings(self.ctx.paths)
+                s["read_only"] = bool(on)
+                state.save_plugin_settings(self.ctx.paths, s)
+                return s
         return await self._bg(save, operation="set_read_only")
 
     async def set_overlay(self, appid: int, launch_options: str, on: bool):

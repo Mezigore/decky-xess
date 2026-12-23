@@ -1,10 +1,30 @@
 """Small helpers: subprocesses with the system's libraries, atomic writes, checksums."""
 
+import fcntl
+import functools
 import hashlib
 import os
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from typing import Dict, List, Optional, Tuple, Union
+
+
+@contextmanager
+def state_lock(paths):
+    """One writer across Decky's worker threads and the installed CLI. Load state inside the lock."""
+    os.makedirs(paths.base, exist_ok=True)
+    with open(os.path.join(paths.base, ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def locked(fn):
+    @functools.wraps(fn)
+    def call(ctx, *args, **kwargs):
+        with state_lock(ctx.paths):
+            return fn(ctx, *args, **kwargs)
+    return call
 
 
 def clean_env(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:

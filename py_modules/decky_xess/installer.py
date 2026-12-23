@@ -197,16 +197,28 @@ def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: O
 class Manifest:
     def __init__(self, path: str):
         self.path = path
-        self.actions: List[Dict] = []
+        self.actions = self._read()
+
+    def _read(self) -> List[Dict]:
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 data = json.load(f)
-            self.actions = [a for a in data.get("actions", []) if isinstance(a, dict)]
-        except (OSError, ValueError):
-            pass
+            if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("actions"), list):
+                raise ValueError("invalid manifest format")
+            for a in data["actions"]:
+                if not isinstance(a, dict) or a.get("kind") not in ("replace", "create", "mkdir", "hook") or \
+                        not all(isinstance(a.get(k), str) and a[k] for k in ("path", "scope")):
+                    raise ValueError("invalid action")
+            return data["actions"]
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError) as e:
+            raise SetupError("Cannot read %s (%s). Check installed.json.bak before continuing." % (self.path, e))
 
     def save(self) -> None:
-        atomic_write(self.path, json.dumps({"version": 1, "actions": self.actions}, indent=2) + "\n", 0o600)
+        previous = self._read() if os.path.lexists(self.path) else self.actions
+        for path, actions in ((self.path + ".bak", previous), (self.path, self.actions)):
+            atomic_write(path, json.dumps({"version": 1, "actions": actions}, indent=2) + "\n", 0o600)
 
     def add(self, action: Dict) -> None:
         action = dict(action, time=time.time())

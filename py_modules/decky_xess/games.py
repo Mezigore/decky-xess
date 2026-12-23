@@ -14,6 +14,7 @@ import time
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, verify
+from .sysutil import locked
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
 
@@ -104,6 +105,7 @@ def _check_fg(s: Dict) -> None:
 
 # --- the upscaler line in the game's corner ------------------------------------------------------------------------
 
+@locked
 def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, wrapper_src: str) -> Dict:
     """The upscaler line for one game, from its next start: the launch wrapper starts MangoHud with the plugin's
     config and the updater. Switching it off takes the wrapper out again when nothing else needs it."""
@@ -137,11 +139,23 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     """The frame generation multiplier for one game (XESS_FG), from its next start. In a game whose frame generation
     is FSR 3.1's, XeSS-FG takes its place (FSR=xess; not with OptiScaler in the game). The launch wrapper goes in
     when nothing else put it there, and out again with 0 when nothing else needs it."""
+    notes = []
+    rep = report.game_report(ctx, appid, launch_options)
+    if fg and (rep.get("fg") or {}).get("single"):
+        st = state.load_game(ctx.paths, appid)
+        _plan_fg(ctx, st, launch_options, fg, rep)
+        try:
+            notes = installer.fetch_ffx(_pkg_dir(ctx), **({"runner": runner} if runner else {}))
+        except installer.SetupError as e:
+            raise WriteRefused(str(e))
+    # A download can take minutes. Merge with the latest settings after it finishes.
+    return _apply_fg(ctx, appid, launch_options, fg, wrapper_src, rep, notes)
+
+
+def _plan_fg(ctx, st, launch_options, fg, rep):
     require_writes(ctx)
-    st = state.load_game(ctx.paths, appid)
     s = state.check_settings(dict(st["settings"], fg=fg))
     _check_fg(s)
-    rep = report.game_report(ctx, appid, launch_options)
     if not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
     route = rep["fg"]
@@ -153,25 +167,25 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
     if why:
         raise WriteRefused(why)
     s["fsr_xess"] = bool(s["fg"] and route["route"] == "fsr")
-    notes: List[str] = []
-    if s["fsr_xess"] and route.get("single"):
-        try:
-            notes += installer.fetch_ffx(_pkg_dir(ctx), **({"runner": runner} if runner else {}))
-        except installer.SetupError as e:
-            raise WriteRefused(str(e))
+    if s["fg"]:
+        res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
+    elif s["xmx"] or s["inject"] or s["overlay"]:
+        res = {"options": launch_options, "changed": False}
+    else:
+        res = _wrapper_off(ctx, st, launch_options)
+    return s, res
+
+
+@locked
+def _apply_fg(ctx, appid, launch_options, fg, wrapper_src, rep, notes):
+    st = state.load_game(ctx.paths, appid)
+    s, res = _plan_fg(ctx, st, launch_options, fg, rep)
     if s["fg"]:
         if s["fsr_xess"]:
             s["install_path"] = rep["install_path"]
             globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
         installer.install_wrapper(wrapper_src, ctx.paths)
-        res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
-        _write_conf(ctx, appid, s)
-    elif s["xmx"] or s["inject"] or s["overlay"]:
-        _write_conf(ctx, appid, s)
-        res = {"options": launch_options, "changed": False}
-    else:
-        state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=False)
-        res = _wrapper_off(ctx, st, launch_options)
+    state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=bool(s["fg"] or s["xmx"] or s["inject"] or s["overlay"]))
     st["settings"] = s
     state.save_game(ctx.paths, st)
     return dict(res, notes=notes)
@@ -179,6 +193,7 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
 
 # --- XeSS on XMX for one game (xmx-stock.sh), when the global mode is not used ----------------------------------
 
+@locked
 def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict, wrapper_src: str,
            running: bool = False, compat_tool: Optional[str] = None) -> Dict:
     rep = _game(ctx, appid, launch_options, running, compat_tool or settings.get("compat_tool"))
@@ -216,6 +231,7 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
     return dict(res, notes=notes)
 
 
+@locked
 def disable(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
     require_writes(ctx)
     if running:
@@ -233,6 +249,7 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
     return res
 
 
+@locked
 def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
     """What the frontend read back after writing: the switch is done when it is the string prepared."""
     st = state.load_game(ctx.paths, appid)
@@ -249,6 +266,7 @@ def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
     return {"ok": ok, "expected": expected, "read_back": read_back}
 
 
+@locked
 def update_settings(ctx: report.Context, appid: int, settings: Dict, launch_options: str) -> Dict:
     """Frame generation and the newer XeSS: only the wrapper's file changes."""
     require_writes(ctx)
@@ -281,6 +299,7 @@ def xmx_available(ctx: report.Context, st: Dict) -> Optional[str]:
     return "XMX is not on: switch on \"XMX for every game\" (or XMX for this game) first"
 
 
+@locked
 def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
                   running: bool = False) -> Dict:
     rep = _game(ctx, appid, launch_options, running, opts.get("compat_tool"))
@@ -324,6 +343,7 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
                                                          ", ".join(res["files"]))])
 
 
+@locked
 def remember_compat(ctx: report.Context, appid: int, previous: str, current: str) -> Dict:
     """The compatibility tool the game had before the plugin set another (Steam's internal names; "" is Steam's
     default). Kept until the injection is switched off, when the frontend puts it back."""
@@ -337,13 +357,16 @@ def remember_compat(ctx: report.Context, appid: int, previous: str, current: str
     return st["compat"]
 
 
+@locked
 def forget_compat(ctx: report.Context, appid: int) -> Dict:
+    require_writes(ctx)
     st = state.load_game(ctx.paths, appid)
     st["compat"] = None
     state.save_game(ctx.paths, st)
     return {"ok": True}
 
 
+@locked
 def disable_inject(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
     require_writes(ctx)
     if running:
@@ -405,7 +428,9 @@ def global_status(ctx: report.Context) -> Dict:
 def restart_game_mode(ctx: report.Context, runner=None) -> Dict:
     require_writes(ctx)
     rc, out = globalmode.restart_game_mode(**({"runner": runner} if runner else {}))
-    return {"ok": rc == 0, "out": out.strip()[-300:]}
+    if rc:
+        return {"ok": False, "error": "Game Mode restart failed (exit %d): %s" % (rc, out.strip()[-300:])}
+    return {"ok": True, "out": out.strip()[-300:]}
 
 
 # --- before and after a run ----------------------------------------------------------------------------------------
@@ -441,6 +466,7 @@ def launch_check(ctx: report.Context, appid: int, launch_options: str) -> Dict:
     return {"appid": appid, "name": rep.get("name"), "expects": expects, "problems": problems}
 
 
+@locked
 def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     """After a run: did XeSS run on XMX (the layer's self-test answered after the start)?"""
     rep = report.game_report(ctx, appid, "", False)
@@ -498,6 +524,7 @@ def setup_package(ctx: report.Context, wrapper_src: str, **kw) -> Dict:
     return installer.setup_package(ctx.paths, wrapper_src, **kw)
 
 
+@locked
 def remove_package(ctx: report.Context) -> Dict:
     require_writes(ctx)
     busy = enabled_games(ctx)
@@ -581,6 +608,7 @@ def uninstalled_games(ctx: report.Context) -> List[Dict]:
     return out
 
 
+@locked
 def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = False) -> Dict:
     """For a game no longer installed: the plugin's files in its old folder (per the manifest), optionally the
     whole leftover folder, and every record of the plugin's. The frontend then resets the game's launch options

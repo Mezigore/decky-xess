@@ -243,10 +243,19 @@ export const disableInject = callable<[appid: number, launchOptions: string, run
   "disable_inject",
 );
 export const globalStatus = callable<[], GlobalStatus>("global_status");
-export const globalEnable = callable<[choice: { kind: string; icd: string | null }], Result & { restart_needed?: boolean }>(
+export interface GlobalChange extends Result {
+  ok?: boolean;
+  restart_needed?: boolean;
+  steps?: { step: string; ok: boolean; detail: string }[];
+  shim?: { notes: string[]; protons?: number; prefixes?: number; waiting?: string[] };
+  status?: GlobalState["check"];
+  log?: string[];
+}
+
+export const globalEnable = callable<[choice: { kind: string; icd: string | null }], GlobalChange>(
   "global_enable",
 );
-export const globalDisable = callable<[], Result & { log?: string[] }>("global_disable");
+export const globalDisable = callable<[], GlobalChange>("global_disable");
 export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_game_mode");
 export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");
 export const runResult = callable<[appid: number, since: number], RunResult>("run_result");
