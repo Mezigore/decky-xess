@@ -61,16 +61,16 @@ def resolve_package(ctx: Context, launch_options: str) -> Dict:
 def xess_latest_check(files: Dict) -> Dict:
     v = gamefiles.oldest_version(files["dlls"], "libxess.dll")
     if files["anticheat"]:
-        return {"allowed": False, "reason": "anti-cheat found (%s)" % ", ".join(a["name"] for a in files["anticheat"]),
+        return {"allowed": False, "reason": "Game files may be protected by anti-cheat. Keeping the original XeSS.",
                 "version": v}
     if not any(d["name"].lower() == "libxess.dll" for d in files["dlls"]):
-        return {"allowed": False, "reason": "the game has no libxess.dll", "version": None}
+        return {"allowed": False, "reason": "No replaceable XeSS version found.", "version": None}
     older = pe.older_than(v, XESS_LATEST_BELOW)
     if older is None:
-        return {"allowed": False, "reason": "version of the game's libxess.dll unknown", "version": v}
+        return {"allowed": False, "reason": "Couldn't identify the game's XeSS version.", "version": v}
     if not older:
-        return {"allowed": False, "reason": "the game's XeSS %s is %s or newer" % (v, XESS_LATEST_BELOW), "version": v}
-    return {"allowed": True, "reason": "the game's XeSS %s is older than %s" % (v, XESS_LATEST_BELOW), "version": v}
+        return {"allowed": False, "reason": "Already the newest XeSS (%s)." % v, "version": v}
+    return {"allowed": True, "reason": "XeSS %s can replace version %s." % (XESS_LATEST_BELOW, v), "version": v}
 
 
 def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
@@ -145,6 +145,8 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["state_options"] = st.get("options")
     rep["pending_options"] = state.pending_options(st)
     rep["compat"] = st.get("compat")
+    if rep["compat"]:
+        rep["compat"]["previous_name"] = steam.tool_display_name(ctx.steam_root, rep["compat"]["previous"])
     rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal)
     rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess if sess_src == "Steam's environment" else None)
     m = installer.Manifest(ctx.paths.manifest)

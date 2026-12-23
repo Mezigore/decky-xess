@@ -7,7 +7,7 @@ export function newerXeSS(r: Report): string {
   if (check?.allowed && check.version && r.xess_target) {
     return `Automatic: XeSS ${check.version} → ${r.xess_target} at launch`;
   }
-  return `Keeps the game's XeSS: ${check?.reason ?? "version unknown"}`;
+  return check?.reason ?? "Couldn't identify the game's XeSS version.";
 }
 
 export function xmxBlock(r: Report, g = r.global): string | undefined {
@@ -79,9 +79,10 @@ export function nextStep(r: Report | null, g: GlobalState, running: string | nul
   if (s?.inject && last === "dlss_hidden" && !s.spoof) return { text: "DLSS missing? Try GPU spoofing in Advanced." };
   if (r.xess_needs_dx12 && !s?.inject && !s?.fg) return { text: "XeSS greyed out? Choose DirectX 12 in the game's settings." };
   if (last === "not_used" && s?.inject) return { text: "XeSS was not used. Choose DLSS or FSR in the game's menu." };
-  if (s?.inject) return { state: summary?.state, text: "Choose DLSS or FSR in the game's menu." };
-  if (s?.fsr_xess) return { state: summary?.state, text: "Choose FSR and frame generation in the game's menu." };
-  if (s?.fg) return { state: summary?.state, text: "Turn on XeSS frame generation in the game's menu." };
+  const menu = (text: string): Step => summary?.state === "ready" ? { state: "ready", text: `Ready. ${text}` } : { text };
+  if (s?.inject) return menu("Choose DLSS or FSR in the game's menu.");
+  if (s?.fsr_xess) return menu("Choose FSR and frame generation in the game's menu.");
+  if (s?.fg) return menu("Turn on XeSS frame generation in the game's menu.");
   if (r.running || last === "no_canary" || last === "not_used") return { text: "XMX not verified yet. Choose XeSS in the game's menu." };
   return summary ?? { text: "Not verified yet: start the game once." };
 }

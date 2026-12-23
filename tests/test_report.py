@@ -31,7 +31,7 @@ def test_cyberpunk_with_the_hand_made_route(tree):
     assert r["support"]["ok"] is True
     assert r["route"] == "manual" and r["manual_script"].endswith("/xmx-stock.sh")
     assert r["package"]["dir"] == pkg and not r["package"]["managed"] and r["package"]["source"] == "launch options"
-    assert r["xess_latest"] == {"allowed": True, "reason": "the game's XeSS 2.0.1.41 is older than 2.0.2.68",
+    assert r["xess_latest"] == {"allowed": True, "reason": "XeSS 2.0.2.68 can replace version 2.0.1.41.",
                                 "version": "2.0.1.41"}
     assert r["proton"]["name"] == "Proton - Experimental" and r["proton"]["configured"] == "proton_experimental"
     assert r["proton_files"]["igdext"] == "stock" and r["proton_files"]["hook"] == "none"
@@ -47,7 +47,7 @@ def test_system_driver_without_package(tree):
     assert r["driver"]["source"] == "system"
     assert r["support"]["ok"] is None and "not installed" in r["support"]["reason"]
     assert r["package"]["present"] is False
-    assert r["xess_latest"]["allowed"] is False and "no libxess.dll" in r["xess_latest"]["reason"]
+    assert r["xess_latest"]["allowed"] is False and r["xess_latest"]["reason"] == "No replaceable XeSS version found."
     assert r["proton"]["configured"] == "proton_10"
 
 
@@ -56,6 +56,13 @@ def test_anticheat_blocks_newer_xess(tree):
     r = report.game_report(ctx_for(tree, sysicd), 9000001, "%command%")
     assert [a["name"] for a in r["files"]["anticheat"]] == ["EasyAntiCheat"]
     assert r["xess_latest"]["allowed"] is False and "anti-cheat" in r["xess_latest"]["reason"]
+
+
+def test_newer_xess_current_and_unknown_versions():
+    for version, reason in (("2.0.2.68", "Already the newest XeSS (2.0.2.68)."),
+                            (None, "Couldn't identify the game's XeSS version.")):
+        files = {"anticheat": [], "dlls": [{"name": "libxess.dll", "version": version}]}
+        assert report.xess_latest_check(files) == {"allowed": False, "reason": reason, "version": version}
 
 
 def test_session_driver_from_steam_process(tree):

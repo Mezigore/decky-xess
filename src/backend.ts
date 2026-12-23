@@ -68,7 +68,7 @@ export interface Report {
   running?: boolean;
   launch_options: string;
   pending_options?: { kind: "on" | "off"; expected: string } | null;
-  compat?: { previous: string; set: string } | null;
+  compat?: { previous: string; previous_name: string; set: string } | null;
   proton?: { version?: string; dir?: string; name?: string; configured?: string | null };
   files?: { dlls: DllInfo[]; anticheat: { name: string; path: string }[]; optiscaler: string[] };
   xess_latest?: { allowed: boolean; reason: string; version: string | null };
@@ -167,12 +167,7 @@ export interface SetupResult extends Result {
   fetched: string[];
 }
 
-export interface RemoveResult extends Result {
-  log: string[];
-}
-
 export const setupPackage = callable<[], SetupResult>("setup_package");
-export const removePackage = callable<[], RemoveResult>("remove_package");
 export const enableGame = callable<
   [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean, compatTool: string],
   EnableResult

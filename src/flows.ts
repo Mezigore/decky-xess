@@ -8,7 +8,7 @@ type Backend = Pick<typeof import("./backend"),
   | "leftoverSize" | "forgetUninstalled" | "removeEverythingPlan" | "removeEverythingFinish"
   | "enableGame" | "disableGame" | "enableInject" | "disableInject" | "setFrameGeneration" | "setOverlay"
   | "updateGameSettings" | "dependents" | "globalEnable" | "globalDisable" | "restartGameMode"
-  | "setupTools" | "setupPackage" | "removePackage" | "checkInject" | "reconfigureInject"
+  | "setupTools" | "setupPackage" | "checkInject" | "reconfigureInject"
 >;
 type Steam = Pick<typeof import("./steam"),
   "readLaunchOptions" | "writeLaunchOptions" | "readCompatTool" | "writeCompatTool"
@@ -39,7 +39,7 @@ function globalResult(result: GlobalChange, on: boolean) {
     success ? `XMX for every game: ${on ? "on" : "off"}.` : "Could not finish changing XMX.",
     ...(failures.length ? failures : [result.error]),
     ...(result.shim?.notes ?? []),
-    result.restart_needed && "Restart Game Mode to apply.",
+    !success && result.restart_needed && "Restart Game Mode to apply.",
   ].filter(Boolean).join("\n");
 }
 
@@ -80,7 +80,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     requireClosed(id);
     checked(await api.rememberCompatTool(id, previous, experimental));
     await setTool(id, previous, experimental);
-    return "Proton Experimental set. Steam may prepare the game on its next start.";
+    return "Proton Experimental selected.";
   }
 
   async function restoreProton(id: number, compat: NonNullable<Report["compat"]>) {
@@ -93,7 +93,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     }
     await setTool(id, compat.set, compat.previous);
     checked(await api.forgetCompatTool(id));
-    return `Restored ${compat.previous || "Steam's default"}.`;
+    return `Restored ${compat.previous_name}.`;
   }
 
   async function injectOff(id: number) {
@@ -105,9 +105,9 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     if (result.compat_restore !== undefined) {
       await setTool(id, proton, result.compat_restore);
       checked(await api.forgetCompatTool(id));
-      return `Off. Restored ${result.compat_restore || "Steam's default"}.`;
+      return "XeSS replacement off. Previous Proton restored.";
     }
-    return "Off.";
+    return "XeSS replacement off.";
   }
 
   async function injectOn(r: Report, patcher: boolean, spoof: boolean) {
@@ -127,7 +127,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     }
     requireClosed(id);
     await writeAndConfirm(id, await api.enableInject(id, current, { ...opts, compat_tool: proton }, false));
-    return "On. Choose DLSS or FSR in the game's menu to use XeSS.";
+    return "XeSS replacement on.";
   }
 
   async function reconfigure(id: number, choice: ExeChoice, optipatcher: boolean, spoof?: boolean) {
@@ -142,7 +142,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const current = await options(id);
     guard();
     await writeAndConfirm(id, await api.setOverlay(id, current, on));
-    return on ? "Shown from the next launch; switch it off here to hide it." : "Hidden from the next launch.";
+    return on ? "Overlay enabled." : "Overlay disabled.";
   }
 
   async function frameGeneration(id: number, n: number) {
@@ -166,7 +166,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     requireClosed(r.appid);
     const result = await api.enableGame(r.appid, current, { xess_latest: latest }, false, proton);
     await writeAndConfirm(r.appid, result);
-    return [`XMX for ${r.name}: on from the next start.`, ...(result.notes ?? [])].join(" ");
+    return ["XMX enabled for this game.", ...(result.notes ?? [])].join(" ");
   }
 
   async function globalOn(g: GlobalStatus, choice: number) {
@@ -214,7 +214,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const current = await options(id);
     requireClosed(id);
     await writeAndConfirm(id, await api.disableGame(id, current, false));
-    return "Off.";
+    return "XMX disabled for this game.";
   }
 
   async function undoPending(r: Report) {
@@ -232,12 +232,6 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     requireClosed();
     if (!checked(await api.restartGameMode()).ok) throw new Error("Game Mode could not restart.");
     return "Restarting Game Mode.";
-  }
-
-  async function removePackage() {
-    requireClosed();
-    const result = checked(await api.removePackage());
-    return `Removed (${result.log.length} changes undone or deleted).`;
   }
 
   // A plan may be old by the time we reach this game. Never overwrite a later Steam edit.
@@ -328,7 +322,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
 
   return {
     writeAndConfirm, retry, undoPending, useExperimental, restoreProton, injectOn, injectOff, reconfigure, overlay,
-    frameGeneration, saveLatest, gameOn, globalOn, xmxOff, restart, removePackage, forget, removeEverything,
+    frameGeneration, saveLatest, gameOn, globalOn, xmxOff, restart, forget, removeEverything,
   };
 }
 

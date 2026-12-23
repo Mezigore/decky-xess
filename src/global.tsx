@@ -1,9 +1,9 @@
-import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 
 import { GlobalStatus, setupPackage, setupTools } from "./backend";
+import { PanelDropdown } from "./dropdown";
 import type { Act, Operation } from "./ops";
-import { WorkRow } from "./progress";
-import type { Flows } from "./flows";
+import { ResultRow, WorkRow } from "./progress";
 
 /** Advanced: the session driver and downloads. */
 export function GlobalAdvanced(props: {
@@ -13,16 +13,14 @@ export function GlobalAdvanced(props: {
   disabled: boolean;
   act: Act;
   op: Operation;
-  flows: Flows;
-  running: string | null;
 }) {
-  const { st, choice, setChoice, disabled, act, flows, running } = props;
+  const { st, choice, setChoice, disabled, act, op } = props;
 
   const chosen = st.choices[choice];
   return (
     <PanelSection title="XMX for every game">
       <PanelSectionRow>
-        <DropdownItem
+        <PanelDropdown
           label="Session driver"
           description={
             chosen && !chosen.supported
@@ -57,7 +55,7 @@ export function GlobalAdvanced(props: {
           </ButtonItem>
         </PanelSectionRow>
       )}
-      {props.op.source === "package" && <WorkRow op={props.op} />}
+      {op.source === "package" && <WorkRow op={op} />}
       {!st.tools.optiscaler && (
         <PanelSectionRow>
           <ButtonItem
@@ -75,19 +73,8 @@ export function GlobalAdvanced(props: {
           </ButtonItem>
         </PanelSectionRow>
       )}
-      {props.op.source === "tools" && <WorkRow op={props.op} />}
-      {st.package.present && !st.config.enabled && (
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            disabled={disabled || !!running}
-            description={running ? `Close ${running} first` : "Undoes the plugin's files in Proton and game folders, then deletes the package. Switch the plugin off in every game first."}
-            onClick={() => act("Removing…", flows.removePackage)}
-          >
-            Remove xess-xmx-linux
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
+      {op.source === "tools" && <WorkRow op={op} />}
+      {(op.source === "package" || op.source === "tools") && <ResultRow status={op.status} />}
     </PanelSection>
   );
 }

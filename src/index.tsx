@@ -1,9 +1,11 @@
 import {
   ButtonItem,
-  ConfirmModal,
-  DropdownItem,
+  DialogBodyText,
+  DialogButton,
+  DialogHeader,
   Field,
   Focusable,
+  ModalRoot,
   Navigation,
   PanelSection,
   PanelSectionRow,
@@ -17,12 +19,13 @@ import { FaMicrochip } from "react-icons/fa";
 
 import * as backend from "./backend";
 import type { Candidate, DllInfo, ExeChoice, GlobalStatus, Report } from "./backend";
+import { PanelDropdown } from "./dropdown";
 import { Confirm, Flows, createFlows } from "./flows";
 import { GlobalAdvanced } from "./global";
 import { launchNotice, runNotice } from "./notices";
 import { Act, Operation, createOperations } from "./ops";
 import { injectionBlock, newerXeSS, nextStep, playerResult, Step, xmxBlock } from "./panel";
-import { WorkRow } from "./progress";
+import { ResultRow, WorkRow } from "./progress";
 import { createRequest } from "./request";
 import * as steam from "./steam";
 
@@ -31,20 +34,23 @@ const DETAILS = "/decky-xess/details";
 const operations = createOperations();
 
 const confirmChange: Confirm = (title, description, action) => new Promise((resolve) => {
-  const cancel = () => resolve(false);
-  showModal(
-    <ConfirmModal
-      strTitle={title}
-      strDescription={<span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{description}</span>}
-      strOKButtonText={action}
-      strCancelButtonText="Cancel"
-      bDestructiveWarning={action !== "Switch on"}
-      onOK={() => resolve(true)}
-      onCancel={cancel}
-      onEscKeypress={cancel}
-    />,
+  const finish = (accepted: boolean) => {
+    resolve(accepted);
+    modal.Close();
+  };
+  const cancel = () => finish(false);
+  // Steam focuses the first button. ConfirmModal always puts the action there.
+  const modal = showModal(
+    <ModalRoot onCancel={cancel} onEscKeypress={cancel} bHideCloseIcon>
+      <DialogHeader>{title}</DialogHeader>
+      <DialogBodyText style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{description}</DialogBodyText>
+      <Focusable flow-children="horizontal" style={{ display: "flex", gap: 16 }}>
+        <DialogButton ref={(el) => el?.focus?.()} style={{ flex: 1 }} onClick={cancel}>Cancel</DialogButton>
+        <DialogButton style={{ flex: 1 }} onClick={() => finish(true)}>{action}</DialogButton>
+      </Focusable>
+    </ModalRoot>,
     undefined,
-    { fnOnClose: () => setTimeout(cancel, 0) },
+    { fnOnClose: () => resolve(false) },
   );
 });
 
@@ -226,7 +232,7 @@ async function readGame(appId: number, preview?: ExeChoice) {
 
 function Details() {
   const [id] = useState(remembered.details);
-  const [status] = useState(operations.snapshot().status);
+  const { status } = useOperations();
   const [refresh, setRefresh] = useState(0);
   const result = useRefresh(`${id}:${refresh}`, () => readGame(id));
   const r = result?.value?.report;
@@ -285,8 +291,8 @@ function MainSection(props: {
   const injectWhy = r?.found && g && !injectOn ? injectionBlock(r, g) : undefined;
   const gameDisabled = disabled || !r?.found || !!r.pending_options;
   const conflict = !overlayOn && /(?:^|\s)MANGOHUD_CONFIG=\S/.test(r?.launch_options ?? "");
-  const advancedWork = props.advanced && ((op.source === "fg" && r?.found) ||
-    ((op.source === "package" || op.source === "tools") && g));
+  const advancedWork = props.advanced && (((op.source === "game" || op.source === "fg") && r?.found) ||
+    ((op.source === "package" || op.source === "tools") && g) || op.source === "plugin" || op.source === "cleanup");
   const recoveryFocused = useRef(false);
   useEffect(() => {
     if (step.action || !recoveryFocused.current) return;
@@ -298,10 +304,10 @@ function MainSection(props: {
   return (
     <PanelSection>
       <PanelSectionRow>
-        <Field focusable={false} padding="standard" label={<>
+        <Field focusable={false} padding="standard" label={<span>
           <span aria-hidden="true" style={{ color: step.state === "active" || step.state === "ready" ? "#6bd66b"
-            : step.state === "blocked" || step.state === "failed" ? "#ff8080" : "#b6bdc6" }}>● </span>{step.text}
-        </>} />
+            : step.state === "blocked" || step.state === "failed" ? "#ff8080" : "#b6bdc6" }}>●&nbsp;</span>{step.text}
+        </span>} />
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label="XMX for every game" checked={!!g?.config.enabled}
@@ -350,7 +356,7 @@ function MainSection(props: {
         </PanelSectionRow>
       )}
       {!advancedWork && !["global", "inject", "overlay"].includes(op.source ?? "") && <WorkRow op={op} />}
-      {status && <Info label="Result" desc={<span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{playerResult(status)}</span>} />}
+      <ResultRow status={status} />
     </PanelSection>
   );
 }
@@ -380,7 +386,7 @@ function AdvancedGame(props: {
   const selected = inj?.selected;
   const choice = (c: Candidate) => ({ exe_dir: c.dir, exe: c.exe, stamp: c.stamp });
   const edit = (c: Candidate, usePatcher: boolean, useSpoof?: boolean) =>
-    act("Updating OptiScaler…", () => game.reconfigure(id, choice(c), usePatcher, useSpoof));
+    act("Updating OptiScaler…", () => game.reconfigure(id, choice(c), usePatcher, useSpoof), "game");
   const locked = disabled || !!r.running || !!r.pending_options;
   const pkg = r.package;
   const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
@@ -394,19 +400,19 @@ function AdvancedGame(props: {
       {compat && (
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={locked}
-            onClick={() => act("Checking Proton…", () => game.restoreProton(id, compat))}>
-            Restore previous Proton ({compat.previous || "Steam's default"})
+            onClick={() => act("Checking Proton…", () => game.restoreProton(id, compat), "game")}>
+            Restore previous Proton ({compat.previous_name})
           </ButtonItem>
         </PanelSectionRow>
       )}
       {inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
-            <DropdownItem
+            <PanelDropdown
               label="Game executable"
               description={inj.plan ? `OptiScaler: ${inj.plan.api.toUpperCase()}${inj.plan.fakenvapi ? ", fakenvapi" : ""}${
                 inj.plan.api === "dx11" ? ", D3D11 bridge" : ""}${inj.plan.profile ? " (known game)" : ""}.` : "Choose the game's executable again."}
-              rgOptions={inj.candidates.map((c, i) => ({ data: i, label: `${c.dir || "."}/${c.exe}` }))}
+              rgOptions={inj.candidates.map((c, i) => ({ data: i, label: c.dir && c.dir !== "." ? `${c.dir}/${c.exe}` : c.exe }))}
               selectedOption={inj.candidates.findIndex((c) => c.dir === selected?.dir && c.exe === selected.exe)}
               disabled={locked}
               onChange={(o) => {
@@ -456,12 +462,12 @@ function AdvancedGame(props: {
             checked={xmxOn}
             disabled={locked || (!xmxOn && !canXmx)}
             onChange={(on) => act(on ? "Switching on…" : "Switching off…", () =>
-              on ? game.gameOn(r, latest) : game.xmxOff(id))}
+              on ? game.gameOn(r, latest) : game.xmxOff(id), "game")}
           />
         </PanelSectionRow>
       )}
       <PanelSectionRow>
-        <DropdownItem
+        <PanelDropdown
           label="Frame generation"
           description={fgBlock ?? r.fg?.text}
           rgOptions={fgBlock ? FG_OPTIONS.filter((o) => !o.data || o.data === fg) : FG_OPTIONS}
@@ -476,9 +482,11 @@ function AdvancedGame(props: {
           <ToggleField label="Newer XeSS" checked={latest}
             description={r.xess_latest?.allowed ? `Uses XeSS ${r.xess_target} when XMX for this game is on.` : r.xess_latest?.reason}
             disabled={disabled || !!r.pending_options || (!latest && !r.xess_latest?.allowed)}
-            onChange={(v) => act("Saving…", () => game.saveLatest(id, v))} />
+            onChange={(v) => act("Saving…", () => game.saveLatest(id, v), "game")} />
         </PanelSectionRow>
       )}
+      {props.op.source === "game" && <WorkRow op={props.op} />}
+      {(props.op.source === "game" || props.op.source === "fg") && <ResultRow status={props.op.status} />}
     </PanelSection>
   );
 }
@@ -495,33 +503,36 @@ function useRefresh<T>(key: string, read: () => Promise<T>) {
   return result?.task === task ? result : null;
 }
 
-function UninstalledSection(props: { act: Act; disabled: boolean; flows: Flows }) {
+function UninstalledSection(props: { act: Act; disabled: boolean; flows: Flows; op: Operation }) {
   const [open, setOpen] = useState(false);
   const [selected, select] = useState<number>();
   const request = useRefresh("uninstalled", backend.listUninstalled);
   const list = request?.value;
+  const feedback = props.op.source === "cleanup" && <><WorkRow op={props.op} /><ResultRow status={props.op.status} /></>;
   if (!Array.isArray(list)) {
     const error = request?.error ?? list?.error;
-    return error ? <PanelSection title="Uninstalled games"><Info label="Error" desc={error} /></PanelSection> : null;
+    return error || feedback ? <PanelSection title="Uninstalled games">{error && <Info label="Error" desc={error} />}{feedback}</PanelSection> : null;
   }
   const u = list.find((item) => item.appid === selected) ?? list[0];
+  if (!u) return feedback ? <PanelSection>{feedback}</PanelSection> : null;
   return (
     <PanelSection>
       <PanelSectionRow>
-        <ButtonItem layout="below" disabled={!u} onClick={() => setOpen(!open)}>
+        <ButtonItem layout="below" onClick={() => setOpen(!open)}>
           Uninstalled games ({list.length}) {open ? "▾" : "▸"}
         </ButtonItem>
       </PanelSectionRow>
-      {open && u && (
+      {open && (
         <>
           <PanelSectionRow>
-            <DropdownItem label="Uninstalled game" selectedOption={u.appid} disabled={props.disabled}
+            <PanelDropdown label="Uninstalled game" selectedOption={u.appid} disabled={props.disabled}
               rgOptions={list.map((item) => ({ data: item.appid, label: item.name }))}
-              onChange={(o) => select(o.data as number)} />
+              onChange={(o) => { operations.clearStatus(); select(o.data as number); }} />
           </PanelSectionRow>
           <Leftover key={u.appid} u={u} {...props} />
         </>
       )}
+      {feedback}
     </PanelSection>
   );
 }
@@ -542,7 +553,7 @@ function Leftover({ u, act, disabled, flows }: { u: backend.UninstalledGame; act
       <PanelSectionRow>
         <ButtonItem layout="below" disabled={disabled}
           description={`Undo Steam changes and remove the plugin's records and ${u.plugin_files.length} leftover files.`}
-          onClick={() => act("Cleaning up…", () => flows.forget(u, whole))}>
+          onClick={() => act("Cleaning up…", () => flows.forget(u, whole), "cleanup")}>
           Forget and clean up
         </ButtonItem>
       </PanelSectionRow>
@@ -552,7 +563,7 @@ function Leftover({ u, act, disabled, flows }: { u: backend.UninstalledGame; act
 
 // kept outside the component: Decky mounts the panel again each time the Quick Access menu opens, and a
 // dropdown's menu opens outside it
-const remembered = { choice: RUNNING, details: 0, appId: null as number | null };
+const remembered = { choice: RUNNING, details: 0, appId: null as number | null, advanced: false };
 
 function useOperations() {
   const [state, setState] = useState(operations.snapshot);
@@ -591,11 +602,12 @@ function Content() {
   const running = useRunning();
   const [choice, setChoiceState] = useState<number>(remembered.choice);
   const setChoice = (c: number) => {
-    if (operations.snapshot().busy) return;
+    if (operations.snapshot().busy || remembered.choice === c) return;
+    operations.clearStatus();
     remembered.choice = c;
     setChoiceState(c);
   };
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(remembered.advanced);
   const advancedButton = useRef<HTMLDivElement>(null);
   const previous = useRef<{ report: Report | null; global: GlobalStatus | null }>({ report: null, global: null });
   const [driver, setDriver] = useState(0);
@@ -667,7 +679,7 @@ function Content() {
     }
   });
   const options = [
-    { data: RUNNING, label: running ? `Running: ${runningName ?? running}` : "Running game (none)" },
+    { data: RUNNING, label: "Current game" },
     ...games.map((x) => ({ data: x.appid, label: x.name })),
   ];
 
@@ -675,8 +687,9 @@ function Content() {
     <>
       <PanelSection>
         <PanelSectionRow>
-          <DropdownItem
+          <PanelDropdown
             label="Game"
+            valueLabel={choice === RUNNING ? runningName ?? "No game running" : undefined}
             rgOptions={options}
             selectedOption={choice}
             disabled={!!busy}
@@ -703,7 +716,7 @@ function Content() {
       <PanelSection>
         <PanelSectionRow>
           <div ref={advancedButton}>
-            <ButtonItem layout="below" onClick={() => setAdvanced(!advanced)}>
+            <ButtonItem layout="below" onClick={() => { remembered.advanced = !advanced; setAdvanced(!advanced); }}>
               {advanced ? "Advanced ▾" : "Advanced ▸"}
             </ButtonItem>
           </div>
@@ -717,15 +730,16 @@ function Content() {
               game={game}
               op={op}
               {...drafts}
-              setExe={(c) => { setExe(c); setSpoof(undefined); }}
+              setExe={(c) => { operations.clearStatus(); setExe(c); setSpoof(undefined); }}
               setPatcher={setPatcher}
               setSpoof={setSpoof}
               disabled={disabled}
               act={act}
             />
           )}
-          {session && <GlobalAdvanced st={session} op={op} choice={driver} setChoice={setDriver} act={act} disabled={disabled} flows={flows} running={runningName} />}
-          <UninstalledSection key={key} act={act} disabled={disabled} flows={flows} />
+          {session && <GlobalAdvanced st={session} op={op} choice={driver}
+            setChoice={(i) => { operations.clearStatus(); setDriver(i); }} act={act} disabled={disabled} />}
+          <UninstalledSection key={key} op={op} act={act} disabled={disabled} flows={flows} />
           <PanelSection title="Plugin">
             <PanelSectionRow>
               <ToggleField
@@ -736,13 +750,13 @@ function Content() {
                 onChange={(v) => act("Saving…", async () => {
                   const s = await backend.setReadOnly(v);
                   return s.error ?? (s.read_only ? "Read-only mode on." : "Read-only mode off.");
-                })}
+                }, "plugin")}
               />
             </PanelSectionRow>
             <PanelSectionRow>
               <ButtonItem layout="below" disabled={disabled || !!runningName}
                 description={runningName ? `Close ${runningName} first` : "Undo the plugin's changes before uninstalling it."}
-                onClick={() => act("Removing…", flows.removeEverything)}>
+                onClick={() => act("Removing…", flows.removeEverything, "plugin")}>
                 Remove everything
               </ButtonItem>
             </PanelSectionRow>
@@ -754,6 +768,7 @@ function Content() {
                 Navigation.CloseSideMenus();
               }}>Details</ButtonItem>
             </PanelSectionRow>
+            {op.source === "plugin" && <><WorkRow op={op} /><ResultRow status={status} /></>}
           </PanelSection>
         </>
       )}
@@ -765,6 +780,7 @@ function Content() {
 function watchRuns() {
   const starts = new Map<number, number>();
   return steam.onAppLifetime(async (appId, isRunning) => {
+    operations.clearStatus();
     try {
       if (isRunning) {
         starts.set(appId, Date.now() / 1000);
@@ -796,6 +812,7 @@ export default definePlugin(() => {
     content: <Content />,
     icon: <FaMicrochip />,
     onDismount() {
+      operations.clearStatus();
       routerHook.removeRoute(DETAILS);
       removeEventListener("progress", progress);
       runs.unregister();

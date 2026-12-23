@@ -305,11 +305,14 @@ def test_proton_experimental_switch_and_undo(g, tree, tmp_path):
     ctools = os.path.join(tree.steam, "compatibilitytools.d", "GE-Proton10-1")
     os.makedirs(ctools)
     with open(os.path.join(ctools, "compatibilitytool.vdf"), "w") as f:
-        f.write('"compatibilitytools" { "compat_tools" { "GE-Proton10-1" { "install_path" "." } } }')
+        f.write('"compatibilitytools" { "compat_tools" { "GE-Proton10-1" { "install_path" "." "display_name" "GE for games" } } }')
     assert steam.tool_dir(tree.steam, "proton_experimental") == tree.proton
     assert steam.tool_dir(tree.steam, "proton_11") == p11
     assert steam.tool_dir(tree.steam, "GE-Proton10-1") == ctools
     assert steam.tool_dir(tree.steam, "proton_99") is None and steam.tool_dir(tree.steam, "") is None
+    assert steam.tool_display_name(tree.steam, "proton_11") == "Proton 11.0"
+    assert steam.tool_display_name(tree.steam, "GE-Proton10-1") == "GE for games"
+    assert steam.tool_display_name(tree.steam, "") == "Steam's default"
 
     ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=g["drm"], system_icd=g["sysicd"],
                          proc=os.path.join(tree.root, "noproc"))
@@ -325,6 +328,7 @@ def test_proton_experimental_switch_and_undo(g, tree, tmp_path):
     # the frontend remembers Proton 11.0, sets Proton Experimental, and passes the tool it reads back
     games.remember_compat(ctx, 1182900, "proton_11", "proton_experimental")
     rep = report.game_report(ctx, 1182900, "", False, "proton_experimental")
+    assert rep["compat"]["previous_name"] == "Proton 11.0" and rep["compat"]["previous"] == "proton_11"
     assert rep["proton_hides_intel"] is False and rep["proton"]["selected"]["name"] == "Proton - Experimental"
     res = games.enable_inject(ctx, 1182900, "", {"compat_tool": "proton_experimental"}, wrapper)
     games.confirm(ctx, 1182900, res["options"])

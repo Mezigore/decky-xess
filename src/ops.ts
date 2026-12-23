@@ -1,4 +1,4 @@
-export type Source = "global" | "inject" | "overlay" | "package" | "tools" | "fg";
+export type Source = "global" | "inject" | "overlay" | "package" | "tools" | "fg" | "game" | "cleanup" | "plugin";
 export type Act = (label: string, work: () => Promise<string | null>, source?: Source) => Promise<void>;
 
 export interface Progress {
@@ -20,15 +20,23 @@ export interface Operation {
 export function createOperations() {
   let state: Operation = { busy: null, status: null, revision: 0 };
   let selection = 0;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   function publish(change: Partial<Operation>) {
     state = { ...state, ...change };
     listeners.forEach((notify) => notify());
   }
 
+  function clearStatus() {
+    ++selection; // A game can also start or exit while the operation is in flight.
+    clearTimeout(expiry);
+    if (state.status) publish({ status: null, source: undefined });
+  }
+
   const act: Act = async (label, work, source) => {
     if (state.busy) return;
     const start = selection;
+    clearTimeout(expiry);
     publish({ busy: label, source, status: null });
     let status: string | null;
     try {
@@ -36,8 +44,10 @@ export function createOperations() {
     } catch (error) {
       status = error instanceof Error ? error.message : String(error);
     }
-    publish({ busy: null, progress: undefined, source: undefined,
-      status: start === selection ? status : null, revision: state.revision + 1 });
+    if (start !== selection) status = null;
+    if (status) expiry = setTimeout(clearStatus, 60_000);
+    publish({ busy: null, progress: undefined, source: status ? source : undefined,
+      status, revision: state.revision + 1 });
   };
 
   return {
@@ -53,9 +63,6 @@ export function createOperations() {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     },
-    clearStatus() {
-      ++selection;
-      publish({ status: null });
-    },
+    clearStatus,
   };
 }

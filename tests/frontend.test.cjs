@@ -80,9 +80,8 @@ test("Steam notices fit a line, distinguish use from availability and suppress r
 test("newer XeSS names the replacement DLL version or the reason the game keeps its own", () => {
   const r = { xess_latest: { allowed: true, version: "1.3.0" }, xess_target: "2.0.2.68", package: { xess_sdk: "v3.0.2" } };
   assert.equal(newerXeSS(r), "Automatic: XeSS 1.3.0 → 2.0.2.68 at launch");
-  for (const reason of ["anti-cheat", "already new", "unknown version", "no XeSS"]) {
-    assert.equal(newerXeSS({ ...r, xess_latest: { allowed: false, reason } }), `Keeps the game's XeSS: ${reason}`);
-  }
+  const reason = "Already the newest XeSS (2.0.2.68).";
+  assert.equal(newerXeSS({ ...r, xess_latest: { allowed: false, reason } }), reason);
 });
 
 test("B owns the report, errors and loading flag even when A finishes last", async () => {
@@ -112,6 +111,25 @@ test("one busy state survives a remount and a selection change drops the old res
   assert.deepEqual(ops.snapshot(), { busy: null, status: null, revision: 1, progress: undefined, source: undefined });
   await ops.act("Advanced", async () => { throw new Error("failed"); });
   assert.equal(ops.snapshot().status, "failed");
+  ops.clearStatus();
+});
+
+test("show the result in its Advanced section for one minute from the last action", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ops = createOperations();
+  await ops.act("Installing", async () => "Tools ready.", "tools");
+  assert.equal(ops.snapshot().source, "tools");
+  t.mock.timers.tick(45_000);
+  await ops.act("Saving", async () => "Preference saved.", "game");
+  t.mock.timers.tick(59_999);
+  assert.equal(ops.snapshot().source, "game");
+  assert.equal(ops.snapshot().status, "Preference saved.");
+  t.mock.timers.tick(1);
+  assert.equal(ops.snapshot().status, null);
+  assert.equal(ops.snapshot().source, undefined);
+  await ops.act("Saving", async () => "Read-only mode on.", "plugin");
+  ops.clearStatus(); // game lifetime event while the panel is closed
+  assert.equal(ops.snapshot().status, null);
 });
 
 const idle = () => null;
@@ -270,6 +288,7 @@ test("progress follows the operation across mounts and ignores unrelated or late
   await change;
   ops.progress(event);
   assert.equal(ops.snapshot().progress, undefined);
+  ops.clearStatus();
 });
 
 test("the first global confirmation precedes downloads, even when canceled", async () => {
@@ -334,8 +353,16 @@ test("restoring Steam's default confirms the empty tool before forgetting", asyn
     assert.equal(await client.readCompatTool(id), "");
     return {};
   } };
-  await createFlows(api, client, yes, idle).restoreProton(1, { previous: "", set: "experimental" });
+  const result = await createFlows(api, client, yes, idle).restoreProton(1,
+    { previous: "", previous_name: "Steam's default", set: "experimental" });
+  assert.equal(result, "Restored Steam's default.");
   assert.deepEqual(client.writes, [[1, "tool", ""]]);
+});
+
+test("overlay results confirm the new setting in a few words", async () => {
+  const flows = createFlows({ setOverlay: async () => unchanged }, steam(), yes, idle);
+  assert.equal(await flows.overlay(1, true), "Overlay enabled.");
+  assert.equal(await flows.overlay(1, false), "Overlay disabled.");
 });
 
 test("global result includes the failed step and Proton notes", async () => {
