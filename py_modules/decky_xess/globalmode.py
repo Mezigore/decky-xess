@@ -316,7 +316,9 @@ elif cmd == "anticheat":
     print("clear")
 elif cmd == "overlay":
     from decky_xess import overlay
-    overlay.run_updater(paths, int(sys.argv[2]), int(sys.argv[3]), steam.find_steam_root(home))
+    overlay.run_updater(paths, int(sys.argv[2]), int(sys.argv[3]), steam.find_steam_root(home),
+                        start=float(sys.argv[4].replace(",", ".")) if len(sys.argv) > 4 else None,
+                        fg=sys.argv[5] if len(sys.argv) > 5 else None)
 else:
     print(json.dumps(globalmode.read_status(f), indent=2))
 ''' % lib

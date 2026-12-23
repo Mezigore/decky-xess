@@ -20,8 +20,7 @@ def test_parse_optiscaler_log():
     again = LOG + LOG.replace("1280x800", "960x600").replace("Quality: 2", "Quality: 0")
     assert overlay.parse_optiscaler(again)["render"] == (960, 600)
     assert overlay.parse_optiscaler(again)["quality"] == "Performance"
-    assert overlay.input_name(DLSS) == "DLSS" and overlay.input_name([]) == "Upscaler"
-    assert overlay.input_name(DLSS + [{"family": "fsr", "name": "x"}]) == "DLSS/FSR"
+    assert overlay.parse_optiscaler(LOG + "ReleaseFeature\n") is None
 
 
 def test_line_optiscaler(tmp_path):
@@ -36,13 +35,35 @@ def test_line_optiscaler(tmp_path):
     (gdir / "OptiScaler.log").write_text("[I] Upscalers.Dx12Upscaler: xess\n")
     assert overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS) == \
         "no upscaler running (OptiScaler)"
-    (gdir / "OptiScaler.log").write_text(LOG)
-    t = os.path.getmtime(str(gdir / "OptiScaler.log"))
-    dp4a = overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS, now=t + 20)
-    assert dp4a == "DLSS -> XeSS 2.0.2 (DP4a) \u00b7 Quality \u00b7 1280\u00d7800 -> 1920\u00d71200"
+    log = gdir / "OptiScaler.log"
+    log.write_text(LOG)
+    tail = overlay.OptiLog()
+
+    def read(t):
+        return overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS, now=start + t, tail=tail)
+
+    # The shared NGX CreateFeature name and a DLSS library do not tell us the input.
+    assert read(1) == "XeSS 2.0.2 · checking · 1280×800 -> 1920×1200"
+    assert tail.offset == len(LOG)
+    with log.open("a") as f:
+        f.write("[I] Active Input: DL")
+    assert "DLSS" not in read(4)
+    with log.open("a") as f:
+        f.write("SS\n[I] continued activity\n")
+    assert read(10) == "DLSS -> XeSS 2.0.2 · DP4a · 1280×800 -> 1920×1200"
+    assert tail.created == start + 1 and tail.offset == log.stat().st_size
     (kdir / "anv_canary").write_text("x")
-    xmx = overlay.line(1, start, conf, str(gdir), str(cd), str(tmp_path), DLSS)
-    assert xmx.startswith("DLSS -> XeSS 2.0.2 (XMX)")
+    assert read(11).startswith("DLSS -> XeSS 2.0.2 · XMX")
+    (kdir / "compile_failed_heap.txt").touch()
+    assert "DP4a" in read(12)
+    log.write_text("[I] Creating new xess upscaler\n")
+    assert read(13) == "XeSS · DP4a"
+    (kdir / "compile_failed_heap.txt").unlink()
+    (kdir / "anv_canary").unlink()
+    assert read(14) == "XeSS · checking"
+    with log.open("a") as f:
+        f.write("ReleaseFeature\n")
+    assert read(15) == "no upscaler running (OptiScaler)"
 
 
 def test_line_own_xess(tree):
@@ -51,7 +72,7 @@ def test_line_own_xess(tree):
     dlls = [{"family": "xess", "name": "libxess.dll", "version": "2.0.1.41"}]
     cd = tree.compatdata(1091500)
     assert overlay.line(1091500, start, {}, None, cd, paths.cache, dlls) == \
-        "XeSS 2.0.1.41 (DP4a or not started) \u00b7 size n/a"
+        "XeSS 2.0.1.41 · checking"
     os.makedirs(paths.cache)
     with open(os.path.join(paths.cache, "hook-1091500.log"), "w") as f:
         f.write("XESS=latest: bin/x64/libxess.dll 2.0.1.41 -> 2.0.2.68\n")
@@ -59,9 +80,27 @@ def test_line_own_xess(tree):
     os.makedirs(kdir)
     open(os.path.join(kdir, "anv_canary"), "w").close()
     assert overlay.line(1091500, start, {}, None, cd, paths.cache, dlls) == \
-        "XeSS 2.0.2.68 (XMX) \u00b7 size n/a"
-    assert overlay.line(1, start, {}, None, cd, paths.cache, []) == "no XeSS in this game"
-    assert overlay.line(1, start, {"FSR": "xess"}, None, cd, paths.cache, []) == "FSR -> XeSS (XMX)"
+        "XeSS 2.0.2.68 · XMX"
+    assert overlay.line(1, start, {}, None, cd, paths.cache, []) == "XeSS not detected"
+
+
+def test_fsr_line_waits_for_this_launch_and_both_providers(tmp_path):
+    start = time.time() - 1
+    hook = tmp_path / "hook-1.log"
+    args = (1, start, {"FSR": "xess", "XESS_FG": "3"}, None, None, str(tmp_path))
+    hook.write_text("FSR: . FidelityFX 3.1 in one DLL -> AMD's loader, upscaler XeSS SR, frame generation XeSS-FG\n")
+    assert overlay.line(*args) == "FSR -> XeSS (+FG 3×) · checking"
+    with hook.open("a") as f:
+        f.write("== new launch | FSR=xess\n")
+    assert overlay.line(*args) == "FSR -> XeSS requested"
+    with hook.open("a") as f:
+        f.write("FSR: amd_fidelityfx_upscaler_dx12.dll -> XeSS SR\n")
+    assert overlay.line(*args) == "FSR -> XeSS · checking"
+    with hook.open("a") as f:
+        f.write("FSR: amd_fidelityfx_framegeneration_dx12.dll -> XeSS-FG\n")
+    assert overlay.line(*args) == "FSR -> XeSS (+FG 3×) · checking"
+    os.utime(hook, (start - 1, start - 1))
+    assert overlay.line(*args) == "FSR -> XeSS requested"
 
 
 def test_set_overlay_and_updater(tree):
@@ -79,7 +118,7 @@ def test_set_overlay_and_updater(tree):
     assert os.access(os.path.join(ctx.paths.bin, "decky-xess-global"), os.X_OK)
     overlay.run_updater(ctx.paths, 1091500, 99999999, tree.steam, interval=0)
     conf = open(overlay.config_path(ctx.paths, 1091500)).read()
-    assert "custom_text=XeSS 2.0.1.41 (DP4a or not started) \u00b7 size n/a\n" in conf
+    assert "custom_text=XeSS 2.0.1.41 · checking\n" in conf
     assert "position=bottom-right" in conf and "legacy_layout=0" in conf
     rep = report.game_report(ctx, 1091500, res["options"])
     assert rep["settings"]["overlay"] and rep["summary"]["state"] == "blocked"

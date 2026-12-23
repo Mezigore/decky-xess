@@ -142,7 +142,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const current = await options(id);
     guard();
     await writeAndConfirm(id, await api.setOverlay(id, current, on));
-    return on ? "On from the next start (Shift+F12 hides it)." : "Off from the next start.";
+    return on ? "Shown from the next launch; switch it off here to hide it." : "Hidden from the next launch.";
   }
 
   async function frameGeneration(id: number, n: number) {

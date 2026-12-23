@@ -56,7 +56,7 @@ record() ( # Keep the private umask local to the record, never the game.
 )
 
 overlay_on() { # the upscaler line (OVERLAY=1)
-  local f
+  local f tmp
   [ "${overlay:-0}" = 1 ] || return 0
   if [ -n "${MANGOHUD_CONFIG:-}" ]; then
     say "MANGOHUD_CONFIG is set by the launch options: no upscaler line"
@@ -67,12 +67,19 @@ overlay_on() { # the upscaler line (OVERLAY=1)
     say "the overlay's files are missing: no upscaler line"
     return 0
   fi
+  # Clear the last game's text before MangoHud can read it, even if systemd-run fails.
+  tmp=$(mktemp "$f.XXXXXX") || return 0
+  if ! sed 's/^custom_text=.*/custom_text=decky-xess: starting/' "$f" > "$tmp" || ! mv -f "$tmp" "$f"; then
+    rm -f "$tmp"
+    say "cannot reset the upscaler line"
+    return 0
+  fi
   export MANGOHUD=1 MANGOHUD_CONFIGFILE="$f"
   # The updater rewrites the line until this process id ends: %command% starts with Steam's reaper, which this
   # script becomes by exec and which waits for every process below it, so the updater runs as a unit of the user's
   # systemd (outside the game's process tree), never as a child here: it would keep the game "running" for Steam
   if ! systemd-run --user --quiet --collect --no-block -p Nice=19 --unit="decky-xess-overlay-$id-$$" \
-      "$py" "$base/bin/decky-xess-global" overlay "$id" "$$" </dev/null >/dev/null 2>&1; then
+      "$py" "$base/bin/decky-xess-global" overlay "$id" "$$" "${EPOCHREALTIME:-$(date +%s)}" "${XESS_FG:-}" </dev/null >/dev/null 2>&1; then
     say "systemd-run failed: the upscaler line stays at its first text"
   fi
 }

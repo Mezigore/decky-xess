@@ -29,7 +29,7 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
   for FSR 3.1.0 to 3.1.3 in one DLL its `tools/get-ffx.sh` fetches AMD's FidelityFX loader, pinned by
   sha256). Needs the global mode (or XMX for the game); not together with OptiScaler in the game.
 - **Upscaler overlay** per game: one line in the bottom-right corner, e.g.
-  `DLSS→XeSS 2.0.2 (XMX) · Quality · 1280×800 → 1920×1200`.
+  `XeSS 2.0.2 · XMX · 1280×800 -> 1920×1200`.
 - **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS
   and FSR libraries, anti-cheat, and the result of its last run. After each run a notice says whether
   the XMX check passed (the layer answered XeSS's self-test, which also happens in a run that loads XeSS
@@ -142,10 +142,11 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    (`~/.local/share/decky-xess/run/overlay-<appid>.conf`: `legacy_layout=0`,
    `position=bottom-right`, one `custom_text` line) and starts an updater that rewrites it while the
    game runs (MangoHud reloads a changed config file). Steam's performance overlay (mangoapp, its
-   own config) is left alone; Shift+F12 hides the line. Its sources: for a game with OptiScaler,
-   OptiScaler's log (render and display resolution, quality, XeSS version; its own FPS overlay shows
-   no resolution); for a game with its own XeSS, the XeSS version only, as nothing reports its
-   resolutions ("size n/a"); XMX or DP4a from the layer's self-test answer.
+   own config) is left alone. Switch the overlay off in the panel to hide it on the next launch.
+   OptiScaler's log gives the two resolutions and XeSS version; the input appears only when named.
+   Native XeSS reports no sizes. XMX means the layer answered the self-test, not that the game
+   enabled upscaling. DP4a means compilation failed or eight seconds passed after OptiScaler created
+   XeSS without a self-test answer. The FSR line shows the hook's swaps and the requested FG multiplier.
    Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
 7. **A game uninstalled since**: cleanup needs a known, available library and no game manifest.

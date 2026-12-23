@@ -317,7 +317,7 @@ function MainSection(props: {
         <PanelSectionRow>
           <ToggleField
             label="Upscaler overlay"
-            description={overlayOn ? "A line in the bottom-right corner of this game." : undefined}
+            description="Shown from the next launch; switch it off here to hide it."
             checked={overlayOn}
             disabled={disabled || !!r.pending_options}
             onChange={(on) => act("Changing overlay…", () => game.overlay(r.appid, on))}
