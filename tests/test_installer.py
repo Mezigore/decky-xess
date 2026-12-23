@@ -82,6 +82,28 @@ def test_wrong_digest_installs_nothing(tmp_path):
     assert not os.path.exists(paths.pkg_root)
 
 
+def test_setup_repairs_missing_layer_without_fetching_again(tmp_path):
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel)
+    paths = Paths(str(tmp_path / "home"))
+    fetch = copy_fetch(rel)
+    pkg = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)["dir"]
+    os.unlink(os.path.join(pkg, "layer/libVkLayer_xess_xmx.so"))
+    repaired = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)
+    assert repaired["state"]["ready"] and not repaired["fetched"] and len(fetch.calls) == 1
+
+
+def test_incomplete_archive_keeps_existing_copy(tmp_path):
+    rel = str(tmp_path / "release.zip")
+    spec = make_release(rel, files={"xmx-stock.sh": FAKE_FILES["xmx-stock.sh"]})
+    target = tmp_path / "pkg" / TOP
+    target.mkdir(parents=True)
+    (target / "xmx-stock.sh").write_text("old")
+    with pytest.raises(installer.SetupError, match="missing in the archive"):
+        installer.unpack(rel, spec, str(tmp_path / "pkg"))
+    assert (target / "xmx-stock.sh").read_text() == "old"
+
+
 @pytest.mark.parametrize("bad", ["../evil", "other-top/x", "/abs", "link"])
 def test_unpack_refuses_odd_archives(tmp_path, bad):
     rel = str(tmp_path / "release.zip")
@@ -180,8 +202,10 @@ def test_proton_update_after_the_shim(tree):
     assert shims.is_shim(f) and open(f + ".stock", "rb").read() == b"MZ Proton's new igdext"
     with open(f, "wb") as fh:
         fh.write(b"MZ Proton's newer igdext")
-    installer.undo(m)
-    assert open(f, "rb").read() == b"MZ Proton's newer igdext" and not os.path.exists(f + ".stock")
+    log = installer.undo(m)
+    assert open(f, "rb").read() == b"MZ Proton's newer igdext"
+    assert open(f + ".stock", "rb").read() == b"MZ Proton's new igdext"
+    assert any("kept" in note and f + ".stock" in note for note in log)
 
 
 def test_shim_and_undo_prefix(tree):

@@ -61,6 +61,8 @@ def make_tools(tmp_path):
         z.writestr("OptiScaler.dll", b"MZ optiscaler")
         z.writestr("OptiScaler.ini", INI)
         z.writestr("libxess.dll", build_pe("2.1.0.10"))
+        z.writestr("fakenvapi.dll", b"MZ fakenvapi")
+        z.writestr("fakenvapi.ini", "[fakenvapi]\nenable_logs=1\nenable_trace_logs=0\n")
         z.writestr("Licenses/XeSS_LICENSE.txt", "license")
     asi = tmp_path / "OptiPatcher_test.asi"
     asi.write_bytes(b"MZ patcher")
@@ -156,6 +158,44 @@ def test_game_libxess_kept_or_replaced(tree, tmp_path):
     assert open(lib, "rb").read() == old and not os.path.exists(lib + ".decky-xess-orig")
 
 
+def test_game_libxess_unknown_version_kept(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    d = plague(tree)
+    lib = os.path.join(d, "x64", "libxess.dll")
+    with open(lib, "wb") as f:
+        f.write(b"unknown version")
+    m = installer.Manifest(paths.manifest)
+    res = optiscaler.inject(paths, 1182900, d, "x64", [], False, m)
+    assert any("unknown version" in note and "kept" in note for note in res["files"])
+    assert open(lib, "rb").read() == b"unknown version" and not os.path.exists(lib + ".decky-xess-orig")
+
+
+def test_missing_patcher_offers_setup_without_unpacking_again(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    os.unlink(optiscaler.tool_dirs(paths)["optipatcher"])
+    assert not optiscaler.tools_state(paths)["optiscaler"]
+    specs, fetch, _ = make_tools(tmp_path)
+    repaired = optiscaler.fetch_tools(paths, fetch, runner=lambda *a, **kw: pytest.fail("unpacked twice"), specs=specs)
+    assert repaired["optiscaler"] and repaired["optipatcher"]
+    os.unlink(os.path.join(repaired["optiscaler"], "fakenvapi.ini"))
+    assert not optiscaler.tools_state(paths)["optiscaler"]
+
+
+def test_reapply_recreates_missing_recorded_ini(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    d = plague(tree)
+    m = installer.Manifest(paths.manifest)
+    args = (paths, 1182900, d, "x64", [], True, m, {"fakenvapi": True})
+    optiscaler.inject(*args)
+    count = len(m.actions)
+    for name in ("OptiScaler.ini", "fakenvapi.ini"):
+        ini = os.path.join(d, "x64", name)
+        original = open(ini).read()
+        os.unlink(ini)
+        optiscaler.inject(*args)
+        assert open(ini).read() == original and len(m.actions) == count
+
+
 @pytest.mark.parametrize("other", ["dxgi.dll", "OptiScaler.ini", "winmm.dll"])
 def test_refuses_other_tools(tree, tmp_path, other):
     paths = tools(tree, tmp_path)
@@ -214,9 +254,6 @@ def test_plan_from_profile_and_exe(tmp_path):
 
 def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
     paths = tools(tree, tmp_path)
-    src = optiscaler.tool_dirs(paths)["optiscaler"]
-    (open(os.path.join(src, "fakenvapi.dll"), "wb")).write(b"MZ fakenvapi")
-    (open(os.path.join(src, "fakenvapi.ini"), "w")).write("[fakenvapi]\nenable_logs=1\nenable_trace_logs=0\n")
     bridge = tmp_path / "libxess_dx11.dll"
     bridge.write_bytes(build_pe("2.0.2.68"))
     d = plague(tree)

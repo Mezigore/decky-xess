@@ -94,7 +94,7 @@ from ZIP file". Releases built by CI will give a URL for "Install plugin from UR
 Nothing until you use a switch (and nothing in read-only mode). Everything it downloads is pinned by version and
 sha256 and checked before use; everything it changes in Steam's folders is listed in
 `~/.local/share/decky-xess/installed.json` and undone file by file (a file goes back only when it is
-still the one the plugin wrote).
+still the one the plugin wrote; if a replaced file changed, its backup stays too).
 
 1. **Set up xess-xmx-linux**: release 20261219 (33,885,355 bytes, sha256 `e450271f…a8439de`) into
    `~/.local/share/decky-xess/pkg/`; its `tools/get-igc.sh` and `tools/get-xess.sh` fetch Intel's
@@ -120,7 +120,7 @@ still the one the plugin wrote).
 4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler or
    proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
    (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
-   off, a log), OptiScaler's `libxess.dll` unless the game's own is newer, and
+   off, a log), OptiScaler's `libxess.dll` only if the game's own is missing or known to be older, and
    `plugins/OptiPatcher.asi` for games in OptiPatcher's list; `fakenvapi.dll` and `fakenvapi.ini`
    from OptiScaler's archive when the game asks NVAPI for DLSS (OptiScaler 0.9.5 answers the game's
    `nvapi64.dll` with it); for a DirectX 11 game `Dx11Upscaler=xess` and xess-xmx-linux's D3D11 bridge

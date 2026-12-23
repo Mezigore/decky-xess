@@ -86,9 +86,9 @@ def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None) -> str:
 
 
 def unpack(archive: str, spec: Dict, pkg_root: str) -> str:
-    """The archive's one top folder (spec["top"]) as pkg_root/<top>; an existing one is kept as it is."""
+    """Keep a complete copy; repair missing files without losing separately fetched components."""
     target = os.path.join(pkg_root, spec["top"])
-    if os.path.isfile(os.path.join(target, "xmx-stock.sh")):
+    if not package_state(target)["missing"]:
         return target
     staging = os.path.join(pkg_root, ".staging-" + spec["top"])
     shutil.rmtree(staging, ignore_errors=True)
@@ -115,11 +115,21 @@ def unpack(archive: str, spec: Dict, pkg_root: str) -> str:
                     shutil.copyfileobj(src, out)
                 os.chmod(dest, 0o755 if mode & 0o111 else 0o644)
         top = os.path.join(staging, spec["top"])
-        if not os.path.isfile(os.path.join(top, "xmx-stock.sh")):
-            raise SetupError("xmx-stock.sh missing in the archive")
-        if os.path.exists(target):
-            shutil.rmtree(target)
-        os.replace(top, target)
+        missing = package_state(top)["missing"]
+        if missing:
+            raise SetupError("%s missing in the archive" % ", ".join(missing))
+        if os.path.isdir(target):
+            for root, _, files in os.walk(top):
+                dest = os.path.normpath(os.path.join(target, os.path.relpath(root, top)))
+                if os.path.islink(dest):
+                    raise SetupError("unexpected link in the package: %s" % dest)
+                os.makedirs(dest, exist_ok=True)
+                for name in files:
+                    path = os.path.join(dest, name)
+                    if not os.path.exists(path):
+                        os.replace(os.path.join(root, name), path)
+        else:
+            os.replace(top, target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return target
@@ -390,7 +400,7 @@ def _same(path: str, digest: Optional[str]) -> bool:
 
 def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dict], bool]] = None) -> List[str]:
     """Undoes the recorded changes (of one Proton or prefix, or all), newest first. A file changed since (Proton
-    put its own back, the user edited it) stays; only a backup made outdated by that goes."""
+    put its own back, the user edited it) stays, as does its backup."""
     log = []
     for a in reversed([x for x in m.scoped(scope) if match is None or match(x)]):
         kind, path = a["kind"], a["path"]
@@ -400,8 +410,7 @@ def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dic
                 os.replace(backup, path)
                 log.append("restored " + path)
             elif os.path.isfile(path) and not _same(path, a.get("sha256")) and os.path.isfile(backup):
-                os.unlink(backup)
-                log.append("kept %s (changed since); removed the outdated %s" % (path, backup))
+                log.append("kept %s (changed since) and its backup %s" % (path, backup))
             elif not os.path.exists(path) and os.path.isfile(backup):
                 os.replace(backup, path)
                 log.append("restored " + path)

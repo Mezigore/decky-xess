@@ -4,7 +4,7 @@ OptiScaler (GPL-3.0) and OptiPatcher (MIT) are downloaded from their GitHub rele
 version and sha256, never bundled. In the game folder: OptiScaler.dll as dxgi.dll, an OptiScaler.ini with
 Dx12Upscaler=xess, GPU spoofing off ([Spoofing] Dxgi=false: with OptiScaler's default NVIDIA spoofing XeSS sees
 an NVIDIA GPU and falls back to DP4a, per xess-xmx-linux's README), frame generation off and a log; libxess.dll
-from OptiScaler's archive unless the game's own is newer; OptiPatcher in plugins/ for the games it lists (DLSS
+from OptiScaler's archive if missing or known older; OptiPatcher in plugins/ for the games it lists (DLSS
 inputs without spoofing). Wine loads the proxy with WINEDLLOVERRIDES=dxgi=n,b (the launch wrapper sets it).
 Every file goes into the manifest, so undo removes exactly what was added and puts back what was replaced."""
 
@@ -64,12 +64,18 @@ def tool_dirs(paths: Paths) -> Dict[str, str]:
             "optipatcher": os.path.join(paths.base, "tools", OPTIPATCHER["top"], "OptiPatcher.asi")}
 
 
+def _has_optiscaler(folder: str) -> bool:
+    return all(os.path.isfile(os.path.join(folder, f)) for f in
+               ("OptiScaler.dll", "OptiScaler.ini", "libxess.dll", "fakenvapi.dll", "fakenvapi.ini"))
+
+
 def tools_state(paths: Paths) -> Dict:
     d = tool_dirs(paths)
     opti = d["optiscaler"]
-    ok = all(os.path.isfile(os.path.join(opti, f)) for f in ("OptiScaler.dll", "OptiScaler.ini", "libxess.dll"))
-    return {"optiscaler": opti if ok else None, "optiscaler_version": OPTISCALER["version"],
-            "optipatcher": d["optipatcher"] if os.path.isfile(d["optipatcher"]) else None,
+    patcher = d["optipatcher"] if os.path.isfile(d["optipatcher"]) else None
+    ok = _has_optiscaler(opti)
+    return {"optiscaler": opti if ok and patcher else None, "optiscaler_version": OPTISCALER["version"],
+            "optipatcher": patcher,
             "optipatcher_version": OPTIPATCHER["version"],
             "libxess": pe.file_version(os.path.join(opti, "libxess.dll")) if ok else None}
 
@@ -78,13 +84,13 @@ def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None) -> Dict:
     """OptiScaler's archive (7-Zip; unpacked with the system's 7z) and OptiPatcher, both checked by sha256."""
     opti_spec, patcher_spec = specs or (OPTISCALER, OPTIPATCHER)
     d = tool_dirs(paths)
-    if not tools_state(paths)["optiscaler"]:
+    if not _has_optiscaler(d["optiscaler"]):
         archive = installer.download(opti_spec, paths.downloads, fetch)
         staging = d["optiscaler"] + ".staging"
         shutil.rmtree(staging, ignore_errors=True)
         os.makedirs(staging)
         rc, out = runner(["7z", "x", "-y", "-bd", "-o" + staging, archive], timeout=600)
-        if rc != 0 or not os.path.isfile(os.path.join(staging, "OptiScaler.dll")):
+        if rc != 0 or not _has_optiscaler(staging):
             shutil.rmtree(staging, ignore_errors=True)
             raise installer.SetupError("unpacking OptiScaler failed (7z exit %d): %s" % (rc, out.strip()[-300:]))
         for root, dirs, files in os.walk(staging):
@@ -296,10 +302,10 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     if not d.startswith(os.path.realpath(install_path)) or not os.path.isdir(d):
         raise installer.SetupError("game folder %r not found" % exe_dir)
     tools = tools_state(paths)
-    if not tools["optiscaler"]:
-        raise installer.SetupError("set up OptiScaler in the plugin first")
     if optipatcher and not tools["optipatcher"]:
         raise installer.SetupError("OptiPatcher missing: set up OptiScaler in the plugin again")
+    if not tools["optiscaler"]:
+        raise installer.SetupError("set up OptiScaler in the plugin first")
     if plan.get("dx11") and not (bridge and os.path.isfile(bridge)):
         raise installer.SetupError("a DirectX 11 game needs xess-xmx-linux's D3D11 bridge: set up xess-xmx-linux")
     ours = [a["path"] for a in m.scoped(sc)]
@@ -314,25 +320,25 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     with open(os.path.join(src, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
         ini = ini_for(f.read(), optipatcher, bool(plan.get("dx11")), bool(plan.get("spoof")), plan.get("ini"))
     ini_path = os.path.join(d, "OptiScaler.ini")
-    if not any(a["path"] == ini_path for a in m.scoped(sc)):
+    if ini_path not in ours or not os.path.isfile(ini_path):
         installer.put_text(ini, ini_path, sc, m)
     done.append("OptiScaler.ini" + (" (Dx11Upscaler=xess)" if plan.get("dx11") else "") +
                 (" (GPU spoofing on)" if plan.get("spoof") else ""))
     lib = os.path.join(d, "libxess.dll")
-    mine = pe.file_version(os.path.join(src, "libxess.dll"))
+    mine = tools["libxess"]
     theirs = pe.file_version(lib) if os.path.isfile(lib) else None
-    if theirs is None or pe.older_than(theirs, mine or "0") is True:
+    if not os.path.lexists(lib) or (mine and pe.older_than(theirs, mine) is True):
         installer.put_file(os.path.join(src, "libxess.dll"), lib, sc, m)
         done.append("libxess.dll %s" % mine)
     else:
-        done.append("the game's libxess.dll %s kept" % theirs)
+        done.append("the game's libxess.dll %s kept" % (theirs or "(unknown version)"))
     if plan.get("dx11"):
         installer.put_file(bridge, os.path.join(d, "libxess_dx11.dll"), sc, m)
         done.append("libxess_dx11.dll (xess-xmx-linux's D3D11 bridge)")
     if plan.get("fakenvapi"):
         installer.put_file(os.path.join(src, "fakenvapi.dll"), os.path.join(d, "fakenvapi.dll"), sc, m)
         fini = os.path.join(d, "fakenvapi.ini")
-        if not any(a["path"] == fini for a in m.scoped(sc)):
+        if fini not in ours or not os.path.isfile(fini):
             with open(os.path.join(src, "fakenvapi.ini"), encoding="utf-8", errors="replace") as f:
                 installer.put_text(f.read(), fini, sc, m)
         installer.note_generated(os.path.join(d, "fakenvapi.log"), sc, m)
