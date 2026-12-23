@@ -198,6 +198,7 @@ def test_games_inject_flow(g, tree, tmp_path):
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
         fh.write("[I] NVSDK_NGX_D3D12_Init_Ext AppId: 1\n")
     assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
+    assert report.game_report(ctx, 1182900, res["options"])["last_run"]["status"] == "not_used"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
         fh.write("[I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n")
     assert games.run_result(ctx, 1182900, 1.0)["status"] == "no_canary"   # XeSS ran, no XMX: a failure
@@ -206,6 +207,7 @@ def test_games_inject_flow(g, tree, tmp_path):
     open(os.path.join(kdir, "anv_canary"), "w").close()
     rr = games.run_result(ctx, 1182900, 1.0)
     assert rr["status"] == "xmx" and rr["used"] and rr["text"].startswith("XeSS ran on XMX")
+    assert report.game_report(ctx, 1182900, res["options"])["last_run"]["text"] == rr["text"]
     with pytest.raises(games.WriteRefused, match="switch the plugin off"):
         games.remove_package(ctx)
     off = games.disable_inject(ctx, 1182900, res["options"])

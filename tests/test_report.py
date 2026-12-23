@@ -144,6 +144,29 @@ def test_hook_log(tree):
     assert r["hook_last"] == "swapped libxess.dll" and r["status"] == "never"
 
 
+def test_only_a_wrapper_from_this_launch_counts(tree):
+    paths = package.Paths(tree.home)
+    cd = tree.compatdata(1091500)
+    kdir = os.path.join(cd, "pfx", "drive_c", "igdext_kernels")
+    os.makedirs(kdir)
+    canary = os.path.join(kdir, "anv_canary")
+    open(canary, "w").close()
+    os.utime(canary, (1002, 1002))
+    write_run(paths, 1091500, 1000)
+    assert verify.last_run(1091500, cd, paths, since=1005)["status"] == "xmx"
+    for since in (1005.1, 1040):
+        r = verify.last_run(1091500, cd, paths, since=since)
+        assert r["status"] == "no_canary" and r["start"] == since and r["result"] is None
+    for name in ("compile_failed.txt", "compile_failed_heap.txt"):
+        failed = os.path.join(kdir, name)
+        open(failed, "w").close()
+        os.utime(failed, (999, 999))
+    r = verify.last_run(1091500, cd, paths, since=1000)
+    assert r["status"] == "xmx" and r["compile_failed"] == []
+    os.utime(failed, (1000, 1000))
+    assert verify.last_run(1091500, cd, paths, since=1000)["status"] == "compile_failed"
+
+
 def test_summary_names_a_proton_that_hides_intel(tree):
     from decky_xess import shims
     sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")

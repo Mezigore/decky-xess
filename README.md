@@ -191,7 +191,8 @@ session keeps the system's driver unless you pick another.
 - Library versions come from each DLL's version resource (`VS_FIXEDFILEINFO`).
 - After a run: `drive_c/igdext_kernels/anv_canary` and `compile_failed.txt` in the prefix,
   `~/.cache/xess-xmx/hook-<appid>.log`, and xess-xmx-linux's `xess-xmx: xmx-stock:` lines in the
-  journal.
+  journal. The last result for each game is saved in `~/.local/share/decky-xess/runs/<appid>.result.json`
+  unless read-only mode is on, including for games without a launch wrapper.
 
 ## Requirements
 

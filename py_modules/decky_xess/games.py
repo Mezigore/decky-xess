@@ -10,6 +10,7 @@ import glob
 import json
 import os
 import re
+import time
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, verify
@@ -444,12 +445,13 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     """After a run: did XeSS run on XMX (the layer's self-test answered after the start)?"""
     rep = report.game_report(ctx, appid, "", False)
     if not rep.get("found"):
-        return {"appid": appid, "expects": False}
+        return {"appid": appid, "expects": False, "first_after_change": False}
     lr = verify.last_run(appid, rep["compatdata"], ctx.paths, ctx.journal, since=since)
+    start = lr["start"] or since
     opti = optiscaler.log_summary(rep["settings"].get("inject_dir") or None)
     status, text = lr["status"], lr["text"]
     if rep["settings"].get("inject") and status == "no_canary" and opti.get("log") and \
-            opti.get("mtime", 0) >= since and not opti.get("upscaler"):
+            opti.get("mtime", 0) >= start and not opti.get("upscaler"):
         # OptiScaler logs each session: no upscaler created means the game's menu had no DLSS/FSR on, or the game
         # never loaded DLSS (no NVSDK_NGX_*_Init): it hides DLSS on this GPU
         if not opti.get("ngx_init"):
@@ -459,11 +461,20 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
             status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
     # the XMX check alone also passes in a run that loads XeSS without upscaling with it; OptiScaler's log of this
     # run says whether it created XeSS
-    used = bool(rep["settings"].get("inject") and opti.get("upscaler") and opti.get("mtime", 0) >= since)
+    used = bool(rep["settings"].get("inject") and opti.get("upscaler") and opti.get("mtime", 0) >= start)
     if status == "xmx" and used:
         text = "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test"
-    return {"appid": appid, "name": rep["name"], "expects": expects_xmx(rep), "status": status, "text": text,
-            "used": used, "optiscaler": opti}
+    previous = verify.saved_result(ctx.paths, appid)
+    updated = state.load_game(ctx.paths, appid).get("updated")
+    # A setting changed during play applies to the next launch.
+    if updated and updated > since:
+        updated = previous.get("settings_updated")
+    first = not previous or previous.get("settings_updated") != updated
+    result = dict(lr, appid=appid, name=rep["name"], expects=expects_xmx(rep), status=status, text=text,
+                  used=used, optiscaler=opti, time=time.time(), settings_updated=updated, first_after_change=first)
+    if not state.load_plugin_settings(ctx.paths)["read_only"]:
+        verify.save_result(ctx.paths, result)
+    return result
 
 
 def enabled_games(ctx: report.Context) -> List[int]:
@@ -502,7 +513,7 @@ def remove_package(ctx: report.Context) -> Dict:
 def _record_ids(ctx: report.Context) -> List[int]:
     ids = set()
     for pattern in (os.path.join(ctx.paths.games, "*.json"), os.path.join(ctx.paths.games, "*.conf"),
-                    os.path.join(ctx.paths.runs, "*.run")):
+                    os.path.join(ctx.paths.runs, "*.run"), os.path.join(ctx.paths.runs, "*.result.json")):
         for p in glob.glob(pattern):
             name = os.path.basename(p).split(".")[0]
             if name.isdigit():
@@ -591,7 +602,8 @@ def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = Fa
         log.append("removed " + folder)
     from . import overlay
     for p in (state.game_path(ctx.paths, appid), state.conf_path(ctx.paths, appid), verify.run_path(ctx.paths, appid),
-              overlay.config_path(ctx.paths, appid), verify.hook_log_path(ctx.paths, appid)):
+              verify.result_path(ctx.paths, appid), overlay.config_path(ctx.paths, appid),
+              verify.hook_log_path(ctx.paths, appid)):
         if os.path.exists(p):
             os.unlink(p)
             log.append("removed " + p)

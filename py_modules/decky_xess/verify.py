@@ -5,17 +5,37 @@ prefix when it answers the shim's self-test; compile_failed.txt there means the 
 falls back to DP4a; the Proton hook logs to ~/.cache/xess-xmx/hook-<appid>.log; xmx-stock.sh prints a line
 "xess-xmx: xmx-stock: ..." on stderr (the journal in Steam's session)."""
 
+import json
 import os
 import time
 from typing import Callable, Dict, List, Optional
 
 from .package import Paths
 from .state import read_conf
-from .sysutil import mtime, run
+from .sysutil import atomic_write, mtime, run
 
 
 def run_path(paths: Paths, appid: int) -> str:
     return os.path.join(paths.runs, "%d.run" % int(appid))
+
+
+def result_path(paths: Paths, appid: int) -> str:
+    return os.path.join(paths.runs, "%d.result.json" % int(appid))
+
+
+def saved_result(paths: Paths, appid: int) -> Dict:
+    try:
+        with open(result_path(paths, appid), encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data.get("appid") == appid and isinstance(data.get("time"), (float, int)):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_result(paths: Paths, result: Dict) -> None:
+    atomic_write(result_path(paths, result["appid"]), json.dumps(result, indent=2) + "\n", 0o600)
 
 
 def hook_log_path(paths: Paths, appid: int) -> str:
@@ -48,12 +68,19 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
         start = float(rec["START"]) if rec.get("START") else None
     except ValueError:
         start = None
-    if since and (start is None or since > start + 60):
+    if since is None:
+        saved = saved_result(paths, appid)
+        # START has only whole seconds. A second launch can replace the wrapper record in the same second.
+        if saved and (start is None or int(saved["time"]) > start or
+                      (int(saved["time"]) == start and saved["time"] >= (mtime(run_path(paths, appid)) or 0))):
+            return saved
+    elif start is None or start < since - 5:
         start, rec = since, {}
     kdir = os.path.join(compatdata, "pfx", "drive_c", "igdext_kernels") if compatdata else None
     canary = mtime(os.path.join(kdir, "anv_canary")) if kdir else None
     failed = [n for n in ("compile_failed.txt", "compile_failed_heap.txt")
-              if kdir and os.path.isfile(os.path.join(kdir, n))]
+              if kdir and os.path.isfile(os.path.join(kdir, n)) and
+              (not start or (mtime(os.path.join(kdir, n)) or 0) >= start)]
     hook = hook_log_path(paths, appid)
     hook_t = mtime(hook)
     out = {
@@ -69,7 +96,7 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
         out["status"], out["text"] = "unchanged", "started unchanged: " + result.partition(":")[2].strip()
     elif failed:
         out["status"], out["text"] = "compile_failed", "kernels did not compile (%s): XeSS on DP4a" % failed[0]
-    elif start and canary and canary >= start - 2:
+    elif start and canary and canary >= start:
         out["status"], out["text"] = "xmx", "XMX check passed (the layer answered XeSS's self-test %s)" % _when(canary)
     elif start:
         out["status"], out["text"] = "no_canary", ("no XMX self-test since the launch at %s: XeSS ran on DP4a "

@@ -243,8 +243,10 @@ def summary(rep: Dict) -> Dict:
     if proton["igdext"] != "shim":
         return {"state": "unverified", "text": "The XeSS shim is missing from %s" % proton["name"]}
     st = lr.get("status")
-    if st in ("no_canary", "compile_failed", "refused"):
+    if st in ("no_canary", "compile_failed", "refused", "dlss_hidden"):
         return {"state": "failed", "text": "Last run: " + lr["text"]}
+    if st in ("not_used", "unchanged"):
+        return {"state": "unverified", "text": "Last run: " + lr["text"]}
     # the XMX check (the layer answers XeSS's self-test) passes when XeSS loads, also in a run that never
     # upscales with it (Shadow of the Tomb Raider in DX11, 2026-12-21)
     if st == "xmx":

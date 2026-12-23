@@ -825,7 +825,7 @@ function watchRuns() {
       const since = starts.get(appId);
       starts.delete(appId);
       if (!since) return;
-      const r = await runResult(appId, since - 5);
+      const r = await runResult(appId, since);
       if (!r.expects || r.error) return;
       if (r.status === "xmx") {
         toaster.toast({
