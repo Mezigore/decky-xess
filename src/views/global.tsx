@@ -1,7 +1,7 @@
 import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 
 import { GlobalStatus, setupPackage, setupTools } from "../backend";
-import { PanelDropdown } from "../dropdown";
+import { Choices } from "../controls";
 import type { Act, Operation } from "../ops";
 import { ResultRow, WorkRow } from "../progress";
 
@@ -20,7 +20,7 @@ export function GlobalAdvanced(props: {
   return (
     <PanelSection title="XMX for every game">
       <PanelSectionRow>
-        <PanelDropdown
+        <Choices
           label="Session driver"
           description={
             chosen && !chosen.supported
@@ -29,13 +29,10 @@ export function GlobalAdvanced(props: {
                 ? "Switch XMX for every game off to pick another driver."
                 : "Game Mode's graphics driver. Games with a custom driver keep it."
           }
-          rgOptions={st.choices.map((c, i) => ({
-            data: i,
-            label: `${c.label}${c.mesa ? ` (Mesa ${c.mesa})` : ""}${c.supported ? "" : " – no XMX"}`,
-          }))}
-          selectedOption={choice}
+          options={st.choices.map((c) => `${c.label}${c.mesa ? ` (Mesa ${c.mesa})` : ""}${c.supported ? "" : " – no XMX"}`)}
+          value={choice}
           disabled={disabled || st.config.enabled}
-          onChange={(o) => setChoice(o.data as number)}
+          select={setChoice}
         />
       </PanelSectionRow>
       {!st.package.ready && (

@@ -1,18 +1,24 @@
 import { staticClasses } from "@decky/ui";
-import { addEventListener, definePlugin, removeEventListener, routerHook, toaster } from "@decky/api";
+import { addEventListener, definePlugin, removeEventListener, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
+import { Component, ReactNode } from "react";
 import { FaMicrochip } from "react-icons/fa";
 
 import * as backend from "./backend";
 import { DETAILS, operations } from "./controller";
+import { followRunning } from "./subject";
 import { launchNotice, runNotice } from "./notices";
 import * as steam from "./steam";
 import { Content } from "./views/content";
-import { Details } from "./views/details";
 
 /** Show every failure, but only the first success after a change. */
 function watchRuns() {
   const starts = new Map<number, number>();
-  return steam.onAppLifetime(async (appId, isRunning) => {
+  let timer: ReturnType<typeof setTimeout>;
+  followRunning();
+  const reg = steam.onAppLifetime(async (appId, isRunning) => {
+    followRunning(isRunning);
+    clearTimeout(timer);
+    timer = setTimeout(followRunning, 500); // The router can lag behind the event.
     operations.clearStatus();
     try {
       if (isRunning) {
@@ -33,16 +39,32 @@ function watchRuns() {
       console.error("decky-xess", e);
     }
   });
+  return { unregister() { clearTimeout(timer); reg.unregister(); } };
+}
+
+class PanelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { console.error("decky-xess: panel", error); }
+  render() {
+    return this.state.failed ? <div role="alert" style={{ padding: "52px 16px" }}>XeSS unavailable. Press B to go back.</div>
+      : this.props.children;
+  }
+}
+
+function Panel() {
+  // Re-read Steam and the report on every open, even if Decky kept the panel mounted.
+  return useQuickAccessVisible() ? <Content /> : null;
 }
 
 export default definePlugin(() => {
   const runs = watchRuns();
   const progress = addEventListener("progress", operations.progress);
-  routerHook.addRoute(DETAILS, Details, { exact: true });
+  routerHook.addRoute(DETAILS, () => <PanelBoundary><Content page /></PanelBoundary>, { exact: true });
   return {
     name: "XeSS (XMX)",
     titleView: <div className={staticClasses.Title}>XeSS (XMX)</div>,
-    content: <Content />,
+    content: <PanelBoundary><Panel /></PanelBoundary>,
     icon: <FaMicrochip />,
     onDismount() {
       operations.clearStatus();

@@ -1,21 +1,14 @@
 import { ButtonItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 
 import type { Candidate, ExeChoice, Report } from "../backend";
-import { PanelDropdown } from "../dropdown";
+import { Choices } from "../controls";
 import type { Flows } from "../flows";
 import type { Act, Operation } from "../ops";
-import { newerXeSS, xmxBlock } from "../panel";
+import { newerXeSS } from "../panel";
 import { ResultRow, WorkRow } from "../progress";
 import { Info } from "./info";
 
-const FG_OPTIONS = [
-  { data: 0, label: "No override" },
-  { data: 2, label: "2×" },
-  { data: 3, label: "3×" },
-  { data: 4, label: "4×" },
-];
-
-/** Advanced, per game: where OptiScaler goes, XMX for one game, frame generation, newer XeSS. */
+/** Per game: where OptiScaler goes, XMX for one game, newer XeSS. */
 export function AdvancedGame(props: {
   r: Report;
   op: Operation;
@@ -29,7 +22,6 @@ export function AdvancedGame(props: {
   act: Act;
 }) {
   const { r, game, setExe, patcher, setPatcher, spoof, setSpoof, disabled, act } = props;
-  const fg = r.settings?.fg ?? 0;
   const latest = !!r.settings?.xess_latest;
   const id = r.appid;
   const compat = r.compat;
@@ -44,13 +36,15 @@ export function AdvancedGame(props: {
   const locked = disabled || !!r.running || !!r.pending_options;
   const pkg = r.package;
   const canXmx = r.support?.ok === true && !!pkg?.managed && !!pkg?.ready && r.route !== "manual";
-  const fgBlock = injectOn ? "Switch off XeSS in place of DLSS/FSR first."
-    : !r.fg?.route ? r.fg?.text ?? "No compatible frame generation found."
-    : r.fg.route === "fsr" && r.files?.anticheat.length ? "Game files protected or scan incomplete."
-    : xmxBlock(r);
 
   return (
-    <PanelSection title="This game">
+    <PanelSection title="Game settings">
+      {r.pending_options && <>
+        <PanelSectionRow><ButtonItem layout="below" disabled={disabled || !!r.running}
+          onClick={() => act("Retrying…", () => game.retry(id), "game")}>Retry launch options</ButtonItem></PanelSectionRow>
+        {r.pending_options.kind === "on" && <PanelSectionRow><ButtonItem layout="below" disabled={disabled || !!r.running}
+          onClick={() => act("Undoing…", () => game.undoPending(r), "game")}>Undo pending changes</ButtonItem></PanelSectionRow>}
+      </>}
       {compat && (
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={locked}
@@ -62,15 +56,15 @@ export function AdvancedGame(props: {
       {inj && inj.candidates.length > 0 && (
         <>
           <PanelSectionRow>
-            <PanelDropdown
+            <Choices
               label="Game executable"
               description={inj.plan ? `OptiScaler: ${inj.plan.api.toUpperCase()}${inj.plan.fakenvapi ? ", fakenvapi" : ""}${
                 inj.plan.api === "dx11" ? ", D3D11 bridge" : ""}${inj.plan.profile ? " (known game)" : ""}.` : "Choose the game's executable again."}
-              rgOptions={inj.candidates.map((c, i) => ({ data: i, label: c.dir && c.dir !== "." ? `${c.dir}/${c.exe}` : c.exe }))}
-              selectedOption={inj.candidates.findIndex((c) => c.dir === selected?.dir && c.exe === selected.exe)}
+              options={inj.candidates.map((c) => c.dir && c.dir !== "." ? `${c.dir}/${c.exe}` : c.exe)}
+              value={inj.candidates.findIndex((c) => c.dir === selected?.dir && c.exe === selected.exe)}
               disabled={locked}
-              onChange={(o) => {
-                const c = inj.candidates[o.data as number];
+              select={(i) => {
+                const c = inj.candidates[i];
                 if (injectOn) edit(c, patcher);
                 else setExe(choice(c));
               }}
@@ -120,17 +114,6 @@ export function AdvancedGame(props: {
           />
         </PanelSectionRow>
       )}
-      <PanelSectionRow>
-        <PanelDropdown
-          label="Frame generation"
-          description={fgBlock ?? r.fg?.text}
-          rgOptions={fgBlock ? FG_OPTIONS.filter((o) => !o.data || o.data === fg) : FG_OPTIONS}
-          selectedOption={fg}
-          disabled={locked || (fg === 0 && !!fgBlock)}
-          onChange={(o) => o.data !== fg && act("Saving…", () => game.frameGeneration(id, o.data as number), "fg")}
-        />
-      </PanelSectionRow>
-      {props.op.source === "fg" && <WorkRow op={props.op} />}
       {globalOn ? <Info label="Newer XeSS" desc={newerXeSS(r)} /> : (
         <PanelSectionRow>
           <ToggleField label="Newer XeSS" checked={latest}
@@ -140,7 +123,7 @@ export function AdvancedGame(props: {
         </PanelSectionRow>
       )}
       {props.op.source === "game" && <WorkRow op={props.op} />}
-      {(props.op.source === "game" || props.op.source === "fg") && <ResultRow status={props.op.status} />}
+      {props.op.source === "game" && <ResultRow status={props.op.status} />}
     </PanelSection>
   );
 }

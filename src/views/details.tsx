@@ -1,8 +1,20 @@
-import { ButtonItem, Field, Focusable, PanelSection, PanelSectionRow } from "@decky/ui";
-import { ReactNode, useState } from "react";
+import { ButtonItem, Field, Focusable, Navigation, PanelSection, PanelSectionRow, ScrollPanelGroup } from "@decky/ui";
+import { CSSProperties, FC, ReactNode, useState } from "react";
 
-import type { DllInfo, Report } from "../backend";
-import { readGame, remembered, useOperations, useRefresh } from "../controller";
+import type { DllInfo, GameEntry, Report } from "../backend";
+import { DETAILS, useOperations } from "../controller";
+import { Button } from "../controls";
+
+// TODO(part B): open the corresponding tab on the full XeSS page.
+type Target = "games" | "settings" | "diagnostics";
+let target: Target = "settings";
+export function openDetails(view: Target) {
+  target = view;
+  Navigation.Navigate(DETAILS);
+  Navigation.CloseSideMenus();
+}
+
+const Scroll = ScrollPanelGroup as unknown as FC<{ children: ReactNode; style: CSSProperties }>;
 
 function short(path: string | null | undefined, home?: string): string {
   if (!path) return "";
@@ -165,32 +177,42 @@ function LastRunSection({ r }: { r: Report }) {
   );
 }
 
-export function Details() {
-  const [id] = useState(remembered.details);
-  const { status } = useOperations();
-  const [refresh, setRefresh] = useState(0);
-  const result = useRefresh(`${id}:${refresh}`, () => readGame(id, { details: true }));
-  const r = result?.value?.report;
+export function Details({ r, unread, games, id, choose, refresh, loading, error, children }: {
+  r: Report | null; unread: boolean; games: GameEntry[]; id: number | null; choose: (id: number) => void;
+  refresh: () => void; loading: boolean; error?: string; children: ReactNode;
+}) {
+  const [view, setView] = useState(target);
+  const { status, busy } = useOperations();
+  const diagnostics = r?.found && <>
+    <DriverSection r={r} />
+    <GameSection r={r} unread={unread} />
+    <PackageSection r={r} />
+    <LastRunSection r={r} />
+  </>;
   return (
-    <Focusable flow-children="vertical" style={{ height: "100vh", boxSizing: "border-box", overflowY: "auto",
-      padding: "48px 7% 64px", wordBreak: "break-all" }}>
-      <PanelSection title={`XeSS details · ${r?.name ?? id}`}>
-        <PanelSectionRow>
-          <ButtonItem layout="below" disabled={!result} onClick={() => setRefresh((n) => n + 1)}>
-            {result ? "Refresh" : "Reading…"}
-          </ButtonItem>
-        </PanelSectionRow>
-        {(result?.error || r?.error) && <Row label="Error" desc={result?.error ?? r?.error} />}
-        {status && <Row label="Last change" desc={status} />}
-      </PanelSection>
-      {r?.found && (
-        <>
-          <DriverSection r={r} />
-          <GameSection r={r} unread={!!result?.value?.optionsUnread} />
-          <PackageSection r={r} />
-          <LastRunSection r={r} />
-        </>
-      )}
-    </Focusable>
+    <div style={{ height: "100vh", padding: "40px 0 42px", boxSizing: "border-box", background: "#131922" }}>
+      <Scroll style={{ height: "100%", overflowY: "auto" }}>
+        <Focusable flow-children="column" style={{ padding: "8px 7% 22px" }}>
+          <PanelSection title={view === "games" ? "Choose a game" : `XeSS · ${r?.name ?? id ?? "Diagnostics"}`}>
+            {view !== "games" && <PanelSectionRow>
+              <ButtonItem layout="below" disabled={loading || !!busy} onClick={refresh}>
+                {loading ? "Reading…" : "Refresh"}
+              </ButtonItem>
+            </PanelSectionRow>}
+            {(error || r?.error) && <Row label="Error" desc={error ?? r?.error} />}
+            {status && view !== "games" && <Row label="Last change" desc={status} />}
+          </PanelSection>
+          {view === "games" ? <div className="xs-stack">
+            {!games.length && !error && <div className="xs-muted">{loading ? "Reading library…" : "No games found"}</div>}
+            {games.map((game) => <Button key={game.appid} active={game.appid === id} disabled={!!busy}
+              action={() => { choose(game.appid); setView("settings"); }}>{game.name}</Button>)}
+          </div> : <>
+            {view === "diagnostics" && diagnostics}
+            {children}
+            {view === "settings" && diagnostics}
+          </>}
+        </Focusable>
+      </Scroll>
+    </div>
   );
 }

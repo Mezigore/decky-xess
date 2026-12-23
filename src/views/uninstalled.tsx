@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import * as backend from "../backend";
 import { operations, useRefresh } from "../controller";
-import { PanelDropdown } from "../dropdown";
+import { Choices } from "../controls";
 import type { Flows } from "../flows";
 import type { Act, Operation } from "../ops";
 import { ResultRow, WorkRow } from "../progress";
@@ -31,9 +31,9 @@ export function UninstalledSection(props: { act: Act; disabled: boolean; flows: 
       {open && (
         <>
           <PanelSectionRow>
-            <PanelDropdown label="Uninstalled game" selectedOption={u.appid} disabled={props.disabled}
-              rgOptions={list.map((item) => ({ data: item.appid, label: item.name }))}
-              onChange={(o) => { operations.clearStatus(); select(o.data as number); }} />
+            <Choices label="Uninstalled game" value={list.indexOf(u)} disabled={props.disabled}
+              options={list.map((item) => item.name)}
+              select={(i) => { operations.clearStatus(); select(list[i].appid); }} />
           </PanelSectionRow>
           <Leftover key={u.appid} u={u} {...props} />
         </>
