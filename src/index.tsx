@@ -219,7 +219,8 @@ const FG_OPTIONS = [
 async function writeAndConfirm(id: number, res: { options: string; changed: boolean }, removing: boolean) {
   if (!res.changed && !removing) return null;
   const back = res.changed ? await writeLaunchOptions(id, res.options) : res.options;
-  const c = await confirmOptions(id, back ?? "");
+  if (back === null) return "Steam did not answer";
+  const c = await confirmOptions(id, back);
   if (c.error) return c.error;
   if (!c.ok) return `Steam has other launch options than the plugin wrote: ${back ?? "(no answer)"}`;
   return null;

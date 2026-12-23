@@ -108,7 +108,10 @@ class Plugin:
                               operation="disable_game")
 
     async def confirm_options(self, appid: int, read_back: str):
-        return await self._bg(games.confirm, self.ctx, appid, read_back or "", operation="confirm_options")
+        return await self._bg(games.confirm, self.ctx, appid, read_back, operation="confirm_options")
+
+    async def retry_pending(self, appid: int, current_options: str):
+        return await self._bg(games.retry_pending, self.ctx, appid, current_options, operation="retry_pending")
 
     async def update_game_settings(self, appid: int, settings: dict, launch_options: str):
         return await self._bg(games.update_settings, self.ctx, appid, settings or {}, launch_options or "",

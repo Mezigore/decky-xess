@@ -11,10 +11,11 @@ import json
 import os
 import re
 import time
+from contextlib import contextmanager
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, verify
-from .sysutil import locked
+from .sysutil import atomic_write, locked
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
 
@@ -63,20 +64,71 @@ def _wrapper_on(ctx: report.Context, st: Dict, launch_options: str, rep: Dict, a
     elif not st.get("options"):
         # the wrapper was there already (put in by hand): undo can only take the plugin's words out
         st["options"] = {"original": None, "applied": launch_options, "pending": None, "added": None,
-                         "had_command": True, "removing": None}
+                          "had_command": True, "removing": None}
+    else:
+        if st["options"].get("applied") is None:
+            st["options"]["applied"] = st["options"].get("pending") or launch_options
+        st["options"].update(pending=None, removing=None)
     return {"options": edit.options, "changed": edit.changed}
 
 
-def _wrapper_off(ctx: report.Context, st: Dict, launch_options: str) -> Dict:
-    o = st.get("options") or {}
+def _restore(o: Dict, launch_options: str) -> str:
     try:
-        new = launchopts.restore(launch_options, o.get("applied"), o.get("original"), o.get("added"),
-                                 o.get("had_command", True))
+        return launchopts.restore(launch_options, o.get("applied") or o.get("pending"), o.get("original"),
+                                  o.get("added"), o.get("had_command", True))
     except launchopts.EditError as e:
         raise WriteRefused(str(e))
+
+
+def _wrapper_off(st: Dict, launch_options: str) -> Dict:
+    o = st.get("options") or {}
+    new = _restore(o, launch_options)
     o.update(pending=None, removing=new)
-    st["options"] = o
+    # No write: the fresh read from Steam already confirms removal.
+    st["options"] = o if new != launch_options else None
     return {"options": new, "changed": new != launch_options}
+
+
+def _off_edit(st: Dict, s: Dict, current: str) -> Dict:
+    if any(s[k] for k in ("xmx", "inject", "fg", "fsr_xess", "overlay")):
+        return {"options": current, "changed": False}
+    return _wrapper_off(st, current)
+
+
+def _save_switch(ctx, st, s):
+    st["settings"] = s
+    if st["options"]:
+        state.write_conf(ctx.paths, st["appid"], s, _pkg_dir(ctx), require_xmx=st["options"].get("removing") is None)
+    state.save_game(ctx.paths, st)
+    if not st["options"]:
+        state.remove_game(ctx.paths, st["appid"])
+
+
+@contextmanager
+def _file_changes(ctx, appid):
+    """A failed setup must not undo an earlier setup, including a shared Proton or a repaired file."""
+    m = installer.Manifest(ctx.paths.manifest)
+    before = {(a["path"], a["kind"]) for a in m.actions}
+    conf = state.conf_path(ctx.paths, appid)
+    try:
+        with open(conf, "rb") as f:
+            previous = f.read()
+    except FileNotFoundError:
+        previous = None
+    try:
+        yield m
+    except Exception as e:
+        try:
+            installer.undo(m, match=lambda a: (a["path"], a["kind"]) not in before, rollback=True)
+            if previous is None:
+                state.remove_game(ctx.paths, appid)
+            elif os.path.isfile(conf):
+                with open(conf, "rb") as f:
+                    if f.read() != previous:
+                        atomic_write(conf, previous, 0o600)
+        except Exception as undo_error:
+            raise WriteRefused("Setup failed: %s; rollback incomplete: %s" % (e, undo_error)) from e
+        raise WriteRefused("Setup failed: %s" % e) from e
 
 
 def _pkg_dir(ctx: report.Context) -> str:
@@ -116,19 +168,15 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
         rep = report.game_report(ctx, appid, launch_options)
         if not rep.get("found"):
             raise WriteRefused(rep.get("error") or "game not found")
-        installer.install_wrapper(wrapper_src, ctx.paths)
-        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-        overlay.install(ctx.paths, appid)
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
-        _write_conf(ctx, appid, s)
-    elif s["xmx"] or s["inject"] or s["fg"]:
-        _write_conf(ctx, appid, s)
-        res = {"options": launch_options, "changed": False}
     else:
-        state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=False)
-        res = _wrapper_off(ctx, st, launch_options)
-    st["settings"] = s
-    state.save_game(ctx.paths, st)
+        res = _off_edit(st, s, launch_options)
+    with _file_changes(ctx, appid):
+        if on:
+            installer.install_wrapper(wrapper_src, ctx.paths)
+            globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
+            overlay.install(ctx.paths, appid)
+        _save_switch(ctx, st, s)
     return res
 
 
@@ -169,10 +217,8 @@ def _plan_fg(ctx, st, launch_options, fg, rep):
     s["fsr_xess"] = bool(s["fg"] and route["route"] == "fsr")
     if s["fg"]:
         res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
-    elif s["xmx"] or s["inject"] or s["overlay"]:
-        res = {"options": launch_options, "changed": False}
     else:
-        res = _wrapper_off(ctx, st, launch_options)
+        res = _off_edit(st, s, launch_options)
     return s, res
 
 
@@ -180,14 +226,13 @@ def _plan_fg(ctx, st, launch_options, fg, rep):
 def _apply_fg(ctx, appid, launch_options, fg, wrapper_src, rep, notes):
     st = state.load_game(ctx.paths, appid)
     s, res = _plan_fg(ctx, st, launch_options, fg, rep)
-    if s["fg"]:
-        if s["fsr_xess"]:
-            s["install_path"] = rep["install_path"]
-            globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-        installer.install_wrapper(wrapper_src, ctx.paths)
-    state.write_conf(ctx.paths, appid, s, _pkg_dir(ctx), require_xmx=bool(s["fg"] or s["xmx"] or s["inject"] or s["overlay"]))
-    st["settings"] = s
-    state.save_game(ctx.paths, st)
+    with _file_changes(ctx, appid):
+        if s["fg"]:
+            if s["fsr_xess"]:
+                s["install_path"] = rep["install_path"]
+                globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
+            installer.install_wrapper(wrapper_src, ctx.paths)
+        _save_switch(ctx, st, s)
     return dict(res, notes=notes)
 
 
@@ -218,16 +263,14 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
     if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
         raise WriteRefused("start the game once with Proton first")
     res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=True)
-    if s["inject"] or s["fsr_xess"]:
-        s["install_path"] = rep["install_path"]
-        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-    m = installer.Manifest(ctx.paths.manifest)
-    installer.install_wrapper(wrapper_src, ctx.paths)
-    notes = installer.shim_proton(proton_dir, pkg["dir"], m)
-    notes += installer.shim_prefix(rep["compatdata"], pkg["dir"], m)
-    _write_conf(ctx, appid, s)
-    st["settings"] = s
-    state.save_game(ctx.paths, st)
+    with _file_changes(ctx, appid) as m:
+        if s["inject"] or s["fsr_xess"]:
+            s["install_path"] = rep["install_path"]
+            globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
+        installer.install_wrapper(wrapper_src, ctx.paths)
+        notes = installer.shim_proton(proton_dir, pkg["dir"], m)
+        notes += installer.shim_prefix(rep["compatdata"], pkg["dir"], m)
+        _save_switch(ctx, st, s)
     return dict(res, notes=notes)
 
 
@@ -238,20 +281,19 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     st["settings"]["xmx"] = False
-    if st["settings"]["inject"] or st["settings"]["overlay"] or (st["settings"]["fg"] and _global_enabled(ctx)):
-        _write_conf(ctx, appid, st["settings"])
-        state.save_game(ctx.paths, st)
-        return {"options": launch_options, "changed": False}
-    # XMX=0 first: should the launch options keep the wrapper, it starts the game unchanged
-    state.write_conf(ctx.paths, appid, st["settings"], _pkg_dir(ctx), require_xmx=False)
-    res = _wrapper_off(ctx, st, launch_options)
-    state.save_game(ctx.paths, st)
+    if not _global_enabled(ctx):
+        st["settings"].update(fg=0, fsr_xess=False)
+    res = _off_edit(st, st["settings"], launch_options)
+    _save_switch(ctx, st, st["settings"])
     return res
 
 
 @locked
 def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
     """What the frontend read back after writing: the switch is done when it is the string prepared."""
+    require_writes(ctx)
+    if read_back is None:
+        raise WriteRefused("Steam did not answer")
     st = state.load_game(ctx.paths, appid)
     o = st.get("options") or {}
     expected = o.get("pending") if o.get("pending") is not None else o.get("removing")
@@ -262,8 +304,36 @@ def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
     elif ok:
         st["options"] = None
         state.remove_game(ctx.paths, appid)
-    state.save_game(ctx.paths, st)
+    if ok:
+        state.save_game(ctx.paths, st)
     return {"ok": ok, "expected": expected, "read_back": read_back}
+
+
+@locked
+def retry_pending(ctx: report.Context, appid: int, current_options: str) -> Dict:
+    """Retry against Steam's fresh value, preserving edits made since the first attempt."""
+    require_writes(ctx)
+    if current_options is None:
+        raise WriteRefused("Steam did not answer")
+    st = state.load_game(ctx.paths, appid)
+    pending = state.pending_options(st)
+    if not pending:
+        raise WriteRefused("no pending launch options")
+    if current_options == pending["expected"]:
+        if pending["kind"] == "off":
+            st["options"] = None
+        else:
+            st["options"].update(pending=None, applied=current_options)
+        res = {"changed": False, "options": current_options}
+    elif pending["kind"] == "off":
+        res = _wrapper_off(st, current_options)
+    else:
+        rep = _game(ctx, appid, current_options, False)
+        res = _wrapper_on(ctx, st, current_options, rep, bool(st["settings"]["xmx"]))
+    state.save_game(ctx.paths, st)
+    if st["options"] is None:
+        state.remove_game(ctx.paths, appid)
+    return res
 
 
 @locked
@@ -324,21 +394,15 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
     exe = next((os.path.join(rep["install_path"], c["dir"], c["exe"]) for c in cands if c["dir"] == exe_dir), "")
     plan = optiscaler.plan_for(exe, int(appid), opts.get("spoof"))
     bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
-    globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-    m = installer.Manifest(ctx.paths.manifest)
-    try:
+    out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(st["settings"]["xmx"]))
+    with _file_changes(ctx, appid) as m:
+        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
         res = optiscaler.inject(ctx.paths, appid, rep["install_path"], exe_dir, rep["files"]["anticheat"],
                                 optipatcher, m, plan, bridge)
-    except installer.SetupError as e:
-        raise WriteRefused(str(e))
-    s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
-                                  install_path=rep["install_path"],
-                                  spoof=plan["spoof"], fsr_xess=False))
-    installer.install_wrapper(wrapper_src, ctx.paths)
-    out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(s["xmx"]))
-    _write_conf(ctx, appid, s)
-    st["settings"] = s
-    state.save_game(ctx.paths, st)
+        s = state.check_settings(dict(st["settings"], inject=True, inject_dir=res["dir"], optipatcher=optipatcher,
+                                      install_path=rep["install_path"], spoof=plan["spoof"], fsr_xess=False))
+        installer.install_wrapper(wrapper_src, ctx.paths)
+        _save_switch(ctx, st, s)
     return dict(out, notes=["OptiScaler %s in %s: %s" % (optiscaler.OPTISCALER["version"], res["dir"],
                                                          ", ".join(res["files"]))])
 
@@ -373,16 +437,11 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
         raise WriteRefused("close the game first")
     st = state.load_game(ctx.paths, appid)
     compat = st.get("compat")
-    log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
     st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
+    res = _off_edit(st, st["settings"], launch_options)
+    log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
     restore = {"compat_restore": compat["previous"]} if compat else {}
-    if st["settings"]["xmx"] or st["settings"]["overlay"] or st["settings"]["fg"]:
-        _write_conf(ctx, appid, st["settings"])
-        state.save_game(ctx.paths, st)
-        return dict({"options": launch_options, "changed": False, "notes": log}, **restore)
-    state.write_conf(ctx.paths, appid, st["settings"], _pkg_dir(ctx), require_xmx=False)
-    res = _wrapper_off(ctx, st, launch_options)
-    state.save_game(ctx.paths, st)
+    _save_switch(ctx, st, st["settings"])
     return dict(res, notes=log, **restore)
 
 

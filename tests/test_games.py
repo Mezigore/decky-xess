@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from decky_xess import games, report, shims, state, verify
+from decky_xess import games, installer, report, shims, state, verify
 from test_installer import WRAPPER
 from test_launchopts import PLAGUE
 from test_report import write_run
@@ -100,6 +100,77 @@ def test_remove_package_waits_for_games(ctx):
     games.enable(ctx, 1091500, "", {}, WRAPPER)
     with pytest.raises(games.WriteRefused, match="1091500"):
         games.remove_package(ctx)
+
+
+def test_refused_edit_precedes_files_and_downloads(ctx, tree):
+    from test_optiscaler import plague
+    plague(tree)
+    bad = "xmx-stock.sh %command%"
+    for appid in (1091500, 1182900):
+        st = state.load_game(ctx.paths, appid)
+        st["settings"]["xmx"] = True
+        state.save_game(ctx.paths, st)
+    with pytest.raises(games.WriteRefused, match="xmx-stock"):
+        games.enable_inject(ctx, 1182900, bad, {}, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="xmx-stock"):
+        games.set_frame_generation(ctx, 1091500, bad, 3, WRAPPER)
+    with pytest.raises(games.WriteRefused, match="xmx-stock"):
+        games.set_overlay(ctx, 1091500, bad, True, WRAPPER)
+    assert not os.path.exists(ctx.paths.bin) and not os.path.exists(ctx.paths.manifest)
+
+
+def test_failed_injection_undo_only_new_actions(ctx, tree, tmp_path, monkeypatch):
+    from test_optiscaler import plague, tools
+    tools(tree, tmp_path)
+    d = os.path.join(plague(tree), "x64")
+    on = games.enable(ctx, 1182900, "", {}, WRAPPER)
+    games.confirm(ctx, 1182900, on["options"])
+    before = installer.Manifest(ctx.paths.manifest).actions
+    original = installer.put_file
+
+    def fail(src, *args, **kw):
+        if src.endswith("libxess.dll"):
+            assert os.path.isfile(os.path.join(d, "dxgi.dll"))
+            raise OSError("disk full")
+        return original(src, *args, **kw)
+
+    monkeypatch.setattr(installer, "put_file", fail)
+    with pytest.raises(games.WriteRefused, match="disk full"):
+        games.enable_inject(ctx, 1182900, on["options"], {}, WRAPPER)
+    assert not os.path.exists(os.path.join(d, "dxgi.dll"))
+    assert not os.path.exists(os.path.join(d, "OptiScaler.ini"))
+    assert installer.Manifest(ctx.paths.manifest).actions == before
+    assert state.read_conf(state.conf_path(ctx.paths, 1182900))["INJECT"] == "0"
+
+
+def test_save_failure_restores_conf_and_shims(ctx, tree, monkeypatch):
+    games.set_overlay(ctx, 1091500, "", True, WRAPPER)
+    conf = state.conf_path(ctx.paths, 1091500)
+    old = open(conf).read()
+
+    def fail(*args):
+        raise OSError("save failed")
+
+    monkeypatch.setattr(state, "save_game", fail)
+    with pytest.raises(games.WriteRefused, match="save failed"):
+        games.enable(ctx, 1091500, "", {}, WRAPPER)
+    assert open(conf).read() == old and not installer.Manifest(ctx.paths.manifest).actions
+    assert shims.proton_state(tree.proton)["igdext"] == "stock"
+
+
+def test_retry_preserves_edits_and_finishes_unchanged_removal(ctx):
+    on = games.set_overlay(ctx, 1091500, "-a", True, WRAPPER)
+    assert report.game_report(ctx, 1091500, "-a")["pending_options"] == {"kind": "on", "expected": on["options"]}
+    retry = games.retry_pending(ctx, 1091500, "-b")
+    assert retry["changed"] and retry["options"].endswith(" -b")
+    assert not games.retry_pending(ctx, 1091500, retry["options"])["changed"]
+    off = games.set_overlay(ctx, 1091500, retry["options"], False, WRAPPER)
+    assert off["options"] == "-b"
+    assert games.retry_pending(ctx, 1091500, retry["options"] + " -c")["options"] == "-b -c"
+    assert games.confirm(ctx, 1091500, "-b -c")["ok"]
+    games.set_overlay(ctx, 1091500, "", True, WRAPPER)
+    assert not games.set_overlay(ctx, 1091500, "%command% -new", False, WRAPPER)["changed"]
+    assert not games.enabled_games(ctx) and not os.path.exists(state.conf_path(ctx.paths, 1091500))
 
 
 def test_anticheat_blocks_fsr_and_injection(ctx, tree):

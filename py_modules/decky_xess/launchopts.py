@@ -252,7 +252,7 @@ def remove(options: str, added: Optional[List[str]] = None, had_command: bool = 
     new = options
     for a, b in sorted(spans, reverse=True):
         new = new[:a] + new[b:]
-    if not had_command:
+    if wrapper and not had_command:
         q = parse(new)
         if q.command == 0 and not new[:q.words[0].start].strip():
             rest = new[q.words[0].end:]

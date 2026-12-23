@@ -52,6 +52,8 @@ export interface GameSettings {
   optipatcher: boolean;
   overlay: boolean;
   spoof: boolean;
+  fsr_xess: boolean;
+  install_path: string;
 }
 
 export interface Report {
@@ -62,6 +64,8 @@ export interface Report {
   name?: string;
   running?: boolean;
   launch_options: string;
+  pending_options?: { kind: "on" | "off"; expected: string } | null;
+  compat?: { previous: string; set: string } | null;
   proton?: { version?: string; dir?: string; name?: string; configured?: string | null };
   files?: { dlls: DllInfo[]; anticheat: { name: string; path: string }[]; optiscaler: string[] };
   xess_latest?: { allowed: boolean; reason: string; version: string | null };
@@ -105,7 +109,7 @@ export interface Report {
   has_dlss_fsr?: boolean;
   proton_hides_intel?: boolean;
   has_xess?: boolean;
-  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none"; text: string; hint?: string };
+  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
   fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
 }
 
@@ -171,6 +175,7 @@ export const disableGame = callable<[appid: number, launchOptions: string, runni
   "disable_game",
 );
 export const confirmOptions = callable<[appid: number, readBack: string], ConfirmResult>("confirm_options");
+export const retryPending = callable<[appid: number, currentOptions: string], DisableResult>("retry_pending");
 export const updateGameSettings = callable<
   [appid: number, settings: Partial<GameSettings>, launchOptions: string],
   GameSettings & Result

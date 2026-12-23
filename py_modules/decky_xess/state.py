@@ -50,6 +50,14 @@ def load_game(paths: Paths, appid: int) -> Dict:
     return data
 
 
+def pending_options(st: Dict) -> Optional[Dict]:
+    options = st.get("options") or {}
+    for key, kind in (("pending", "on"), ("removing", "off")):
+        if options.get(key) is not None:
+            return {"kind": kind, "expected": options[key]}
+    return None
+
+
 def check_settings(settings: Dict) -> Dict:
     out = dict(DEFAULT_SETTINGS)
     out["xmx"] = bool(settings.get("xmx", False))

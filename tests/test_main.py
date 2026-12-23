@@ -69,3 +69,20 @@ def test_logs_omit_options_readbacks_and_exception_text(tree, caplog):
     assert "refused (ValueError)" in caplog.text and "failed (OSError)" in caplog.text
     assert "test_main.py" in caplog.text and "in fail" in caplog.text
     assert "private-" not in caplog.text
+
+
+def test_null_cannot_confirm_empty_options(tree):
+    p = load_plugin(tree.home)
+
+    async def go():
+        await p._main()
+        on = await p.set_overlay(1091500, "", True)
+        assert (await p.confirm_options(1091500, on["options"]))["ok"]
+        off = await p.set_overlay(1091500, on["options"], False)
+        assert off["options"] == ""
+        assert "Steam did not answer" in (await p.confirm_options(1091500, None))["error"]
+        assert (await p.game_report(1091500, ""))["pending_options"] == {"kind": "off", "expected": ""}
+        assert (await p.retry_pending(1091500, ""))["changed"] is False
+        assert (await p.game_report(1091500, ""))["pending_options"] is None
+
+    asyncio.run(go())

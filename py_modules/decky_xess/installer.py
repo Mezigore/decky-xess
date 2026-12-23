@@ -237,9 +237,13 @@ class Manifest:
 def _put(src: str, dest: str, mode: int = 0o644) -> None:
     """dest becomes a copy of src, replaced in one step (a running game keeps the file it has open)."""
     tmp = dest + ".decky-xess-new"
-    shutil.copyfile(src, tmp)
-    os.chmod(tmp, mode)
-    os.replace(tmp, dest)
+    try:
+        shutil.copyfile(src, tmp)
+        os.chmod(tmp, mode)
+        os.replace(tmp, dest)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def put_file(src: str, dest: str, scope: str, m: Manifest, backup_suffix: str = ".decky-xess-orig") -> str:
@@ -369,7 +373,12 @@ def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str]
             raise SetupError("%s and user_settings.user.py both exist; nothing changed in this Proton" % u)
         os.replace(u, own)
         moved = True
-    atomic_write(u, hook_text(pkg_dir))
+    try:
+        atomic_write(u, hook_text(pkg_dir))
+    except Exception:
+        if moved:
+            os.replace(own, u)
+        raise
     m.add({"kind": "hook", "scope": scope, "path": u, "moved_user": moved, "sha256": sha256_file(u)})
     return notes
 
@@ -411,11 +420,13 @@ def _same(path: str, digest: Optional[str]) -> bool:
     return os.path.isfile(path) and digest is not None and sha256_file(path) == digest
 
 
-def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dict], bool]] = None) -> List[str]:
+def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dict], bool]] = None,
+         rollback: bool = False) -> List[str]:
     """Undoes the recorded changes (of one Proton or prefix, or all), newest first. A file changed since (Proton
     put its own back, the user edited it) stays, as does its backup."""
     log = []
-    for a in reversed([x for x in m.scoped(scope) if match is None or match(x)]):
+    actions = [x for x in m.scoped(scope) if match is None or match(x)]
+    for a in reversed(actions):
         kind, path = a["kind"], a["path"]
         if kind == "replace":
             backup = a.get("backup") or path + ".stock"
@@ -448,7 +459,12 @@ def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dic
                 if a.get("moved_user") and os.path.isfile(own):
                     os.replace(own, path)
                     log.append("restored your " + path)
-        m.drop(a)
+        if not rollback:
+            m.drop(a)
+    if rollback and actions:
+        # Free the space first: a failed save may be the reason for rolling back.
+        m.actions = [a for a in m.actions if a not in actions]
+        m.save()
     return log
 
 
