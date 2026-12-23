@@ -91,7 +91,9 @@ from ZIP file". Releases built by CI will give a URL for "Install plugin from UR
 
 ## What the plugin changes
 
-Nothing until you use a switch (and nothing in read-only mode). Everything it downloads is pinned by version and
+The plugin saves the last run result per game. Setup and changes to Steam start only when you use a
+switch. Read-only mode skips both setup and saving results. The plugin writes its settings, launch
+option backups, manifest and run records for the current user only. Downloads are pinned by version and
 sha256 and checked before use; everything it changes in Steam's folders is listed in
 `~/.local/share/decky-xess/installed.json` and undone file by file (a file goes back only when it is
 still the one the plugin wrote; if a replaced file changed, its backup stays too).

@@ -29,7 +29,7 @@ def load_plugin_settings(paths: Paths) -> Dict:
 
 
 def save_plugin_settings(paths: Paths, settings: Dict) -> None:
-    atomic_write(paths.settings, json.dumps(settings, indent=2, sort_keys=True) + "\n")
+    atomic_write(paths.settings, json.dumps(settings, indent=2, sort_keys=True) + "\n", 0o600)
 
 
 def game_path(paths: Paths, appid: int) -> str:
@@ -73,7 +73,7 @@ def check_settings(settings: Dict) -> Dict:
 def save_game(paths: Paths, data: Dict) -> None:
     data = dict(data)
     data["updated"] = time.time()
-    atomic_write(game_path(paths, data["appid"]), json.dumps(data, indent=2, sort_keys=True) + "\n")
+    atomic_write(game_path(paths, data["appid"]), json.dumps(data, indent=2, sort_keys=True) + "\n", 0o600)
 
 
 def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_xmx: bool = True) -> str:
@@ -96,7 +96,7 @@ def write_conf(paths: Paths, appid: int, settings: Dict, pkg_dir: str, require_x
     if settings.get("install_path"):
         lines.append("INSTALL_PATH=" + settings["install_path"])
     path = conf_path(paths, appid)
-    atomic_write(path, "\n".join(lines) + "\n")
+    atomic_write(path, "\n".join(lines) + "\n", 0o600)
     return path
 
 

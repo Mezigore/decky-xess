@@ -206,7 +206,7 @@ class Manifest:
             pass
 
     def save(self) -> None:
-        atomic_write(self.path, json.dumps({"version": 1, "actions": self.actions}, indent=2) + "\n")
+        atomic_write(self.path, json.dumps({"version": 1, "actions": self.actions}, indent=2) + "\n", 0o600)
 
     def add(self, action: Dict) -> None:
         action = dict(action, time=time.time())

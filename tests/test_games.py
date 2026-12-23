@@ -201,3 +201,14 @@ def test_read_only_run_does_not_write(ctx):
     state.save_plugin_settings(ctx.paths, {"read_only": True})
     assert games.run_result(ctx, 1091500, time.time())["expects"]
     assert not os.path.exists(ctx.paths.runs)
+
+
+def test_settings_and_results_are_private(ctx):
+    writes_on(ctx)
+    games.enable(ctx, 1091500, "PRIVATE=value %command%", {}, WRAPPER)
+    games.run_result(ctx, 1091500, time.time())
+    paths = ctx.paths
+    for path in (paths.settings, state.game_path(paths, 1091500), state.conf_path(paths, 1091500),
+                 verify.result_path(paths, 1091500)):
+        assert os.stat(path).st_mode & 0o777 == 0o600
+    assert os.stat(paths.wrapper).st_mode & 0o777 == 0o755

@@ -64,7 +64,7 @@ def load_config(f: Files) -> Dict:
 
 
 def save_config(f: Files, cfg: Dict) -> None:
-    atomic_write(f.config, json.dumps(cfg, indent=2, sort_keys=True) + "\n")
+    atomic_write(f.config, json.dumps(cfg, indent=2, sort_keys=True) + "\n", 0o600)
 
 
 # --- the session's driver ---------------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ def install_units(f: Files, steam_root: str, src_lib: str) -> None:
         "ExecStartPre=-/usr/bin/python3 \"%s\" check" % cli,
         "EnvironmentFile=-%s" % _unit_path(f.session_env),
         "",
-    ]))
+    ]), 0o600)
     watch = []
     for p in steam.protons(steam_root):
         dll = os.path.join(p, shims.PROTON_IGDEXT)

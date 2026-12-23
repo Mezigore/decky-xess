@@ -67,6 +67,21 @@ def test_no_settings(setup):
     assert out == "GAME x y\n" and result(paths) == "unchanged: no settings for app 1091500"
 
 
+def test_private_run_record_without_changing_game_umask(setup):
+    tree, paths, pkg, game = setup
+    os.makedirs(paths.runs)
+    rec = os.path.join(paths.runs, "1091500.run")
+    open(rec, "w").close()
+    os.chmod(rec, 0o644)
+    old = os.umask(0o022)
+    try:
+        assert run(tree, [game])[0] == 0
+    finally:
+        os.umask(old)
+    assert os.stat(rec).st_mode & 0o777 == 0o600
+    assert os.stat(os.path.join(tree.root, "out.txt")).st_mode & 0o777 == 0o644
+
+
 def test_custom_xdg_data_home_still_reads_plugin_settings(setup):
     tree, paths, pkg, game = setup
     conf(paths, pkg, require=True)

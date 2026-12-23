@@ -34,11 +34,13 @@ id="${SteamAppId:-${SteamGameId:-}}"
 pkg=""
 require=0
 
-record() { # <result>
-  local f
+record() ( # Keep the private umask local to the record, never the game.
+  local f tmp
   [ -n "$id" ] || return 0
+  umask 077
   mkdir -p "$base/runs" 2>/dev/null || return 0
   f="$base/runs/$id.run"
+  tmp=$(mktemp "$f.XXXXXX") || return 0
   {
     printf 'START=%s\n' "$(date +%s)"
     printf 'RESULT=%s\n' "$1"
@@ -46,9 +48,9 @@ record() { # <result>
     printf 'VK_DRIVER_FILES=%s\n' "${VK_DRIVER_FILES:-}"
     printf 'XMX_STOCK_ICD=%s\n' "${XMX_STOCK_ICD:-}"
     printf 'WINEDLLOVERRIDES=%s\n' "${WINEDLLOVERRIDES:-}"
-  } > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f" 2>/dev/null
+  } > "$tmp" && mv -f "$tmp" "$f"
   return 0
-}
+)
 
 overlay_on() { # the upscaler line (OVERLAY=1)
   local f

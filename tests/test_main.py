@@ -46,3 +46,25 @@ def test_panel_calls(tree):
     assert s0 == {"read_only": False} and s1 == {"read_only": True} and s2 == {"read_only": False}
     assert "read-only" in refused["error"]
     assert "error" in no_pkg   # no Intel GPU in the test tree (sysfs), no package: refused, nothing written
+
+
+def test_logs_omit_options_readbacks_and_exception_text(tree, caplog):
+    p = load_plugin(tree.home)
+    caplog.set_level(logging.INFO, logger="decky-test")
+
+    def fail():
+        raise OSError("private-error")
+
+    async def go():
+        await p._main()
+        result = await p.set_overlay(1091500, "TOKEN=private-option %command%", True)
+        assert "private-option" in result["options"]
+        mismatch = await p.confirm_options(1091500, "private-readback")
+        assert not mismatch["ok"] and mismatch["read_back"] == "private-readback"
+        assert "error" in await p.game_report("private-invalid-id", "")
+        assert (await p._bg(fail))["error"] == "private-error"
+
+    asyncio.run(go())
+    assert "set_overlay 1091500: ok" in caplog.text and "confirm_options 1091500: mismatch" in caplog.text
+    assert "refused (ValueError)" in caplog.text and "failed (OSError)" in caplog.text
+    assert "private-" not in caplog.text

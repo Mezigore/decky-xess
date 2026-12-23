@@ -72,7 +72,7 @@ def config_path(paths: Paths, appid: int) -> str:
 
 def install(paths: Paths, appid: int) -> str:
     p = config_path(paths, appid)
-    atomic_write(p, mangohud_config("decky-xess: starting"))
+    atomic_write(p, mangohud_config("decky-xess: starting"), 0o600)
     return p
 
 
@@ -168,7 +168,7 @@ def run_updater(paths: Paths, appid: int, pid: int, steam_root: Optional[str], i
         except OSError:
             text = "decky-xess: no status"
         if text != last:
-            atomic_write(out, mangohud_config(text))
+            atomic_write(out, mangohud_config(text), 0o600)
             last = text
         if not os.path.exists("/proc/%d" % pid):
             break

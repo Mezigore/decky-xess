@@ -117,6 +117,8 @@ def test_enable_disable(g, tree):
     assert "PathChanged=%s" % os.path.join(tree.proton, shims.PROTON_IGDEXT) in unit
     assert "PathModified=%s" % os.path.join(tree.sdcard, "steamapps", "compatdata") in unit
     assert os.access(f.cli, os.X_OK) and os.path.isfile(os.path.join(f.lib, "decky_xess", "globalmode.py"))
+    assert os.stat(f.cli).st_mode & 0o777 == 0o755
+    assert all(os.stat(p).st_mode & 0o777 == 0o600 for p in (f.config, f.dropin, f.paths.manifest))
     assert ["systemctl", "--user", "enable", "--now", "decky-xess-shim.path"] in [c[0] for c in sd.calls]
     assert shims.proton_state(tree.proton, g["pkg"])["igdext"] == "shim"
     assert all(shims.prefix_state(tree.compatdata(a))["shim"] for a in (1091500, 1182900, 264710))
