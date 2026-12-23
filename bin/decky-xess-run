@@ -28,6 +28,7 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 cmd=("$@")
+unset DECKY_XESS_ANTICHEAT_CLEAR
 
 base="${DECKY_XESS_HOME:-$HOME/.local/share/decky-xess}"
 id="${SteamAppId:-${SteamGameId:-}}"
@@ -129,6 +130,7 @@ if [ "$inject" = 1 ] || [ "$fsr" = xess ]; then
   # Steam's loader can print diagnostics before Python starts. The helper's answer is the last line.
   if scan=$("$base/bin/decky-xess-global" anticheat "$game_dir" 2>&1); then
     [ "${scan##*$'\n'}" = clear ] || refuse "anti-cheat: scan incomplete" "update the launch helper"
+    export DECKY_XESS_ANTICHEAT_CLEAR="$game_dir"
   else
     scan=${scan##*$'\n'}
     case "$scan" in '' | clear) scan="scan incomplete" ;; esac

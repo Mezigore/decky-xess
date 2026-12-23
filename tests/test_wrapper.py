@@ -241,6 +241,20 @@ def test_anticheat_uses_current_folder_and_needs_helper(setup):
     assert run(tree, [game])[0] == 1 and result(paths).startswith("refused: anti-cheat")
 
 
+def test_wrapper_passes_only_the_path_it_scanned(setup):
+    tree, paths, pkg, game = setup
+    with open(game, "w") as f:
+        f.write('#!/bin/bash\necho "${DECKY_XESS_ANTICHEAT_CLEAR:-unset}" > "$OUT"\n')
+    env = {"VK_LOADER_LAYERS_ENABLE": "VK_LAYER_XESS_xmx", "DECKY_XESS_ANTICHEAT_CLEAR": "inherited"}
+    conf(paths, pkg, xmx=False, fg=2)
+    assert run(tree, [game], **env)[1] == "unset\n"
+    conf(paths, pkg, xmx=False, fg=2, fsr_xess=True)
+    assert run(tree, [game], **env)[1] == os.path.join(tree.common, "Cyberpunk 2077") + "\n"
+    moved = os.path.join(tree.root, "new install")
+    os.mkdir(moved)
+    assert run(tree, [game], STEAM_COMPAT_INSTALL_PATH=moved, **env)[1] == moved + "\n"
+
+
 def test_only_clear_scan_with_success_allows_start(setup):
     tree, paths, pkg, game = setup
     conf(paths, pkg, fg=2, fsr_xess=True)

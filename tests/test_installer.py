@@ -310,7 +310,7 @@ def test_hook_and_panel_refuse_the_same_swaps(tmp_path, monkeypatch, case):
     if case == "deep":
         (root / "a/b/c/d/e/f/EasyAntiCheat").mkdir(parents=True)
     elif case == "depth_limit":
-        (root / "a/b/c/d/e/f/g/h/i").mkdir(parents=True)
+        (root / "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q").mkdir(parents=True)
     elif case == "entry_limit":
         (root / "a/b").mkdir(parents=True)
         monkeypatch.setattr(gamefiles, "MAX_ENTRIES", 1)
@@ -321,3 +321,31 @@ def test_hook_and_panel_refuse_the_same_swaps(tmp_path, monkeypatch, case):
     monkeypatch.setenv("FSR", "xess")
     exec(installer.hook_text(str(tmp_path)), {"__file__": str(tmp_path / "user_settings.py")})
     assert "XESS" not in os.environ and "FSR" not in os.environ
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "/other", None])
+def test_hook_reuses_only_this_games_clear_scan(tmp_path, monkeypatch, suffix):
+    root = tmp_path / "game"
+    root.mkdir()
+    hook = installer.hook_text(str(tmp_path))
+    monkeypatch.setenv("STEAM_COMPAT_INSTALL_PATH", str(root))
+    monkeypatch.setenv("XESS", "latest")
+    if suffix is None:
+        monkeypatch.delenv("DECKY_XESS_ANTICHEAT_CLEAR", raising=False)
+    else:
+        monkeypatch.setenv("DECKY_XESS_ANTICHEAT_CLEAR", str(root) + suffix)
+    scans = []
+    scandir = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda path: scans.append(path) or scandir(path))
+    exec(hook, {"__file__": str(tmp_path / "user_settings.py")})
+    assert scans == ([] if suffix == "" else [str(root)])
+    assert "DECKY_XESS_ANTICHEAT_CLEAR" not in os.environ
+    assert os.environ["XESS"] == "latest"
+
+
+def test_hook_never_reuses_an_empty_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("STEAM_COMPAT_INSTALL_PATH", raising=False)
+    monkeypatch.setenv("DECKY_XESS_ANTICHEAT_CLEAR", "")
+    monkeypatch.setenv("FSR", "xess")
+    exec(installer.hook_text(str(tmp_path)), {"__file__": str(tmp_path / "user_settings.py")})
+    assert "FSR" not in os.environ

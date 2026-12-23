@@ -1,4 +1,6 @@
 import os
+from contextlib import nullcontext
+from itertools import chain, repeat
 
 from decky_xess import gamefiles, steam
 from pe_builder import write_pe
@@ -81,3 +83,24 @@ def test_battleye_file_and_optiscaler(tmp_path):
     r = gamefiles.scan(str(tmp_path), versions=False)
     assert [a["name"] for a in r["anticheat"]] == ["BattlEye"]
     assert r["optiscaler"] == ["OptiScaler.ini"]
+
+
+def test_anticheat_scans_through_depth_sixteen(tmp_path):
+    last = tmp_path / "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"
+    last.mkdir(parents=True)
+    assert not gamefiles.anticheat(str(tmp_path))
+    (last / "BEClient.dll").touch()
+    assert set(gamefiles.anticheat(str(tmp_path))) == {"BattlEye"}
+    (last / "deeper").mkdir()
+    assert "scan incomplete" in gamefiles.anticheat(str(tmp_path))
+
+
+def test_anticheat_checks_the_millionth_entry_then_fails_closed(tmp_path, monkeypatch):
+    # Repeat one directory entry rather than creating a million files on disk.
+    (tmp_path / "asset").touch()
+    (tmp_path / "BEClient.dll").touch()
+    with os.scandir(tmp_path) as entries:
+        files = {e.name: e for e in entries}
+    listing = chain(repeat(files["asset"], 999_999), [files["BEClient.dll"], files["asset"]])
+    monkeypatch.setattr(os, "scandir", lambda root: nullcontext(listing))
+    assert set(gamefiles.anticheat(str(tmp_path))) == {"BattlEye", "scan incomplete"}

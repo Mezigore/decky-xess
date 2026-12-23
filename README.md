@@ -156,7 +156,8 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
 
 **Anti-cheat**: the session layer and shared Proton files still apply. If the game folder has known
 anti-cheat markers or the scan cannot finish, the Proton hook skips library swaps. The plugin refuses
-OptiScaler injection and FSR replacement, and the wrapper checks again at launch. Switch those features
+OptiScaler injection and FSR replacement, and the wrapper checks again at launch. The hook reuses a
+clear wrapper scan only for the exact same install path in that launch. Switch those features
 off before starting the game if the check fails.
 
 **Launch checks**: for per-game XMX, injection and frame generation the wrapper refuses to start

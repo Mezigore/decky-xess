@@ -41,8 +41,9 @@ ANTICHEAT = [
 
 OPTISCALER_MARKERS = {"optiscaler.ini"}
 
-MAX_DEPTH = 8
-MAX_ENTRIES = 200000
+# Leave room for game updates: God of War alone had 156,635 entries on the Atlas (2026-12-23).
+MAX_DEPTH = 16
+MAX_ENTRIES = 1_000_000
 MARKS = tuple(sorted((n, name) for name, dirs, files in ANTICHEAT for n in dirs | files))
 
 

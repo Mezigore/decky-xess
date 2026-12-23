@@ -291,7 +291,8 @@ MAX_DEPTH = {depth}
 MAX_ENTRIES = {entries}
 {scanner}
 _game = _os.environ.get("STEAM_COMPAT_INSTALL_PATH", "")
-if _os.environ.get("XESS") or _os.environ.get("FSR") == "xess":
+_clear = _os.environ.pop("DECKY_XESS_ANTICHEAT_CLEAR", None)
+if (not _game or _clear != _game) and (_os.environ.get("XESS") or _os.environ.get("FSR") == "xess"):
     _found = anticheat(_game)
     if _found:
         _os.environ.pop("XESS", None)
