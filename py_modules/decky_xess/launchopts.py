@@ -235,7 +235,7 @@ def remove(options: str, added: Optional[List[str]] = None, had_command: bool = 
     spans: List[Tuple[int, int]] = []
     wrapper = False
     for w in p.words[:limit]:
-        if os.path.basename(w.value) == WRAPPER_NAME:
+        if os.path.basename(w.value) == WRAPPER_NAME and (added is None or w.text in added):
             spans.append(_span(options, w, True))
             wrapper = True
     idx = p.assignments.get(STOCK_ICD)

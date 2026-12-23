@@ -321,7 +321,7 @@ def test_proton_experimental_switch_and_undo(g, tree, tmp_path):
     assert rep["proton_hides_intel"] is False and rep["proton"]["selected"]["name"] == "Proton - Experimental"
     res = games.enable_inject(ctx, 1182900, "", {"compat_tool": "proton_experimental"}, wrapper)
     games.confirm(ctx, 1182900, res["options"])
-    off = games.disable_inject(ctx, 1182900, res["options"])
+    off = games.disable_inject(ctx, 1182900, res["options"], current_tool="proton_experimental")
     assert off["compat_restore"] == "proton_11" and off["options"] == ""
     games.forget_compat(ctx, 1182900)
     assert state.load_game(g["paths"], 1182900).get("compat") is None

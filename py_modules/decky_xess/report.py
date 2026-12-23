@@ -140,7 +140,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     rep["pending_options"] = state.pending_options(st)
     rep["compat"] = st.get("compat")
     rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal)
-    rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess)
+    rep["global"] = globalmode.status(globalmode.Files(ctx.paths), sess if sess_src == "Steam's environment" else None)
     m = installer.Manifest(ctx.paths.manifest)
     injected = optiscaler.injected_dir(m, appid)
     rep["injection"] = {

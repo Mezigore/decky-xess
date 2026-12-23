@@ -104,6 +104,15 @@ class Plugin:
     async def remove_package(self):
         return await self._bg(games.remove_package, self.ctx, operation="remove_package")
 
+    async def dependents(self, what: str):
+        return await self._bg(games.dependents, self.ctx, what)
+
+    async def remove_everything_plan(self, current: dict = None):
+        return await self._bg(games.remove_everything_plan, self.ctx, current)
+
+    async def remove_everything_finish(self, confirmed: dict):
+        return await self._bg(games.remove_everything_finish, self.ctx, confirmed, operation="remove_everything_finish")
+
     async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False,
                           compat_tool: str = None):
         return await self._bg(games.enable, self.ctx, appid, launch_options or "", settings or {}, WRAPPER_SRC,
@@ -130,8 +139,8 @@ class Plugin:
         return await self._bg(games.enable_inject, self.ctx, appid, launch_options or "", opts or {}, WRAPPER_SRC,
                               bool(running), operation="enable_inject")
 
-    async def disable_inject(self, appid: int, launch_options: str, running: bool = False):
-        return await self._bg(games.disable_inject, self.ctx, appid, launch_options or "", bool(running),
+    async def disable_inject(self, appid: int, launch_options: str, running: bool = False, current_tool: str = None):
+        return await self._bg(games.disable_inject, self.ctx, appid, launch_options or "", bool(running), current_tool,
                               operation="disable_inject")
 
     async def global_status(self):

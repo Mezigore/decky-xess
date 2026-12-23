@@ -479,6 +479,8 @@ def undo(m: Manifest, scope: Optional[str] = None, match: Optional[Callable[[Dic
 def remove_package(paths: Paths, m: Manifest) -> List[str]:
     """Everything the plugin set up: the changes in Steam's folders, the package, the wrapper, the download."""
     log = undo(m)
+    if m.actions:
+        raise SetupError("library offline: reconnect it before removing the package")
     for d in (paths.pkg_root, paths.downloads, os.path.join(paths.base, "lib")):
         if os.path.isdir(d):
             shutil.rmtree(d)

@@ -168,7 +168,7 @@ export interface RemoveResult extends Result {
 export const setupPackage = callable<[], SetupResult>("setup_package");
 export const removePackage = callable<[], RemoveResult>("remove_package");
 export const enableGame = callable<
-  [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean],
+  [appid: number, launchOptions: string, settings: Partial<GameSettings>, running: boolean, compatTool?: string | null],
   EnableResult
 >("enable_game");
 export const disableGame = callable<[appid: number, launchOptions: string, running: boolean], DisableResult>(
@@ -244,7 +244,7 @@ export const enableInject = callable<
   [appid: number, launchOptions: string, opts: { exe_dir?: string; optipatcher?: boolean; spoof?: boolean; compat_tool?: string | null }, running: boolean],
   EnableResult
 >("enable_inject");
-export const disableInject = callable<[appid: number, launchOptions: string, running: boolean], EnableResult>(
+export const disableInject = callable<[appid: number, launchOptions: string, running: boolean, currentTool?: string | null], EnableResult>(
   "disable_inject",
 );
 export const globalStatus = callable<[], GlobalStatus>("global_status");
@@ -285,8 +285,40 @@ export interface SteamRestore {
 /** @deprecated Use listUninstalled and request leftoverSize only for the confirmation. */
 export type Uninstalled = UninstalledGame & { folder_size: number };
 /** @deprecated Old panel only. */
-export const uninstalledGames = callable<[], Uninstalled[] | Result>("uninstalled_games");
+export async function uninstalledGames(): Promise<Uninstalled[] | Result> {
+  const games = await listUninstalled();
+  // The old view always shows a size and has no path confirmation. Hide its whole-folder control.
+  return Array.isArray(games) ? games.map((game) => ({ ...game, folder: null, folder_size: 0 })) : games;
+}
 export const forgetUninstalled = callable<
   [appid: number, removeFolder: boolean, currentOptions?: string, currentTool?: string],
   Result & SteamRestore & { appid: number; done: boolean; log: string[] }
 >("forget_uninstalled");
+
+export interface Dependent {
+  appid: number;
+  name: string;
+  needs: ("inject" | "fg" | "fsr_xess")[];
+}
+export const dependents = callable<[what: "global" | `xmx:${number}`], Dependent[] | { error: string }>("dependents");
+
+export interface SteamValues {
+  options?: string | null;
+  tool?: string | null;
+}
+export interface GameRestore extends Partial<SteamRestore> {
+  step: "game";
+  appid: number;
+  name: string;
+  updated: number | null;
+  needs_options: boolean;
+  needs_tool: boolean;
+}
+export type RemovalStep = GameRestore | { step: "global_off" | "remove_package" | "remove_tools" };
+export const removeEverythingPlan = callable<
+  [current?: Record<string, SteamValues>], { steps: RemovalStep[] } | { error: string }
+>("remove_everything_plan");
+export const removeEverythingFinish = callable<
+  [confirmed: Record<string, SteamValues & { updated: number | null }>],
+  Result & { ok?: boolean; left?: number[]; log?: string[]; global_change?: GlobalChange; restart_needed?: boolean }
+>("remove_everything_finish");

@@ -58,6 +58,9 @@ def test_enable_confirm_disable(ctx, tree):
 
     with pytest.raises(games.WriteRefused, match="close the game"):
         games.disable(ctx, 1091500, res["options"], running=True)
+    with pytest.raises(games.WriteRefused, match="frame generation"):
+        games.disable(ctx, 1091500, res["options"])
+    games.set_frame_generation(ctx, 1091500, res["options"], 0, WRAPPER)
     off = games.disable(ctx, 1091500, res["options"])
     assert off["options"] == orig
     assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XMX"] == "0"

@@ -15,10 +15,11 @@ Nothing of this runs or changes until the user switches it on (developer writes)
 import glob
 import json
 import os
+import shutil
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import driver, gpu, installer, package, shims, steam
+from . import driver, gpu, installer, launchopts, package, shims, state, steam, vdf
 from .package import Paths
 from .sysutil import atomic_write, clean_env, locked, run, state_lock
 
@@ -257,12 +258,33 @@ def reshim(f: Files, steam_root: str, wait: float = 0, sleep=time.sleep) -> Dict
 
 # --- units and the command the units run -------------------------------------------------------------------------
 
+def wrapper_games(paths: Paths, steam_root: Optional[str]) -> List[Dict]:
+    """Steam's saved options can lag the client. Include pending edits and label the evidence."""
+    saved = set()
+    if steam_root:
+        for p in glob.glob(os.path.join(steam_root, "userdata", "*", "config", "localconfig.vdf")):
+            apps = vdf.get(vdf.load_file(p), "UserLocalConfigStore", "Software", "Valve", "Steam", "apps")
+            if isinstance(apps, dict):
+                for key, app in apps.items():
+                    if key.isdigit() and launchopts.has_wrapper(str(vdf.get(app, "LaunchOptions") or "")):
+                        saved.add(int(key))
+    names = {g["appid"]: g["name"] for g in steam.scan_games(steam_root)} if steam_root else {}
+    out = []
+    for appid in sorted(saved.union(state.game_ids(paths))):
+        st = state.load_game(paths, appid)
+        if appid in saved or st.get("options") or os.path.isfile(state.conf_path(paths, appid)):
+            out.append({"appid": appid, "name": names.get(appid) or st.get("name") or str(appid),
+                        "source": "Steam" if appid in saved else "plugin record; check Steam"})
+    return out
+
+
 def cli_text(lib: str) -> str:
     return '''#!/usr/bin/python3
 # decky-xess-global: the decky-xess plugin's global XMX mode outside Decky (run by its systemd user units).
 #   check            write the Game Mode session's environment file (ExecStartPre of gamescope-session-plus@)
 #   reshim [SECONDS] put the shim into new or updated Protons and new prefixes (decky-xess-shim.service)
 #   status           print the last check's result
+#   status --games   list games to check for the launch wrapper
 #   off              switch the global mode off (for SSH: then restart Game Mode)
 #   overlay APPID PID  keep the game's upscaler line current while PID lives (started by decky-xess-run)
 #   anticheat DIR    refuse game-folder changes unless the scan completed without known markers
@@ -281,7 +303,11 @@ elif cmd == "reshim":
     if root:
         print(json.dumps(globalmode.reshim(f, root, float(sys.argv[2]) if len(sys.argv) > 2 else 0)))
 elif cmd == "off":
-    print(json.dumps(globalmode.disable(f, steam.find_steam_root(home)), indent=2))
+    result = globalmode.disable(f, steam.find_steam_root(home))
+    print(json.dumps(result, indent=2))
+    sys.exit(0 if result["ok"] else 1)
+elif cmd == "status" and "--games" in sys.argv:
+    print(json.dumps(globalmode.wrapper_games(paths, steam.find_steam_root(home)), indent=2))
 elif cmd == "anticheat":
     from decky_xess import gamefiles
     found = gamefiles.anticheat(sys.argv[2])
@@ -303,12 +329,21 @@ def _unit_path(p: str) -> str:
 def install_cli(f: Files, src_lib: str) -> None:
     """The plugin's Python code and decky-xess-global, where units and the launch wrapper run them without Decky."""
     dest = os.path.join(f.lib, "decky_xess")
-    tmp = dest + ".new"
-    import shutil
+    tmp, old = dest + ".new", dest + ".old"
+    if not os.path.exists(dest) and os.path.isdir(old):
+        os.replace(old, dest)
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(src_lib, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.rmtree(dest, ignore_errors=True)
-    os.replace(tmp, dest)
+    if os.path.isdir(dest):
+        shutil.rmtree(old, ignore_errors=True)
+        os.replace(dest, old)
+    try:
+        os.replace(tmp, dest)
+    except OSError:
+        if os.path.isdir(old):
+            os.replace(old, dest)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
     atomic_write(f.cli, cli_text(f.lib), 0o755)
 
 
@@ -409,14 +444,29 @@ def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runn
     return _outcome(steps, status, shim=res)
 
 
-def disable(f: Files, steam_root: Optional[str], runner: Runner = run) -> Dict:
+def _shared_shims(paths):
+    """Per-game XMX may have reused the global shim instead of writing another copy."""
+    keep = []
+    for appid in state.game_ids(paths):
+        st = state.load_game(paths, appid)
+        if st["settings"]["xmx"]:
+            if not st.get("proton_dir") or not st.get("compatdata"):
+                return ("",)  # older records: keep shared shims until package removal
+            keep.extend([st["proton_dir"] + os.sep, st["compatdata"] + os.sep])
+    return tuple(keep)
+
+
+def disable(f: Files, steam_root: Optional[str], runner: Runner = run, before_off=None) -> Dict:
     with state_lock(f.paths):
+        if before_off:
+            before_off()
         m = installer.Manifest(f.paths.manifest)
+        keep = _shared_shims(f.paths)
         cfg = load_config(f)
         cfg["enabled"] = False
         save_config(f, cfg)
         status = _run_check(f, driver.SYSTEM_ICD, gpu.SYS_DRM, runner)
-        notes = installer.undo(m, SCOPE)
+        notes = installer.undo(m, SCOPE, match=lambda a: not a["path"].startswith(keep))
     # The service can itself be waiting for the lock. Its next pass will see enabled=False.
     steps = [_system_step(runner, "disable", "--now", "decky-xess-shim.path"),
              _system_step(runner, "stop", "decky-xess-shim.service")]

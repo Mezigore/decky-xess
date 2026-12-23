@@ -166,14 +166,28 @@ Native XeSS in global mode needs no wrapper: the panel says it is unverified unt
 run with XeSS (the game's own, OptiScaler's or in place of FSR), a notice says whether the layer
 answered XeSS's self-test.
 
-**Switching off**: the panel's switches undo their parts (launch options back exactly as they were
-when nothing changed them since, else only the plugin's words come out); a restart of Game Mode
-applies the global mode's change. Over SSH:
+**Switching off**: switch off injection and frame generation before removing their last XMX source.
+The panel restores the original launch options when they are unchanged, otherwise it takes out only
+its own words. Restart Game Mode to apply a global change.
+
+**Removing the plugin**: close games and restore Steam settings through the panel before uninstalling
+in Decky. Decky uninstall removes the panel only. Launch options, Proton choices, game DLLs, Proton and
+prefix changes, the session drop-in and watcher, and `~/.local/share/decky-xess/` (settings, records,
+wrapper, CLI, downloads, package and tools) can all persist. Keep the wrapper until Steam no longer
+refers to it. Reinstall the panel for the full undo, including game files.
+
+Without the panel, the installed helper can list games to check and turn off global mode:
 
 ```sh
-~/.local/share/decky-xess/bin/decky-xess-global off      # global mode off, its files undone
-systemctl --user restart gamescope-session-plus@ogui-steam.service
+~/.local/share/decky-xess/bin/decky-xess-global status --games
+~/.local/share/decky-xess/bin/decky-xess-global off
 ```
+
+`status --games` lists saved Steam entries and labels plugin records that still need checking. Steam's
+saved file can lag the client. In each game's Properties → General → Launch Options, check for the
+`decky-xess-run` path and any `XMX_STOCK_ICD=` added by the plugin. Keep the game's other options.
+`off` cannot edit Steam settings or undo OptiScaler. Games still set to use global XMX for injection
+or frame generation can refuse to start after the restart. Restore those through the panel first.
 
 Defaults: frame generation at most 4× (the game's own choice unless set); the newer XeSS libraries
 (`XESS=latest`) only for a game whose XeSS is older than 2.0.2.68 and with no anti-cheat found; the

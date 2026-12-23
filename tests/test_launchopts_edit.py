@@ -70,6 +70,7 @@ def test_user_edits_after_apply_survive():
     e = lo.apply(PLAGUE, W)
     edited = "MANGOHUD=1 " + e.options.replace("-FastLaunch", "-FastLaunch -windowed")
     assert lo.restore(edited, e.options, PLAGUE, e.added) == "MANGOHUD=1 " + PLAGUE + " -windowed"
+    assert lo.restore("/other/decky-xess-run %command%", e.options, PLAGUE, e.added) == "/other/decky-xess-run %command%"
 
 
 def test_only_the_intel_icds_for_xmx_stock_icd():

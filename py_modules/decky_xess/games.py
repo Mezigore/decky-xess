@@ -7,7 +7,6 @@ return the new string; the frontend writes it, reads it back and passes that to 
 that the read-only mode (Advanced, off by default) is off."""
 
 import glob
-import json
 import os
 import re
 import shutil
@@ -16,7 +15,7 @@ from contextlib import contextmanager
 from typing import Dict, List, Optional
 
 from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam, verify
-from .sysutil import atomic_write, locked
+from .sysutil import atomic_write, locked, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
 
@@ -206,9 +205,9 @@ def _plan_fg(ctx, st, launch_options, fg, rep):
     require_writes(ctx)
     s = state.check_settings(dict(st["settings"], fg=fg))
     _check_fg(s)
-    if not rep.get("found"):
+    if s["fg"] and not rep.get("found"):
         raise WriteRefused(rep.get("error") or "game not found")
-    route = rep["fg"]
+    route = rep.get("fg") or {}
     if s["fg"] and not route["route"]:
         raise WriteRefused(route["text"])
     if s["fg"] and route["route"] == "fsr":
@@ -265,10 +264,11 @@ def enable(ctx: report.Context, appid: int, launch_options: str, settings: Dict,
     if not proton_dir or not os.path.isdir(proton_dir) or not rep.get("compatdata"):
         raise WriteRefused("start the game once with Proton first")
     res = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=True)
+    st.update(proton_dir=proton_dir, compatdata=rep["compatdata"])
     with _file_changes(ctx, appid) as m:
         if s["inject"] or s["fsr_xess"]:
             s["install_path"] = rep["install_path"]
-            globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
+        globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
         installer.install_wrapper(wrapper_src, ctx.paths)
         notes = installer.shim_proton(proton_dir, pkg["dir"], m)
         notes += installer.shim_prefix(rep["compatdata"], pkg["dir"], m)
@@ -281,10 +281,9 @@ def disable(ctx: report.Context, appid: int, launch_options: str, running: bool 
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
+    _check_dependents(ctx, "xmx:%d" % appid)
     st = state.load_game(ctx.paths, appid)
     st["settings"]["xmx"] = False
-    if not _global_enabled(ctx):
-        st["settings"].update(fg=0, fsr_xess=False)
     res = _off_edit(st, st["settings"], launch_options)
     _save_switch(ctx, st, st["settings"])
     return res
@@ -436,7 +435,8 @@ def forget_compat(ctx: report.Context, appid: int) -> Dict:
 
 
 @locked
-def disable_inject(ctx: report.Context, appid: int, launch_options: str, running: bool = False) -> Dict:
+def disable_inject(ctx: report.Context, appid: int, launch_options: str, running: bool = False,
+                   current_tool: Optional[str] = None) -> Dict:
     require_writes(ctx)
     if running:
         raise WriteRefused("close the game first")
@@ -444,8 +444,10 @@ def disable_inject(ctx: report.Context, appid: int, launch_options: str, running
     compat = st.get("compat")
     st["settings"].update(inject=False, inject_dir="", optipatcher=False, spoof=False)
     res = _off_edit(st, st["settings"], launch_options)
-    log = optiscaler.uninject(installer.Manifest(ctx.paths.manifest), appid)
-    restore = {"compat_restore": compat["previous"]} if compat else {}
+    manifest = installer.Manifest(ctx.paths.manifest)
+    _check_libraries(ctx, manifest.scoped(optiscaler.scope(appid)))
+    log = optiscaler.uninject(manifest, appid)
+    restore = {"compat_restore": compat["previous"]} if compat and current_tool == compat["set"] else {}
     _save_switch(ctx, st, st["settings"])
     return dict(res, notes=log, **restore)
 
@@ -456,6 +458,39 @@ def setup_tools(ctx: report.Context, **kw) -> Dict:
 
 
 # --- XMX for every game: the global mode ---------------------------------------------------------------------------
+
+def _names(ctx):
+    return {g["appid"]: g["name"] for g in report.list_games(ctx)}
+
+
+def dependents(ctx: report.Context, what: str) -> List[Dict]:
+    """Only games that would lose their last XMX source need their overrides switched off first."""
+    if what == "global":
+        ids = state.game_ids(ctx.paths)
+    elif re.fullmatch(r"xmx:\d+", what):
+        ids = [] if _global_enabled(ctx) else [int(what[4:])]
+    else:
+        raise WriteRefused("expected global or xmx:<appid>")
+    out = []
+    names = None
+    for appid in ids:
+        st = state.load_game(ctx.paths, appid)
+        s = st["settings"]
+        needs = [key for key in ("inject", "fg", "fsr_xess") if s[key]]
+        if not needs or bool(s["xmx"]) == (what == "global"):
+            continue
+        if names is None:
+            names = _names(ctx)
+        out.append({"appid": appid, "name": names.get(appid) or st.get("name") or str(appid), "needs": needs})
+    return out
+
+
+def _check_dependents(ctx, what):
+    require_writes(ctx)
+    games = dependents(ctx, what)
+    if games:
+        raise WriteRefused("Switch off injection or frame generation first: " + ", ".join(g["name"] for g in games))
+
 
 def global_enable(ctx: report.Context, choice: Dict, runner=None) -> Dict:
     require_writes(ctx)
@@ -475,13 +510,13 @@ def global_enable(ctx: report.Context, choice: Dict, runner=None) -> Dict:
 def global_disable(ctx: report.Context, runner=None) -> Dict:
     require_writes(ctx)
     kw = {"runner": runner} if runner else {}
-    return globalmode.disable(globalmode.Files(ctx.paths), ctx.steam_root, **kw)
+    return globalmode.disable(globalmode.Files(ctx.paths), ctx.steam_root,
+                              before_off=lambda: _check_dependents(ctx, "global"), **kw)
 
 
 def global_status(ctx: report.Context) -> Dict:
     f = globalmode.Files(ctx.paths)
-    env, _src = session.session_env(ctx.home, ctx.proc)
-    st = globalmode.status(f, env)
+    st = globalmode.status(f, session.steam_environ(ctx.proc))
     st["choices"] = globalmode.driver_choices(ctx.home, _pkg_dir(ctx) if report.package.state(_pkg_dir(ctx))["present"]
                                               else None, ctx.system_icd)
     st["tools"] = optiscaler.tools_state(ctx.paths)
@@ -560,27 +595,21 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     if updated and updated > since:
         updated = previous.get("settings_updated")
     first = not previous or previous.get("settings_updated") != updated
-    result = dict(lr, appid=appid, name=rep["name"], install_path=rep["install_path"], expects=expects_xmx(rep), status=status, text=text,
-                  used=used, optiscaler=opti, time=time.time(), settings_updated=updated, first_after_change=first)
+    result = dict(lr, appid=appid, name=rep["name"], install_path=rep["install_path"], expects=expects_xmx(rep),
+                  status=status, text=text, used=used, optiscaler=opti, time=time.time(), settings_updated=updated,
+                  first_after_change=first)
     if not state.load_plugin_settings(ctx.paths)["read_only"]:
         verify.save_result(ctx.paths, result)
     return result
 
 
 def enabled_games(ctx: report.Context) -> List[int]:
-    out = []
-    for p in glob.glob(os.path.join(ctx.paths.games, "*.json")):
-        try:
-            with open(p, encoding="utf-8") as f:
-                data = json.load(f) or {}
-        except (OSError, ValueError):
-            continue
-        o = data.get("options") or {}
-        s = data.get("settings") or {}
-        if any(o.get(k) is not None for k in ("applied", "pending", "removing")) or s.get("inject") or \
-                s.get("overlay"):
-            out.append(int(os.path.basename(p)[:-5]))
-    return sorted(out)
+    return [appid for appid in state.game_ids(ctx.paths) if _needs_options(ctx, state.load_game(ctx.paths, appid))]
+
+
+def _needs_options(ctx, st):
+    return bool(st.get("options") or os.path.isfile(state.conf_path(ctx.paths, st["appid"])) or
+                any(st["settings"][k] for k in ("xmx", "inject", "overlay", "fg", "fsr_xess")))
 
 
 def setup_package(ctx: report.Context, wrapper_src: str, **kw) -> Dict:
@@ -602,9 +631,8 @@ def remove_package(ctx: report.Context) -> Dict:
 # --- games uninstalled since -------------------------------------------------------------------------------------
 
 def _record_ids(ctx: report.Context, m: installer.Manifest) -> List[int]:
-    ids = set()
-    for pattern in (os.path.join(ctx.paths.games, "*.json"), os.path.join(ctx.paths.games, "*.conf"),
-                    os.path.join(ctx.paths.runs, "*.run"), os.path.join(ctx.paths.runs, "*.result.json")):
+    ids = set(state.game_ids(ctx.paths))
+    for pattern in (os.path.join(ctx.paths.runs, "*.run"), os.path.join(ctx.paths.runs, "*.result.json")):
         for p in glob.glob(pattern):
             name = os.path.basename(p).split(".")[0]
             if name.isdigit():
@@ -768,3 +796,113 @@ def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = Fa
     log += installer.undo(m, match=lambda a: "/steamapps/compatdata/%d/" % appid in a["path"] and
                           steam.library_of(a["path"]) in libs)
     return dict(result, done=True, log=log + _remove_records(ctx, appid))
+
+
+# --- return to stock while the panel can still reach Steam -----------------------------------------------------
+
+def _steam_games(ctx):
+    for appid in state.game_ids(ctx.paths):
+        st = state.load_game(ctx.paths, appid)
+        if _needs_options(ctx, st) or st.get("compat"):
+            yield st
+
+
+def _check_libraries(ctx, actions):
+    libs = steam.library_paths(ctx.steam_root)
+    for a in actions:
+        lib = steam.library_of(a["path"])
+        if lib and lib not in libs:
+            raise WriteRefused("library offline: reconnect " + lib + " before removing files")
+        if a["scope"].startswith("inject:") and os.path.realpath(a["path"]) != os.path.abspath(a["path"]):
+            raise WriteRefused("link in the game folder: " + a["path"])
+
+
+@locked
+def remove_everything_plan(ctx: report.Context, current: Optional[Dict] = None) -> Dict:
+    """First list the Steam fields to read, then produce exact edits from those reads."""
+    require_writes(ctx)
+    _check_libraries(ctx, installer.Manifest(ctx.paths.manifest).actions)
+    steps = []
+    names = _names(ctx)
+    for st in _steam_games(ctx):
+        appid = st["appid"]
+        step = {"step": "game", "appid": appid, "name": names.get(appid) or st.get("name") or str(appid),
+                "updated": st.get("updated"), "needs_options": _needs_options(ctx, st), "needs_tool": bool(st.get("compat"))}
+        if current is not None:
+            values = current.get(str(appid)) or {}
+            options = values.get("options")
+            if step["needs_options"] and not isinstance(options, str):
+                raise WriteRefused("Steam did not answer for " + step["name"])
+            step.update(_steam_restore(st, options, values.get("tool")))
+            if step["options_reset"] is None and options and launchopts.has_wrapper(options):
+                raise WriteRefused("Remove the manually added decky-xess-run in Steam for " + step["name"])
+        steps.append(step)
+    steps.extend({"step": name} for name in ("global_off", "remove_package", "remove_tools"))
+    return {"steps": steps}
+
+
+def _unconfirmed(ctx, confirmed):
+    left = []
+    for st in _steam_games(ctx):
+        appid = st["appid"]
+        read = confirmed.get(str(appid))
+        if not isinstance(read, dict) or read.get("updated") != st.get("updated"):
+            left.append(appid)
+            continue
+        options, tool = read.get("options"), read.get("tool")
+        if _needs_options(ctx, st) and (not isinstance(options, str) or launchopts.has_wrapper(options)):
+            left.append(appid)
+            continue
+        if st.get("compat") and not isinstance(tool, str):
+            left.append(appid)
+            continue
+        edits = _steam_restore(st, options, tool)
+        if edits["options_reset"] not in (None, options) or edits["compat_reset"] not in (None, tool):
+            left.append(appid)
+    return left
+
+
+def remove_everything_finish(ctx: report.Context, confirmed: Dict, runner=None) -> Dict:
+    """Keep the wrapper and all undo records until Steam is clear, including across the systemctl wait."""
+    f = globalmode.Files(ctx.paths)
+    result = {"ok": False, "left": [], "log": [], "restart_needed": False}
+
+    def ready():
+        require_writes(ctx)
+        left = _unconfirmed(ctx, confirmed)
+        if left:
+            result.update(left=left, error="Steam restore unconfirmed: " + ", ".join(map(str, left)))
+            return False
+        _check_libraries(ctx, installer.Manifest(ctx.paths.manifest).actions)
+        return True
+
+    with state_lock(ctx.paths):
+        if not ready():
+            return result
+        units = (f.dropin, f.path_unit, f.service_unit)
+        active = globalmode.load_config(f)["enabled"] or any(os.path.exists(p) for p in units)
+        result["restart_needed"] = globalmode.status(f, session.steam_environ(ctx.proc))["active"]
+    if active:
+        off = globalmode.disable(f, ctx.steam_root, **({"runner": runner} if runner else {}))
+        result.update(global_change=off, restart_needed=True)
+        if not off["ok"]:
+            return dict(result, error=off["error"])
+    with state_lock(ctx.paths):
+        if not ready():
+            return result
+        if globalmode.load_config(f)["enabled"]:
+            raise WriteRefused("Global mode was switched on again; retry removal")
+        m = installer.Manifest(ctx.paths.manifest)
+        ids = _record_ids(ctx, m)
+        log = installer.remove_package(ctx.paths, m)
+        for appid in ids:
+            log += _remove_records(ctx, appid)
+        for path in (os.path.join(ctx.paths.base, "tools"), f.run):
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+                log.append("removed " + path)
+        for path in (f.config, m.path, m.path + ".bak"):
+            if os.path.isfile(path):
+                os.unlink(path)
+                log.append("removed " + path)
+        return dict(result, ok=True, log=log)

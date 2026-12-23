@@ -1,5 +1,6 @@
 """What the plugin keeps per game (its settings, the launch options before and after) and for itself."""
 
+import glob
 import json
 import os
 import time
@@ -40,8 +41,21 @@ def conf_path(paths: Paths, appid: int) -> str:
     return os.path.join(paths.games, "%d.conf" % int(appid))
 
 
+def game_ids(paths: Paths):
+    ids = set()
+    for path in glob.glob(os.path.join(paths.games, "*")):
+        name, ext = os.path.splitext(os.path.basename(path))
+        if name.isdigit() and ext in (".json", ".conf"):
+            ids.add(int(name))
+    return sorted(ids)
+
+
 def load_game(paths: Paths, appid: int) -> Dict:
-    data = _read_json(game_path(paths, appid)) or {}
+    path = game_path(paths, appid)
+    data = _read_json(path)
+    if data is None and os.path.lexists(path):
+        raise ValueError("Cannot read game settings: " + path)
+    data = data or {}
     s = dict(DEFAULT_SETTINGS)
     s.update({k: v for k, v in (data.get("settings") or {}).items() if k in DEFAULT_SETTINGS})
     data["settings"] = s
