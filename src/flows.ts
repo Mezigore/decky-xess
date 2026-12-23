@@ -11,7 +11,7 @@ type Backend = Pick<typeof import("./backend"),
   | "setupTools" | "setupPackage" | "checkInject" | "reconfigureInject"
 >;
 type Steam = Pick<typeof import("./steam"),
-  "readLaunchOptions" | "writeLaunchOptions" | "readCompatTool" | "writeCompatTool"
+  "readAppDetails" | "readLaunchOptions" | "writeLaunchOptions" | "readCompatTool" | "writeCompatTool"
 >;
 export type Confirm = (title: string, description: string, action: string) => Promise<boolean>;
 export type Running = (id?: number) => string | null;
@@ -46,6 +46,10 @@ function globalResult(result: GlobalChange, on: boolean) {
 export function createFlows(api: Backend, steam: Steam, confirm: Confirm, running: Running, guard = () => {}) {
   const options = async (id: number) => answer(await steam.readLaunchOptions(id, 3000, true));
   const tool = async (id: number) => answer(await steam.readCompatTool(id));
+  const details = async (id: number) => {
+    const fields = await steam.readAppDetails(id);
+    return { options: answer(fields.options), tool: answer(fields.tool) };
+  };
 
   function requireClosed(id?: number) {
     guard();
@@ -97,8 +101,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
   }
 
   async function injectOff(id: number) {
-    const current = await options(id);
-    const proton = await tool(id);
+    const { options: current, tool: proton } = await details(id);
     requireClosed(id);
     const result = await api.disableInject(id, current, false, proton);
     await writeAndConfirm(id, result);
@@ -116,23 +119,20 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const c = r.injection?.selected;
     if (!c) throw new Error("Choose the game executable in Advanced.");
     const opts = { exe_dir: c.dir, exe: c.exe, stamp: c.stamp, optipatcher: patcher, spoof };
-    let current = await options(id);
-    let proton = await tool(id);
+    let current = await details(id);
     if (!r.injection?.tools.optiscaler) {
-      checked(await api.checkInject(id, current, { ...opts, compat_tool: proton }));
+      checked(await api.checkInject(id, current.options, { ...opts, compat_tool: current.tool }));
       requireClosed(id);
       checked(await api.setupTools());
-      current = await options(id);
-      proton = await tool(id);
+      current = await details(id);
     }
     requireClosed(id);
-    await writeAndConfirm(id, await api.enableInject(id, current, { ...opts, compat_tool: proton }, false));
+    await writeAndConfirm(id, await api.enableInject(id, current.options, { ...opts, compat_tool: current.tool }, false));
     return "XeSS replacement on.";
   }
 
   async function reconfigure(id: number, choice: ExeChoice, optipatcher: boolean, spoof?: boolean) {
-    const launch_options = await options(id);
-    const compat_tool = await tool(id);
+    const { options: launch_options, tool: compat_tool } = await details(id);
     requireClosed(id);
     checked(await api.reconfigureInject(id, { ...choice, optipatcher, spoof, launch_options, compat_tool }));
     return "OptiScaler settings saved.";
@@ -161,8 +161,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
   }
 
   async function gameOn(r: Report, latest: boolean) {
-    const current = await options(r.appid);
-    const proton = await tool(r.appid);
+    const { options: current, tool: proton } = await details(r.appid);
     requireClosed(r.appid);
     const result = await api.enableGame(r.appid, current, { xess_latest: latest }, false, proton);
     await writeAndConfirm(r.appid, result);
@@ -266,7 +265,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
       if (!await confirm(`Delete ${game.name}'s leftover folder?`,
         `Permanently delete everything here, including your own files?\n${size.folder}\n${bytes} bytes`, "Delete folder")) return null;
     }
-    let current = { options: await options(id), tool: await tool(id) };
+    let current = await details(id);
     while (true) {
       requireClosed(id);
       const result = checked(await api.forgetUninstalled(id, whole, current.options, current.tool));
@@ -290,8 +289,9 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const missing: string[] = [];
     for (const game of await plan()) {
       const values: SteamValues = {};
-      if (game.needs_options) values.options = await steam.readLaunchOptions(game.appid, 3000, true);
-      if (game.needs_tool) values.tool = await steam.readCompatTool(game.appid);
+      if (game.needs_options && game.needs_tool) Object.assign(values, await steam.readAppDetails(game.appid));
+      else if (game.needs_options) values.options = await steam.readLaunchOptions(game.appid, 3000, true);
+      else if (game.needs_tool) values.tool = await steam.readCompatTool(game.appid);
       if (values.options === null || values.tool === null) missing.push(game.name);
       current[game.appid] = values;
     }

@@ -8,7 +8,8 @@ const { join } = require("node:path");
 const out = mkdtempSync(join(tmpdir(), "decky-xess-test-"));
 after(() => rmSync(out, { recursive: true }));
 execFileSync("tsc", ["-p", ".", "--module", "commonjs", "--outDir", out], { stdio: "inherit" });
-const { createRequest } = require(join(out, "request.js"));
+const { createRequest, sharePending } = require(join(out, "request.js"));
+const { readFields } = require(join(out, "appDetails.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
 const { nextStep, injectionBlock, newerXeSS } = require(join(out, "panel.js"));
@@ -97,6 +98,60 @@ test("B owns the report, errors and loading flag even when A finishes last", asy
   assert.deepEqual(events, ["B", "done"]);
 });
 
+test("a remount shares pending global status but a write starts a fresh read", async () => {
+  const pending = [];
+  const read = sharePending(() => {
+    const task = Promise.withResolvers();
+    pending.push(task);
+    return task.promise;
+  });
+  const before = read(1);
+  assert.equal(read(1), before);
+  const after = read(2);
+  pending[0].resolve("old");
+  assert.equal(await before, "old");
+  assert.equal(read(2), after);
+  pending[1].reject(new Error("busy"));
+  await assert.rejects(after, /busy/);
+  const retry = read(2);
+  pending[2].resolve("new");
+  assert.equal(await retry, "new");
+  assert.equal(pending.length, 3);
+});
+
+test("one Steam registration takes both fields, including empty defaults and synchronous callbacks", async () => {
+  let registrations = 0, releases = 0;
+  const fields = await readFields((receive) => {
+    registrations++;
+    receive({ strCompatToolName: "" });
+    receive({ strLaunchOptions: "" });
+    receive({ strLaunchOptions: "late" });
+    return { unregister: () => releases++ };
+  }, 3000, "both");
+  assert.deepEqual(fields, { options: "", tool: "" });
+  assert.equal(registrations, 1);
+  assert.equal(releases, 1);
+});
+
+test("a Steam timeout preserves the field received, and single-field readback does not wait", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let send, releases = 0;
+  const register = (receive) => {
+    send = receive;
+    return { unregister: () => releases++ };
+  };
+  const both = readFields(register, 3000, "both");
+  send({ strLaunchOptions: "-keep" });
+  assert.equal(releases, 0);
+  t.mock.timers.tick(3000);
+  send({ strCompatToolName: "late" });
+  assert.deepEqual(await both, { options: "-keep", tool: null });
+  const tool = readFields(register, 3000, "tool");
+  send({ strCompatToolName: "" });
+  assert.equal(releases, 2);
+  assert.equal((await tool).tool, "");
+});
+
 test("one busy state survives a remount and a selection change drops the old result", async () => {
   const ops = createOperations();
   const work = Promise.withResolvers();
@@ -141,6 +196,7 @@ function steam(options = "wrapped", tool = "experimental") {
   const writes = [];
   return {
     writes,
+    readAppDetails: async () => ({ options, tool }),
     readLaunchOptions: async () => options,
     readCompatTool: async () => tool,
     writeLaunchOptions: async (id, value) => { writes.push([id, "options", value]); return options = value; },
@@ -345,6 +401,24 @@ test("per-game XMX uses the tool Steam currently has selected", async () => {
   const api = { enableGame: async (...args) => { calls.push(args); return unchanged; } };
   await createFlows(api, steam("wrapped", "custom"), yes, idle).gameOn(game, true);
   assert.deepEqual(calls, [[1, "wrapped", { xess_latest: true }, false, "custom"]]);
+});
+
+test("injection reads both fields together again after download and refuses a partial answer", async () => {
+  const reads = [{ options: "user", tool: "custom" }, { options: "new", tool: null }];
+  const client = { readAppDetails: async () => reads.shift() };
+  const api = {
+    checkInject: async (_, options, opts) => {
+      assert.equal(options, "user");
+      assert.equal(opts.compat_tool, "custom");
+      return {};
+    },
+    setupTools: async () => ({}),
+    enableInject: async () => assert.fail("unverified Proton"),
+  };
+  const flows = createFlows(api, client, yes, idle);
+  const injection = { selected: { dir: "", exe: "game.exe" }, tools: {} };
+  await assert.rejects(flows.injectOn({ ...game, injection }, false, false), /Steam did not answer/);
+  assert.equal(reads.length, 0);
 });
 
 test("restoring Steam's default confirms the empty tool before forgetting", async () => {

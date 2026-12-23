@@ -1,4 +1,5 @@
 import { Router } from "@decky/ui";
+import { readFields } from "./appDetails";
 
 export interface Unregisterable {
   unregister(): void;
@@ -25,27 +26,18 @@ export function runningTitle(id = runningAppId(), games: { appid: number; name: 
   return (main && Router.MainRunningApp?.display_name) || games.find((g) => g.appid === id)?.name || `game ${id}`;
 }
 
+/** One fresh registration for the panel and for changes that need both fields. */
+export function readAppDetails(appId: number, timeoutMs = 3000, need: "both" | "options" | "tool" = "both") {
+  return readFields((receive) => SteamClient.Apps.RegisterForAppDetails(appId, receive), timeoutMs, need);
+}
+
 /** A game's launch options as Steam has them; null when Steam does not answer. fresh: ask Steam, not its cache. */
 export function readLaunchOptions(appId: number, timeoutMs = 3000, fresh = false): Promise<string | null> {
   const cached = fresh ? null : window.appDetailsStore?.GetAppDetails?.(appId);
   if (cached && typeof cached.strLaunchOptions === "string") {
     return Promise.resolve(cached.strLaunchOptions);
   }
-  return new Promise((resolve) => {
-    let done = false;
-    let reg: Unregisterable | undefined;
-    const finish = (v: string | null) => {
-      if (done) return;
-      done = true;
-      reg?.unregister();
-      resolve(v);
-    };
-    reg = SteamClient.Apps.RegisterForAppDetails(appId, (details) => {
-      if (details && typeof details.strLaunchOptions === "string") finish(details.strLaunchOptions);
-    });
-    if (done) reg.unregister();
-    setTimeout(() => finish(null), timeoutMs);
-  });
+  return readAppDetails(appId, timeoutMs, "options").then((fields) => fields.options);
 }
 
 /** Calls back when any game starts or stops. */
@@ -66,21 +58,7 @@ export async function writeLaunchOptions(appId: number, options: string): Promis
 
 /** The compatibility tool Steam has set for a game (internal name, "" for Steam's default); null when Steam does not answer. */
 export function readCompatTool(appId: number, timeoutMs = 3000): Promise<string | null> {
-  return new Promise((resolve) => {
-    let done = false;
-    let reg: Unregisterable | undefined;
-    const finish = (v: string | null) => {
-      if (done) return;
-      done = true;
-      reg?.unregister();
-      resolve(v);
-    };
-    reg = SteamClient.Apps.RegisterForAppDetails(appId, (details) => {
-      if (details && typeof details.strCompatToolName === "string") finish(details.strCompatToolName);
-    });
-    if (done) reg.unregister();
-    setTimeout(() => finish(null), timeoutMs);
-  });
+  return readAppDetails(appId, timeoutMs, "tool").then((fields) => fields.tool);
 }
 
 /** Sets a game's compatibility tool with Steam's own call and reads it back. */

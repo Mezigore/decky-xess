@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import * as backend from "../backend";
 import type { ExeChoice, GlobalStatus, Report } from "../backend";
-import { DETAILS, operations, readGame, remembered, RUNNING, useOperations, useRefresh } from "../controller";
+import { DETAILS, operations, readGame, readGlobal, remembered, RUNNING, useOperations, useRefresh } from "../controller";
 import { PanelDropdown } from "../dropdown";
 import { Confirm, createFlows } from "../flows";
 import { nextStep, playerResult, Step } from "../panel";
@@ -91,7 +91,7 @@ export function Content() {
   const library = useRefresh("library", backend.listGames);
   const games = Array.isArray(library?.value) ? library.value : [];
   const settings = useRefresh(key, backend.getPluginSettings);
-  const global = useRefresh(key, backend.globalStatus);
+  const global = useRefresh(key, () => readGlobal(revision));
   const g = global?.value && !global.value.error ? global.value : null;
   useEffect(() => {
     if (!g?.config.enabled) return;
