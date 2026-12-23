@@ -68,7 +68,7 @@ export interface Report {
   running?: boolean;
   launch_options: string;
   pending_options?: { kind: "on" | "off"; expected: string } | null;
-  compat?: { previous: string; previous_name: string; set: string } | null;
+  compat?: { previous: string; previous_name: string; set: string; set_name?: string } | null;
   proton?: { version?: string; dir?: string; name?: string; configured?: string | null };
   files?: { dlls: DllInfo[]; anticheat: { name: string; path: string }[]; optiscaler: string[] };
   xess_latest?: { allowed: boolean; reason: string; version: string | null };
@@ -118,7 +118,47 @@ export interface Report {
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
   launch_block?: { reason: string; tip: string; action?: "restart" | "experimental" } | null;
   fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
+  /** The game at a glance: the Quick Access header's chip and value line, and the Games tab's card. */
+  card?: GameCard;
 }
+
+export type CardState = "verified" | "ready" | "unverified" | "wont_start" | "off" | "none";
+
+export interface GameCard {
+  appid: number;
+  state: CardState;
+  /** VERIFIED, READY, NOT VERIFIED, WON'T START, OFF, NO XESS PATH */
+  chip: string;
+  /** The upscaler path in effect: "Own XeSS 2.0.1 → 2.0.2 · Automatic", "DLSS → XeSS 2.0.2", "FSR 3.1 → XeSS-FG 2×" */
+  path: string;
+  /** Short facts: "Anti-cheat", "Scan incomplete", "DX12 only", "Proton Experimental", "Frame generation 2×",
+   *  "Overlay on", "XMX for this game", "Restart needed", "Launch options pending" */
+  facts: string[];
+  inputs: {
+    /** the game's own XeSS ("2.0.1"; "unknown" when unread), null without */
+    xess: string | null;
+    dlss: boolean;
+    /** the newest FSR upscaler ("3.1", "2.2"), true when its version is unread, false without */
+    fsr: string | boolean;
+    fg: "xess" | "fsr" | null;
+  };
+}
+
+export interface GameOverview {
+  appid: number;
+  name: string;
+  library: "internal" | "external";
+  plugin: { xmx: boolean; inject: boolean; fg: number; fsr_xess: boolean; overlay: boolean };
+  /** the plugin set this game's Proton and keeps the previous one */
+  compat_record: boolean;
+  /** the plugin's check after the last run */
+  last: { status: LastRun["status"]; time: number } | null;
+  last_played: boolean;
+  /** the card from a report that is still valid, else null: ask gameCard */
+  card: GameCard | null;
+}
+
+export type CardResult = GameCard | { appid?: number; error: string };
 
 export interface PluginSettings {
   read_only: boolean;
@@ -127,6 +167,14 @@ export interface PluginSettings {
 }
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
+/** Fast: Steam's manifests and the plugin's own files only, no game folder. Last played first, then games the
+ *  plugin knows, then by name. */
+export const gamesOverview = callable<[], GameOverview[] | { error: string }>("games_overview");
+/** One game's card; one folder scan when no valid report is cached. Without launch options the backend uses the
+ *  ones the plugin last confirmed (pass Steam's to be exact). */
+export const gameCard = callable<[appid: number, launchOptions?: string | null, compatTool?: string | null], CardResult>(
+  "game_card",
+);
 export const gameReport = callable<
   [appid: number, launchOptions: string, running: boolean, compatTool: string | null, choice?: ExeChoice | { details: true }],
   Report

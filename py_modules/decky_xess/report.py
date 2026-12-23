@@ -27,11 +27,13 @@ class Context:
         self.journal = journal
         self.reports: Dict = {}
         self.native: Dict = {}
+        self.cards: Dict = {}
 
     def invalidate(self):
         # Replace rather than clear: a slow read already in flight must not refill the new cache.
         self.reports = {}
         self.native = {}
+        self.cards = {}
 
     @property
     def steam_root(self) -> Optional[str]:
@@ -113,7 +115,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     appid = int(appid)
     launch_options = launch_options or ""
     rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
-    reports, native = ctx.reports, ctx.native
+    reports, native, cards = ctx.reports, ctx.native, ctx.cards
     g = installed(ctx, appid)
     if not g["found"]:
         return dict(rep, **g)
@@ -134,6 +136,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     files = rep["files"]
     if root_key[1] is not None and not any(a["name"] == "scan incomplete" for a in files["anticheat"]):
         native[appid] = (root_key, rep["has_xess"])
+        cards[appid] = (_card_key(ctx, g, _global_sig(rep["global"])), copy.deepcopy(rep["card"]))
         selected = rep["injection"]["selected"]
         if not fresh and not details and (selected or files["dlls"]):
             exe = os.path.join(root_key[0], selected["dir"], selected["exe"]) if selected else None
@@ -186,6 +189,7 @@ def _populate(ctx, rep, g, compat_tool, choice):
     rep["compat"] = st.get("compat")
     if rep["compat"]:
         rep["compat"]["previous_name"] = steam.tool_display_name(ctx.steam_root, rep["compat"]["previous"])
+        rep["compat"]["set_name"] = steam.tool_display_name(ctx.steam_root, rep["compat"].get("set") or "")
     rep["last_run"] = verify.last_run(appid, g["compatdata"], ctx.paths, ctx.journal if choice.get("details") else None)
     m = installer.Manifest(ctx.paths.manifest)
     injected = optiscaler.injected_dir(m, appid)
@@ -208,6 +212,7 @@ def _populate(ctx, rep, g, compat_tool, choice):
     rep["launch_block"] = (launch_block(rep, state.read_conf(state.conf_path(ctx.paths, appid)))
                            if rep["route"] == "plugin" else None)
     rep["summary"] = summary(rep)
+    rep["card"] = card(rep)
 
 
 def launch_setup(ctx, g, launch_options, compat_tool=None):
@@ -374,4 +379,199 @@ def summary(rep: Dict) -> Dict:
         out = {"state": "ready", "text": "XeSS on XMX: ready"}
     if rep.get("xess_needs_dx12") and not s.get("inject"):
         out["hint"] = DX12_HINT
+    return out
+
+
+# --- one game at a glance: the Quick Access header's value line and the Games tab's cards ---
+
+CHIPS = {"verified": "VERIFIED", "ready": "READY", "unverified": "NOT VERIFIED", "wont_start": "WON'T START",
+         "off": "OFF", "none": "NO XESS PATH"}
+
+
+def _short(version: Optional[str], parts: int = 3) -> str:
+    return ".".join(version.split(".")[:parts]) if version else ""
+
+
+def _newest(versions: List[str]) -> Optional[str]:
+    def key(v):
+        return [int(x) if x.isdigit() else 0 for x in v.split(".")]
+    return max(versions, key=key) if versions else None
+
+
+def card_inputs(rep: Dict) -> Dict:
+    """xess: the game's own XeSS version ("unknown" when unread), dlss: DLSS in the folder or the executable,
+    fsr: the newest FSR upscaler version ("3.1", "2.2"; True when unread), fg: the frame generation route."""
+    dlls = rep["files"]["dlls"]
+    xess = None
+    if rep["has_xess"]:
+        xess = _short(_newest([d["version"] for d in dlls if d["name"].lower() in gamefiles.NATIVE and d.get("version")]))
+        xess = xess or "unknown"
+    fsr = False
+    if rep["has_fsr"]:
+        found = [d for d in dlls if d["family"] == "fsr" and (d["name"].lower() in gamefiles.FSR_INPUTS or d.get("in_exe"))]
+        fsr = _short(_newest([d["version"] for d in found if d.get("version")]), 2)
+        if not fsr:
+            # "FSR 2, in the executable"
+            major = next((d["what"].split(",")[0][4:] for d in found if d.get("in_exe")), "")
+            fsr = major if major.isdigit() else True
+    return {"xess": xess, "dlss": bool(rep.get("dlss_evidence")), "fsr": fsr, "fg": rep["fg"]["route"]}
+
+
+def _input_label(inputs: Dict) -> Optional[str]:
+    if inputs["dlss"] and inputs["fsr"]:
+        return "DLSS/FSR"
+    return "DLSS" if inputs["dlss"] else "FSR" if inputs["fsr"] else None
+
+
+def path_text(rep: Dict, inputs: Dict) -> str:
+    """The upscaler path in effect, naming only the inputs the game has: "DLSS → XeSS 2.0.2",
+    "Own XeSS 2.0.1 → 2.0.2 · Automatic", "FSR 3.1 → XeSS-FG 2×", "No XeSS, DLSS or FSR"."""
+    s, g = rep["settings"], rep["global"]
+    target = _short(rep.get("xess_target"))
+    if s.get("fsr_xess"):
+        return "FSR → XeSS %s" % target
+    if s.get("inject"):
+        tools = (rep.get("injection") or {}).get("tools") or {}
+        return "%s → XeSS %s" % (_input_label(inputs) or "DLSS/FSR", _short(tools.get("libxess")) or target)
+    if rep["has_xess"]:
+        latest = rep.get("xess_latest") or {}
+        own = _short(latest.get("version")) or (inputs["xess"] if inputs["xess"] != "unknown" else "")
+        auto = latest.get("allowed") and ((g["active"] and g["config"].get("xess_latest", True)) or
+                                          (s.get("xmx") and s.get("xess_latest")))
+        text = "Own XeSS" + (" " + own if own else "")
+        return "%s → %s · Automatic" % (text, target) if auto and own else text
+    fg = s.get("fg")
+    if fg and inputs["fg"] == "fsr":
+        version = inputs["fsr"] if isinstance(inputs["fsr"], str) else ""
+        return "FSR%s → XeSS-FG %d×" % (" " + version if version else "", fg)
+    if fg and inputs["fg"] == "xess":
+        return "XeSS-FG %d×" % fg
+    if any(a["name"] == "scan incomplete" for a in rep["files"]["anticheat"]):
+        return "Game scan incomplete"
+    label = _input_label(inputs)
+    return "%s available" % label if label else "No XeSS, DLSS or FSR"
+
+
+def card_state(rep: Dict) -> str:
+    s, g = rep["settings"], rep["global"]
+    if rep.get("launch_block"):
+        return "wont_start"
+    if not rep["has_xess"] and not any(s.get(k) for k in ("inject", "fsr_xess", "fg")) and \
+            (not rep["has_dlss_fsr"] or rep["files"]["anticheat"]):
+        return "none"
+    if not g["active"] and not s.get("xmx"):
+        return "off"
+    state_ = rep["summary"]["state"]
+    if state_ == "none":
+        return "off"   # XeSS in place of DLSS/FSR is off
+    return {"active": "verified", "ready": "ready"}.get(state_, "unverified")
+
+
+def card_facts(rep: Dict) -> List[str]:
+    s, g = rep["settings"], rep["global"]
+    facts = []
+    anticheat = rep["files"]["anticheat"]
+    if anticheat:
+        facts.append("Scan incomplete" if any(a["name"] == "scan incomplete" for a in anticheat) else "Anti-cheat")
+    if rep.get("xess_needs_dx12"):
+        facts.append("DX12 only")
+    if (rep.get("compat") or {}).get("set_name"):
+        facts.append(rep["compat"]["set_name"])
+    if s.get("fg"):
+        facts.append("Frame generation %d×" % s["fg"])
+    if s.get("overlay"):
+        facts.append("Overlay on")
+    if s.get("xmx") and not g["active"]:
+        facts.append("XMX for this game")
+    if rep.get("pending_options"):
+        facts.append("Launch options pending")
+    return facts
+
+
+def card(rep: Dict) -> Dict:
+    inputs = card_inputs(rep)
+    state_ = card_state(rep)
+    return {"appid": rep["appid"], "state": state_, "chip": CHIPS[state_], "path": path_text(rep, inputs),
+            "facts": card_facts(rep), "inputs": inputs}
+
+
+def _global_sig(g: Dict) -> tuple:
+    return (g["active"], g["restart_needed"], g["config"]["enabled"], g["config"].get("xess_latest", True),
+            (g.get("check") or {}).get("ok"))
+
+
+def _session_global(ctx: Context) -> Dict:
+    sess, src = session.session_env(ctx.home, ctx.proc)
+    return globalmode.status(globalmode.Files(ctx.paths), sess if src == "Steam's environment" else None)
+
+
+def _card_key(ctx: Context, g: Dict, sig: tuple) -> tuple:
+    """Every file a card depends on, by its time stamp only: checking a key never scans the game's folder."""
+    f = globalmode.Files(ctx.paths)
+    appid = g["appid"]
+    return (install_key(g), sig, _stamp(f.status), _stamp(f.config), _stamp(verify.run_path(ctx.paths, appid)),
+            _stamp(verify.result_path(ctx.paths, appid)), _stamp(state.game_path(ctx.paths, appid)),
+            _stamp(state.conf_path(ctx.paths, appid)), _stamp(ctx.paths.manifest))
+
+
+def _cached_card(ctx: Context, g: Dict, sig: tuple) -> Optional[Dict]:
+    cached = ctx.cards.get(g["appid"])
+    if cached and cached[0] == _card_key(ctx, g, sig):
+        return copy.deepcopy(cached[1])
+    return None
+
+
+def game_card(ctx: Context, appid: int, launch_options: Optional[str] = None,
+              compat_tool: Optional[str] = None) -> Dict:
+    """One game's card, from the panel's last report when it is still valid, else from a report (one folder scan).
+    Without launch options from Steam, the ones the plugin last confirmed stand in for them."""
+    if type(appid) is not int:
+        raise ValueError("Invalid Steam app ID")
+    g = installed(ctx, appid)
+    if not g["found"]:
+        return {"appid": appid, "error": g["error"]}
+    if launch_options is None:
+        cached = _cached_card(ctx, g, _global_sig(_session_global(ctx)))
+        if cached:
+            return cached
+        launch_options = (state.load_game(ctx.paths, appid).get("options") or {}).get("applied") or ""
+    rep = game_report(ctx, appid, launch_options, False, compat_tool)
+    return rep["card"] if rep.get("found") else {"appid": appid, "error": rep.get("error") or "game not found"}
+
+
+def games_overview(ctx: Context) -> List[Dict]:
+    """Every installed game for the Games tab, from Steam's manifests and the plugin's own files only (no game
+    folder is read): the last game played first, then games the plugin knows, then by name."""
+    if not ctx.steam_root:
+        return []
+    plugin = state.load_plugin_settings(ctx.paths)
+    known = set(state.game_ids(ctx.paths))
+    sig = _global_sig(_session_global(ctx))
+    root = os.path.realpath(ctx.steam_root)
+    out = []
+    for g in steam.scan_games(ctx.steam_root):
+        appid = g["appid"]
+        st = None
+        if appid in known:
+            try:
+                st = state.load_game(ctx.paths, appid)
+            except ValueError:
+                st = None
+        s = st["settings"] if st else state.DEFAULT_SETTINGS
+        saved = verify.saved_result(ctx.paths, appid)
+        out.append({
+            "appid": appid, "name": g["name"],
+            "library": "internal" if os.path.realpath(g["library"]) == root else "external",
+            "plugin": {"xmx": bool(s["xmx"]), "inject": bool(s["inject"]), "fg": int(s["fg"] or 0),
+                       "fsr_xess": bool(s["fsr_xess"]), "overlay": bool(s["overlay"])},
+            "compat_record": bool(st and st.get("compat")),
+            "last": {"status": saved["status"], "time": saved["time"]} if saved.get("status") else None,
+            "last_played": appid == plugin.get("last_played"),
+            "card": _cached_card(ctx, g, sig),
+        })
+
+    def known_to_plugin(e):
+        p = e["plugin"]
+        return any(p.values()) or e["compat_record"] or e["last"] is not None
+    out.sort(key=lambda e: (not e["last_played"], not known_to_plugin(e), e["name"].lower()))
     return out

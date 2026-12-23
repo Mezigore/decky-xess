@@ -74,6 +74,12 @@ class Plugin:
         return await self._bg(report.game_report, self.ctx, appid, launch_options or "", bool(running),
                               compat_tool or None, choice)
 
+    async def games_overview(self):
+        return await self._bg(report.games_overview, self.ctx)
+
+    async def game_card(self, appid: int, launch_options: str = None, compat_tool: str = None):
+        return await self._bg(report.game_card, self.ctx, appid, launch_options, compat_tool or None)
+
     async def remember_compat_tool(self, appid: int, previous: str, current: str):
         return await self._bg(games.remember_compat, self.ctx, appid, previous or "", current or "",
                               operation="remember_compat_tool")

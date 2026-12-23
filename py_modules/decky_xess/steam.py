@@ -220,6 +220,8 @@ def tool_display_name(steam_root: str, name: str) -> str:
     """Steam's tool ID is needed for restore, but the player chose a display name."""
     if not name:
         return "Steam's default"
+    if name == "proton_experimental":
+        return "Proton Experimental"   # as Steam lists it; its folder is "Proton - Experimental"
     folder = tool_dir(steam_root, name)
     if folder:
         data = vdf.load_file(os.path.join(folder, "compatibilitytool.vdf"))
@@ -227,4 +229,4 @@ def tool_display_name(steam_root: str, name: str) -> str:
         return display if isinstance(display, str) and display else os.path.basename(folder)
     if re.fullmatch(r"proton_\d+", name):
         return "Proton %s.0" % name.split("_")[1]
-    return "Proton Experimental" if name == "proton_experimental" else name
+    return name
