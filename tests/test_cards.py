@@ -64,7 +64,17 @@ def test_own_xess_frame_generation_and_inputs():
     assert c["inputs"] == {"xess": "2.0.1", "dlss": True, "fsr": "3.1", "fg": "fsr"}
     assert report.card({**own, "global": dict(GLOBAL_ON, config={"enabled": True, "xess_latest": False})})["path"] \
         == "Own XeSS 2.0.1"
-    assert report.card(made_up([dll("libxess.dll", "2.0.2.68")]))["path"] == "Own XeSS 2.0.2"
+    # the short forms alone would read "2.0.2 → 2.0.2" (The Alters, 2026-12-23)
+    alters = made_up([dll("libxess.dll", "2.0.2.50")])
+    assert report.card(alters)["path"] == "Own XeSS 2.0.2.50 → 2.0.2.68 · Automatic"
+    assert alters["xess_latest"]["reason"] == "XeSS 2.0.2.68 can replace version 2.0.2.50."
+    current = made_up([dll("libxess.dll", "2.0.2.68")])
+    assert report.card(current)["path"] == "Own XeSS 2.0.2.68"
+    assert current["xess_latest"] == {"allowed": False, "reason": "Already the newest XeSS (2.0.2.68).",
+                                      "version": "2.0.2.68"}
+    assert report.card(made_up([dll("libxess.dll", "2.1.0.20")]))["path"] == "Own XeSS 2.1.0"
+    off = {**alters, "global": GLOBAL_OFF}   # not automatic: the game's own version, still told apart
+    assert report.card(off)["path"] == "Own XeSS 2.0.2.50"
     assert report.card(made_up([dll("libxess.dll")]))["inputs"]["xess"] == "unknown"
     fg = made_up([FSR31], settings={"fg": 2})
     assert report.card(fg)["path"] == "FSR 3.1 → XeSS-FG 2×"

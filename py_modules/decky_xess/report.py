@@ -392,6 +392,16 @@ def _short(version: Optional[str], parts: int = 3) -> str:
     return ".".join(version.split(".")[:parts]) if version else ""
 
 
+def _distinct(version: str, other: Optional[str]) -> str:
+    """The short form, or all four parts when the short forms of the two versions are the same."""
+    return version if other and _short(version) == _short(other) else _short(version)
+
+
+def _change(old: str, new: str) -> str:
+    """"2.0.1 → 2.0.2"; "2.0.2.50 → 2.0.2.68" when the short forms would read the same."""
+    return "%s → %s" % (_distinct(old, new), _distinct(new, old))
+
+
 def _newest(versions: List[str]) -> Optional[str]:
     def key(v):
         return [int(x) if x.isdigit() else 0 for x in v.split(".")]
@@ -435,11 +445,15 @@ def path_text(rep: Dict, inputs: Dict) -> str:
         return "%s → XeSS %s" % (_input_label(inputs) or "DLSS/FSR", _short(tools.get("libxess")) or target)
     if rep["has_xess"]:
         latest = rep.get("xess_latest") or {}
-        own = _short(latest.get("version")) or (inputs["xess"] if inputs["xess"] != "unknown" else "")
+        full = latest.get("version")
         auto = latest.get("allowed") and ((g["active"] and g["config"].get("xess_latest", True)) or
                                           (s.get("xmx") and s.get("xess_latest")))
-        text = "Own XeSS" + (" " + own if own else "")
-        return "%s → %s · Automatic" % (text, target) if auto and own else text
+        if full and auto:
+            return "Own XeSS %s · Automatic" % _change(full, rep["xess_target"]) \
+                if full != rep["xess_target"] else "Own XeSS %s" % full
+        own = (_distinct(full, rep.get("xess_target")) if full else "") or \
+            (inputs["xess"] if inputs["xess"] != "unknown" else "")
+        return "Own XeSS" + (" " + own if own else "")
     fg = s.get("fg")
     if fg and inputs["fg"] == "fsr":
         version = inputs["fsr"] if isinstance(inputs["fsr"], str) else ""
