@@ -12,7 +12,7 @@ import decky
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "py_modules"))
 
-from decky_xess import games, installer, report, state, verify  # noqa: E402
+from decky_xess import cleanup, games, installer, report, runs, state, verify  # noqa: E402
 from decky_xess.sysutil import state_lock  # noqa: E402
 
 WRAPPER_SRC = games.WRAPPER_SRC
@@ -53,7 +53,7 @@ class Plugin:
             outcome = "ok"
             if result.get("ok") is False:
                 outcome = "mismatch" if fn is games.confirm else "failed"
-            elif fn is games.run_result:
+            elif fn is runs.run_result:
                 outcome = result.get("status", "no game")
             elif result.get("changed") is False:
                 outcome = "options unchanged"
@@ -75,16 +75,16 @@ class Plugin:
                               operation="remember_compat_tool")
 
     async def uninstalled_games(self):
-        return await self._bg(games.uninstalled_games, self.ctx)
+        return await self._bg(cleanup.uninstalled_games, self.ctx)
 
     async def leftover_size(self, appid: int):
-        return await self._bg(games.leftover_size, self.ctx, appid)
+        return await self._bg(cleanup.leftover_size, self.ctx, appid)
 
     async def forget_uninstalled(self, appid: int, remove_folder: bool = False, current_options: str = None,
                                  current_tool: str = None):
         if current_options is None or current_tool is None:
             return {"error": "Read the current launch options and compatibility tool from Steam first"}
-        return await self._bg(games.forget_uninstalled, self.ctx, appid, bool(remove_folder), current_options, current_tool,
+        return await self._bg(cleanup.forget_uninstalled, self.ctx, appid, bool(remove_folder), current_options, current_tool,
                               operation="forget_uninstalled")
 
     async def forget_compat_tool(self, appid: int):
@@ -122,10 +122,10 @@ class Plugin:
         return await self._bg(games.dependents, self.ctx, what)
 
     async def remove_everything_plan(self, current: dict = None):
-        return await self._bg(games.remove_everything_plan, self.ctx, current)
+        return await self._bg(cleanup.remove_everything_plan, self.ctx, current)
 
     async def remove_everything_finish(self, confirmed: dict):
-        return await self._bg(games.remove_everything_finish, self.ctx, confirmed, operation="remove_everything_finish")
+        return await self._bg(cleanup.remove_everything_finish, self.ctx, confirmed, operation="remove_everything_finish")
 
     async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False,
                           compat_tool: str = None):
@@ -178,10 +178,10 @@ class Plugin:
     # --- before and after a run (the frontend calls these on Steam's app lifetime notifications) ---
 
     async def launch_check(self, appid: int, launch_options: str):
-        return await self._bg(games.launch_check, self.ctx, appid, launch_options or "")
+        return await self._bg(runs.launch_check, self.ctx, appid, launch_options or "")
 
     async def run_result(self, appid: int, since: float):
-        return await self._bg(games.run_result, self.ctx, appid, float(since or 0), operation="run_result")
+        return await self._bg(runs.run_result, self.ctx, appid, float(since or 0), operation="run_result")
 
     # --- Decky's hooks ---
 

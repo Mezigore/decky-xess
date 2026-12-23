@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from decky_xess import games, globalmode, installer, report, shims, state, verify
+from decky_xess import cleanup, games, globalmode, installer, report, runs, shims, state, verify
 from decky_xess.package import Paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -244,31 +244,31 @@ def test_games_inject_flow(g, tree, tmp_path):
     assert conf["INJECT"] == "1" and conf["REQUIRE_XMX"] == "1" and conf["INJECT_DIR"].endswith("x64")
     r = report.game_report(ctx, 1182900, res["options"])
     assert r["injection"]["dir"] and r["settings"]["optipatcher"] is True
-    chk = games.launch_check(ctx, 1182900, res["options"])
+    chk = runs.launch_check(ctx, 1182900, res["options"])
     assert chk["expects"] and chk["refused"] and chk["problems"] == ["XMX is not active yet."]
-    rr = games.run_result(ctx, 1182900, 1.0)
+    rr = runs.run_result(ctx, 1182900, 1.0)
     assert rr["expects"] and rr["status"] == "no_canary"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "w") as fh:
         fh.write("[I] Upscalers.Dx12Upscaler: xess\n")
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"  # FSR is also available
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "not_used"  # FSR is also available
     os.unlink(os.path.join(conf["INJECT_DIR"], "ffx_fsr2_api_x64.dll"))
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "dlss_hidden"
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "dlss_hidden"
     os.unlink(os.path.join(conf["INJECT_DIR"], "nvngx_dlss.dll"))
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
     with open(os.path.join(conf["INJECT_DIR"], "APlagueTaleRequiem_x64.exe"), "ab") as exe:
         exe.write(b"NVSDK_NGX")
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "dlss_hidden"
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "dlss_hidden"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
         fh.write("[I] NVSDK_NGX_D3D12_Init_Ext AppId: 1\n")
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "not_used"
     assert report.game_report(ctx, 1182900, res["options"])["last_run"]["status"] == "not_used"
     with open(os.path.join(conf["INJECT_DIR"], "OptiScaler.log"), "a") as fh:
         fh.write("[I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n")
-    assert games.run_result(ctx, 1182900, 1.0)["status"] == "no_canary"   # XeSS ran, no XMX: a failure
+    assert runs.run_result(ctx, 1182900, 1.0)["status"] == "no_canary"   # XeSS ran, no XMX: a failure
     kdir = os.path.join(r["compatdata"], "pfx", "drive_c", "igdext_kernels")
     os.makedirs(kdir, exist_ok=True)
     open(os.path.join(kdir, "anv_canary"), "w").close()
-    rr = games.run_result(ctx, 1182900, 1.0)
+    rr = runs.run_result(ctx, 1182900, 1.0)
     assert rr["status"] == "xmx" and rr["used"] and rr["text"].startswith("XeSS ran on XMX")
     assert report.game_report(ctx, 1182900, res["options"])["last_run"]["text"] == rr["text"]
     with pytest.raises(games.WriteRefused, match="switch the plugin off"):
@@ -351,25 +351,25 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
     res = games.enable_inject(ctx, 1182900, "", {}, wrapper)
     games.confirm(ctx, 1182900, res["options"])
     games.set_overlay(ctx, 1182900, res["options"], True, wrapper)
-    assert games.uninstalled_games(ctx) == []
+    assert cleanup.uninstalled_games(ctx) == []
     with pytest.raises(games.WriteRefused, match="installed"):
-        games.forget_uninstalled(ctx, 1182900)
+        cleanup.forget_uninstalled(ctx, 1182900)
     # Steam uninstalls the game: the manifest goes, the folder stays with the plugin's files and the game's cache
     os.unlink(os.path.join(tree.steam, "steamapps", "appmanifest_1182900.acf"))
     folder = os.path.join(tree.common, "APlagueTaleRequiem")
     with open(os.path.join(folder, "vkd3d-proton.cache"), "w") as f:
         f.write("cache")
-    left = games.uninstalled_games(ctx)
+    left = cleanup.uninstalled_games(ctx)
     assert [x["appid"] for x in left] == [1182900] and left[0]["folder"] == os.path.realpath(folder)
     assert "folder_size" not in left[0] and any(p.endswith("dxgi.dll") for p in left[0]["plugin_files"])
-    assert games.leftover_size(ctx, 1182900)["folder_size"] > 0
+    assert cleanup.leftover_size(ctx, 1182900)["folder_size"] > 0
     os.makedirs(g["paths"].cache, exist_ok=True)
     with open(verify.hook_log_path(g["paths"], 1182900), "w") as f:
         f.write("XESS=latest: libxess.dll 1.1.0.21 -> 2.0.2.68\n")
-    edits = games.forget_uninstalled(ctx, 1182900, False, res["options"], "proton_11")
+    edits = cleanup.forget_uninstalled(ctx, 1182900, False, res["options"], "proton_11")
     assert not edits["done"] and edits["options_reset"] == "" and edits["compat_reset"] is None
     assert os.path.exists(state.game_path(g["paths"], 1182900))
-    out = games.forget_uninstalled(ctx, 1182900, False, "", "proton_11")
+    out = cleanup.forget_uninstalled(ctx, 1182900, False, "", "proton_11")
     assert not os.path.exists(verify.hook_log_path(g["paths"], 1182900))
     assert os.path.isfile(os.path.join(folder, "vkd3d-proton.cache"))
     assert not os.path.exists(os.path.join(folder, "x64", "dxgi.dll"))
@@ -380,11 +380,11 @@ def test_uninstalled_game_cleanup(g, tree, tmp_path):
     assert installer.Manifest(g["paths"].manifest).scoped("inject:1182900") == []
     assert not [a for a in installer.Manifest(g["paths"].manifest).actions if "/compatdata/1182900/" in a["path"]]
     assert any("/compatdata/1091500/" in a["path"] for a in installer.Manifest(g["paths"].manifest).actions)
-    assert games.uninstalled_games(ctx) == []
+    assert cleanup.uninstalled_games(ctx) == []
     # with the whole folder: a fresh record of the same game, then the folder goes too
     state.save_game(g["paths"], dict(state.load_game(g["paths"], 1182900),
                                      settings=dict(state.DEFAULT_SETTINGS, inject_dir=os.path.join(folder, "x64"))))
-    games.forget_uninstalled(ctx, 1182900, remove_folder=True)
+    cleanup.forget_uninstalled(ctx, 1182900, remove_folder=True)
     assert not os.path.exists(folder) and os.path.isdir(tree.common)
 
 

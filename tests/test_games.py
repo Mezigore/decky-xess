@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from decky_xess import games, installer, report, shims, state, verify
+from decky_xess import cleanup, games, installer, report, runs, shims, state, verify
 from test_installer import WRAPPER
 from test_launchopts import PLAGUE
 from test_report import write_run
@@ -322,8 +322,8 @@ def test_fsr_replacement_expects_xmx_without_native_xess(ctx, tree):
     res = games.enable(ctx, 1091500, "", {"fg": 3, "fsr_xess": True}, WRAPPER)
     rep = report.game_report(ctx, 1091500, res["options"])
     assert not rep["has_xess"] and rep["summary"]["state"] == "ready"
-    assert games.launch_check(ctx, 1091500, res["options"])["expects"]
-    assert games.run_result(ctx, 1091500, 1.0)["expects"]
+    assert runs.launch_check(ctx, 1091500, res["options"])["expects"]
+    assert runs.run_result(ctx, 1091500, 1.0)["expects"]
 
 
 def test_result_persists_without_wrapper_until_next_launch(ctx, tree):
@@ -332,42 +332,42 @@ def test_result_persists_without_wrapper_until_next_launch(ctx, tree):
     os.makedirs(kdir)
     canary = os.path.join(kdir, "anv_canary")
     open(canary, "w").close()
-    result = games.run_result(ctx, 1091500, time.time() - 10)
+    result = runs.run_result(ctx, 1091500, time.time() - 10)
     assert result["status"] == "xmx" and result["first_after_change"]
     os.unlink(canary)
     assert report.game_report(ctx, 1091500, "")["last_run"] == result
     assert report.game_report(ctx, 1182900, "")["last_run"]["status"] == "never"
-    again = games.run_result(ctx, 1091500, time.time())
+    again = runs.run_result(ctx, 1091500, time.time())
     assert again["status"] == "no_canary" and not again["first_after_change"]
     write_run(ctx.paths, 1091500, again["time"] + 1, "refused: no compiler")
     assert report.game_report(ctx, 1091500, "")["last_run"]["status"] == "refused"
     os.unlink(os.path.join(tree.steam, "steamapps/appmanifest_1091500.acf"))
-    games.forget_uninstalled(ctx, 1091500)
+    cleanup.forget_uninstalled(ctx, 1091500)
     assert not os.path.exists(verify.result_path(ctx.paths, 1091500))
 
 
 def test_first_run_after_a_settings_change(ctx):
     games.enable(ctx, 1091500, "", {}, WRAPPER)
-    first = games.run_result(ctx, 1091500, time.time())
+    first = runs.run_result(ctx, 1091500, time.time())
     assert first["settings_updated"] == state.load_game(ctx.paths, 1091500)["updated"]
     assert first["first_after_change"]
     start = time.time()
     games.update_settings(ctx, 1091500, {"xess_latest": True}, "")
-    assert not games.run_result(ctx, 1091500, start)["first_after_change"]
-    assert games.run_result(ctx, 1091500, time.time())["first_after_change"]
-    assert not games.run_result(ctx, 1091500, time.time())["first_after_change"]
+    assert not runs.run_result(ctx, 1091500, start)["first_after_change"]
+    assert runs.run_result(ctx, 1091500, time.time())["first_after_change"]
+    assert not runs.run_result(ctx, 1091500, time.time())["first_after_change"]
 
 
 def test_read_only_run_does_not_write(ctx):
     state.save_plugin_settings(ctx.paths, {"read_only": True})
-    assert games.run_result(ctx, 1091500, time.time())["expects"]
+    assert runs.run_result(ctx, 1091500, time.time())["expects"]
     assert not os.path.exists(ctx.paths.runs)
 
 
 def test_settings_and_results_are_private(ctx):
     writes_on(ctx)
     games.enable(ctx, 1091500, "PRIVATE=value %command%", {}, WRAPPER)
-    games.run_result(ctx, 1091500, time.time())
+    runs.run_result(ctx, 1091500, time.time())
     paths = ctx.paths
     for path in (paths.settings, state.game_path(paths, 1091500), state.conf_path(paths, 1091500),
                  verify.result_path(paths, 1091500)):

@@ -1,9 +1,9 @@
 import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 
-import { GlobalStatus, setupPackage, setupTools } from "./backend";
-import { PanelDropdown } from "./dropdown";
-import type { Act, Operation } from "./ops";
-import { ResultRow, WorkRow } from "./progress";
+import { GlobalStatus, setupPackage, setupTools } from "../backend";
+import { PanelDropdown } from "../dropdown";
+import type { Act, Operation } from "../ops";
+import { ResultRow, WorkRow } from "../progress";
 
 /** Advanced: the session driver and downloads. */
 export function GlobalAdvanced(props: {
