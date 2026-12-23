@@ -30,14 +30,13 @@ games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
   sha256). Needs the global mode (or XMX for the game); not together with OptiScaler in the game.
 - **Upscaler overlay** per game: one line in the bottom-right corner, e.g.
   `XeSS 2.0.2 · XMX · 1280×800 -> 1920×1200`.
-- **The panel** shows for each game the driver it loads and whether the layer serves it, its XeSS, DLSS
-  and FSR libraries, anti-cheat, and the result of its last run. After each run a notice says whether
-  the XMX check passed (the layer answered XeSS's self-test, which also happens in a run that loads XeSS
-  without upscaling with it); at a start, what keeps it from XMX.
+- **Advanced → Details** opens a full-screen page for the selected game. It shows the driver, Proton,
+  upscaler libraries, anti-cheat, launch options, last result and logs. Use Refresh to read them again.
 
-The panel's main view has one status line and three switches (XMX for every game, XeSS in place of
-DLSS/FSR, the overlay); everything else is under **Advanced**, closed by default, including a
-read-only mode (off by default) in which the plugin changes nothing.
+Pick a game in Quick Access. The panel shows its next step, three switches (XMX for every game, XeSS in
+place of DLSS/FSR, the overlay) and an action when needed. The first global setup asks before downloading
+and shows progress. **Advanced** starts closed and holds per-game settings, downloads, uninstalled games,
+read-only mode (off by default), Remove everything and Details.
 
 ## Tested
 
@@ -164,9 +163,9 @@ off before starting the game if the check fails.
 **Launch checks**: for per-game XMX, injection and frame generation the wrapper refuses to start
 when it finds XMX unavailable (session layer off when needed, layer or compiler missing, Proton's
 own `igdext64.dll` back after an update, DXVK hiding the Intel GPU, OptiScaler's files gone).
-Native XeSS in global mode needs no wrapper: the panel says it is unverified until a run. After each
-run with XeSS (the game's own, OptiScaler's or in place of FSR), a notice says whether the layer
-answered XeSS's self-test.
+Native XeSS in global mode needs no wrapper: the panel says it is unverified until a run. The plugin
+reports failures every time and success on the first run after a change. The XMX self-test can pass
+when a game loads XeSS without upscaling with it.
 
 **Switching off**: switch off injection and frame generation before removing their last XMX source.
 The panel restores the original launch options when they are unchanged, otherwise it takes out only
@@ -191,9 +190,10 @@ saved file can lag the client. In each game's Properties → General → Launch 
 `off` cannot edit Steam settings or undo OptiScaler. Games still set to use global XMX for injection
 or frame generation can refuse to start after the restart. Restore those through the panel first.
 
-Defaults: frame generation at most 4× (the game's own choice unless set); the newer XeSS libraries
-(`XESS=latest`) only for a game whose XeSS is older than 2.0.2.68 and with no anti-cheat found; the
-session keeps the system's driver unless you pick another.
+Defaults: frame generation at most 4× (the game's own choice unless set); global mode requests newer XeSS
+(`XESS=latest`) automatically for a known older version than 2.0.2.68 with no anti-cheat found. Outside
+global mode, Advanced saves the preference for per-game XMX. The session keeps the system's driver unless
+you pick another.
 
 ## What the panel reads
 

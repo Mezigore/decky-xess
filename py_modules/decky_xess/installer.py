@@ -39,7 +39,7 @@ def _ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
-def http_fetch(url: str, path: str, max_size: int) -> None:
+def http_fetch(url: str, path: str, max_size: int, received=None) -> None:
     """url to path, at most max_size bytes; curl when Python's TLS setup cannot verify the server."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "decky-xess"})
@@ -53,6 +53,8 @@ def http_fetch(url: str, path: str, max_size: int) -> None:
                 if n > max_size:
                     raise SetupError("download larger than expected (%d bytes)" % max_size)
                 f.write(chunk)
+                if received:
+                    received(n)
         return
     except SetupError:
         raise
@@ -63,7 +65,7 @@ def http_fetch(url: str, path: str, max_size: int) -> None:
         raise SetupError("download failed: %s; curl: %s" % (first, out.strip()[-300:]))
 
 
-def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None) -> str:
+def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None, progress=None) -> str:
     """The release archive in dest_dir, checked against the pinned size and sha256 (a copy there with the right
     digest is used again). A wrong digest leaves nothing behind."""
     os.makedirs(dest_dir, exist_ok=True)
@@ -71,14 +73,26 @@ def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None) -> str:
     if os.path.isfile(final) and sha256_file(final) == spec["sha256"]:
         return final
     part = final + ".part"
+    total = spec["size"]
+
+    def received(n):
+        if progress and n < total:
+            progress(n, total)
+
     try:
-        (fetch or http_fetch)(spec["url"], part, spec["size"] + (1 << 20))
+        received(0)
+        if fetch:
+            fetch(spec["url"], part, total + (1 << 20))
+        else:
+            http_fetch(spec["url"], part, total + (1 << 20), received)
         size = os.path.getsize(part)
         digest = sha256_file(part)
         if size != spec["size"] or digest != spec["sha256"]:
             raise SetupError("%s: sha256 %s (%d bytes), pinned %s (%d bytes); nothing was installed"
                              % (os.path.basename(final), digest, size, spec["sha256"], spec["size"]))
         os.replace(part, final)
+        if progress:
+            progress(total, total)
     finally:
         if os.path.exists(part):
             os.unlink(part)
@@ -135,16 +149,18 @@ def unpack(archive: str, spec: Dict, pkg_root: str) -> str:
     return target
 
 
-def fetch_components(pkg_dir: str, runner: Runner = run) -> List[str]:
+def fetch_components(pkg_dir: str, runner: Runner = run, progress=None) -> List[str]:
     """The compiler (tools/get-igc.sh) and the XeSS SDK (tools/get-xess.sh), each run only when missing."""
     done = []
     steps = (
-        ("tools/get-igc.sh", lambda: package_state(pkg_dir)["compiler"]),
-        ("tools/get-xess.sh", lambda: bool(package_state(pkg_dir)["xess_sdk"])),
+        ("tools/get-igc.sh", "Intel's graphics compiler", lambda: package_state(pkg_dir)["compiler"]),
+        ("tools/get-xess.sh", "XeSS SDK", lambda: bool(package_state(pkg_dir)["xess_sdk"])),
     )
-    for script, ready in steps:
+    for script, stage, ready in steps:
         if ready():
             continue
+        if progress:
+            progress(stage)
         rc, out = runner(["bash", os.path.join(pkg_dir, script), pkg_dir], timeout=1800)
         if rc != 0 or not ready():
             raise SetupError("%s failed (exit %d): %s" % (script, rc, out.strip()[-400:]))
@@ -152,7 +168,7 @@ def fetch_components(pkg_dir: str, runner: Runner = run) -> List[str]:
     return done
 
 
-def fetch_ffx(pkg_dir: str, runner: Runner = run) -> List[str]:
+def fetch_ffx(pkg_dir: str, runner: Runner = run, progress=None) -> List[str]:
     """AMD's FidelityFX loader and providers (the package's tools/get-ffx.sh, pinned by sha256 there), which a game
     with FSR 3.1.0 to 3.1.3 in one amd_fidelityfx_dx12.dll needs for FSR=xess; run only when missing."""
     loader = os.path.join(pkg_dir, "ffx", "amd_fidelityfx_loader_dx12.dll")
@@ -161,6 +177,8 @@ def fetch_ffx(pkg_dir: str, runner: Runner = run) -> List[str]:
     script = os.path.join(pkg_dir, "tools", "get-ffx.sh")
     if not os.path.isfile(script):
         raise SetupError("this xess-xmx-linux has no tools/get-ffx.sh")
+    if progress:
+        progress("AMD FidelityFX loader")
     rc, out = runner(["bash", script, pkg_dir], timeout=600)
     if rc != 0 or not os.path.isfile(loader):
         raise SetupError("tools/get-ffx.sh failed (exit %d): %s" % (rc, out.strip()[-400:]))
@@ -181,10 +199,13 @@ def install_wrapper(src: str, paths: Paths) -> str:
 
 
 def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None,
-                  runner: Runner = run) -> Dict:
-    archive = download(spec, paths.downloads, fetch)
+                  runner: Runner = run, progress=None) -> Dict:
+    archive = download(spec, paths.downloads, fetch,
+                       lambda done, total: progress and progress("Downloading xess-xmx-linux", done, total))
+    if progress:
+        progress("Unpacking xess-xmx-linux")
     pkg = unpack(archive, spec, paths.pkg_root)
-    fetched = fetch_components(pkg, runner)
+    fetched = fetch_components(pkg, runner, progress)
     install_wrapper(wrapper_src, paths)
     st = package_state(pkg)
     if not st["ready"]:

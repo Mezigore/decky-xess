@@ -59,7 +59,11 @@ def test_setup_package(tmp_path):
     spec = make_release(rel)
     paths = Paths(str(tmp_path / "home"))
     fetch = copy_fetch(rel)
-    res = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)
+    events = []
+    res = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch, progress=lambda *e: events.append(e))
+    assert events == [("Downloading xess-xmx-linux", 0, spec["size"]),
+                      ("Downloading xess-xmx-linux", spec["size"], spec["size"]),
+                      ("Unpacking xess-xmx-linux",), ("Intel's graphics compiler",), ("XeSS SDK",)]
     pkg = paths.pkg_dir(spec)
     assert res["dir"] == pkg and res["state"]["ready"]
     assert res["fetched"] == ["tools/get-igc.sh", "tools/get-xess.sh"]
@@ -69,6 +73,17 @@ def test_setup_package(tmp_path):
     # again: the archive is reused, nothing fetched twice
     res = installer.setup_package(paths, WRAPPER, spec=spec, fetch=fetch)
     assert res["fetched"] == [] and len(fetch.calls) == 1
+
+
+def test_progress_counts_bytes_against_pinned_size(tmp_path, monkeypatch):
+    import io
+    payload = b"x" * ((1 << 20) + 42)
+    spec = dict(PACKAGE, size=len(payload), sha256=hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(installer.urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(payload))
+    calls = []
+    for _ in range(2):  # the second call reuses the checked archive
+        installer.download(spec, str(tmp_path), progress=lambda *e: calls.append(e))
+    assert calls == [(n, len(payload)) for n in (0, 1 << 20, len(payload))]
 
 
 def test_wrong_digest_installs_nothing(tmp_path):

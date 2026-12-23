@@ -11,6 +11,51 @@ execFileSync("tsc", ["-p", ".", "--module", "commonjs", "--outDir", out], { stdi
 const { createRequest } = require(join(out, "request.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
+const { nextStep, injectionBlock, newerXeSS } = require(join(out, "panel.js"));
+
+const active = { config: { enabled: true }, active: true, check: { ok: true } };
+const off = { config: { enabled: false }, active: false };
+const playable = {
+  appid: 1, found: true, name: "Game", has_dlss_fsr: true, settings: {}, support: { ok: true },
+  proton_files: { igdext: "shim" }, prefix_files: { ready: true },
+  injection: { selected: { exe: "game.exe" }, candidates: [{}], other: [] },
+};
+
+test("a single next step takes precedence over a Proton change or an unavailable download", () => {
+  const r = { ...playable, proton_hides_intel: true };
+  const restart = { ...active, restart_needed: true, active: false };
+  assert.match(nextStep(r, off, null, false).text, /Switch on XMX for every game/);
+  assert.match(injectionBlock(r, off), /Switch on XMX/);
+  assert.equal(nextStep(r, restart, null, false).action, "restart");
+  assert.deepEqual(nextStep(r, restart, "Other", false), { text: "Close Other first." });
+  assert.equal(nextStep({ ...r, pending_options: { kind: "on" } }, restart, null, false).action, "pending");
+  assert.equal(nextStep(r, active, null, false).action, "experimental");
+  assert.equal(nextStep({ ...r, running: true }, active, "Game", false).text, "Close Game first.");
+  assert.match(nextStep(r, active, null, true).text, /Read-only/);
+  assert.match(nextStep({ ...r, files: { anticheat: [{}] } }, active, null, false).text, /protected/);
+  assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /No override/);
+  assert.match(injectionBlock({ ...r, route: "manual" }, active), /launch options/);
+  assert.match(injectionBlock({ ...r, injection: { ...r.injection, other: ["dxgi.dll"] } }, active), /Another tool/);
+});
+
+test("the game determines the menu hint and a previous XMX self-test alone cannot prove injection", () => {
+  const native = { ...playable, has_xess: true };
+  assert.match(nextStep(native, active, null, false).text, /not verified yet.*Start the game once/);
+  assert.match(nextStep({ ...native, xess_needs_dx12: true }, active, null, false).text, /DirectX 12/);
+  assert.match(nextStep(playable, active, null, false).text, /Switch on XeSS in place/);
+  const injected = { ...playable, settings: { inject: true }, route: "plugin", last_run: { status: "xmx" } };
+  assert.match(nextStep(injected, active, null, false).text, /Choose DLSS or FSR/);
+  assert.ok(nextStep({ ...injected, last_run: { status: "xmx", used: true } }, active, null, false).verified);
+  assert.match(nextStep({ ...injected, last_run: { status: "compile_failed" } }, active, null, false).text, /without XMX/);
+});
+
+test("newer XeSS names the replacement DLL version or the reason the game keeps its own", () => {
+  const r = { xess_latest: { allowed: true, version: "1.3.0" }, xess_target: "2.0.2.68", package: { xess_sdk: "v3.0.2" } };
+  assert.equal(newerXeSS(r), "Automatic: XeSS 1.3.0 → 2.0.2.68 at launch");
+  for (const reason of ["anti-cheat", "already new", "unknown version", "no XeSS"]) {
+    assert.equal(newerXeSS({ ...r, xess_latest: { allowed: false, reason } }), `Keeps the game's XeSS: ${reason}`);
+  }
+});
 
 test("B owns the report, errors and loading flag even when A finishes last", async () => {
   const request = createRequest();
@@ -36,7 +81,7 @@ test("one busy state survives a remount and a selection change drops the old res
   ops.clearStatus();
   work.resolve("from A");
   await first;
-  assert.deepEqual(ops.snapshot(), { busy: null, status: null, revision: 1 });
+  assert.deepEqual(ops.snapshot(), { busy: null, status: null, revision: 1, progress: undefined, source: undefined });
   await ops.act("Advanced", async () => { throw new Error("failed"); });
   assert.equal(ops.snapshot().status, "failed");
 });
@@ -182,7 +227,40 @@ test("restart and global changes recheck running games and show restart errors",
   await assert.rejects(flows.xmxOff(), /Close Two first/);
   running = null;
   await assert.rejects(flows.restart(), /restart failed \(exit 3\)/);
-  await assert.rejects(flows.globalOn({ package: {}, choices: [{}] }, 0), /Close One first/);
+  await assert.rejects(flows.globalOn({ package: {}, config: {}, choices: [{ supported: true }] }, 0), /Close One first/);
+});
+
+test("progress follows the operation across mounts and ignores unrelated or late events", async () => {
+  const ops = createOperations();
+  const work = Promise.withResolvers();
+  const change = ops.act("Applying", () => work.promise, "global");
+  const event = { op: "setup_package", stage: "XeSS SDK", done: 0, total: 0 };
+  ops.progress(event);
+  ops.progress({ ...event, op: "setup_tools" });
+  assert.equal(ops.snapshot().progress, event);
+  work.resolve("on");
+  await change;
+  ops.progress(event);
+  assert.equal(ops.snapshot().progress, undefined);
+});
+
+test("the first global confirmation precedes downloads, even when canceled", async () => {
+  const calls = [];
+  const g = { package: {}, config: {}, choices: [{ supported: true }] };
+  let allowed = false;
+  const flows = createFlows({
+    setupPackage: async () => { calls.push("download"); return {}; },
+    globalEnable: async () => { calls.push("enable"); return { ok: true }; },
+  }, {}, async (_, message) => {
+    assert.match(message, /34 MB.*35 MB.*77 MB.*shared Proton.*Remove everything.*Restart Game Mode/);
+    calls.push("ask");
+    return allowed;
+  }, idle);
+  await flows.globalOn(g, 0);
+  allowed = true;
+  await flows.globalOn(g, 0);
+  await flows.globalOn({ ...g, package: { ready: true }, config: { pkg: "installed" } }, 0);
+  assert.deepEqual(calls, ["ask", "ask", "download", "enable", "enable"]);
 });
 
 test("a changed selection after setup stops the game write", async () => {

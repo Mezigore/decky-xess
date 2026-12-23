@@ -20,13 +20,23 @@ EXPECTED = (games.WriteRefused, installer.SetupError, ValueError)
 
 
 class Plugin:
+    def _progress(self, op, stage, done=0, total=0):
+        if not self.loop.is_closed():
+            event = {"op": op, "stage": stage, "done": done, "total": total}
+            asyncio.run_coroutine_threadsafe(decky.emit("progress", event), self.loop)
+
     async def _bg(self, fn, *args, operation=None):
         """Only the panel gets full results and errors: both can contain private launch options."""
         loop = asyncio.get_event_loop()
         # Per-game functions take (ctx, appid, ...). Never log an unvalidated string as an app ID.
         appid = args[1] if len(args) > 1 and type(args[1]) is int else "-"
         try:
-            result = await loop.run_in_executor(None, functools.partial(fn, *args))
+            kw = {}
+            if operation in ("setup_package", "setup_tools", "set_frame_generation"):
+                kw["progress"] = functools.partial(self._progress, operation)
+            result = await loop.run_in_executor(None, functools.partial(fn, *args, **kw))
+            if kw:
+                self._progress(operation, "")  # the frontend may still have Steam changes to make
         except EXPECTED as e:
             decky.logger.info("%s %s: refused (%s)", operation or fn.__name__, appid, type(e).__name__)
             return {"error": str(e)}
@@ -173,6 +183,7 @@ class Plugin:
     # --- Decky's hooks ---
 
     async def _main(self):
+        self.loop = asyncio.get_running_loop()
         self.ctx = report.Context(decky.DECKY_USER_HOME, journal=verify.journal_lines)
         decky.logger.info("decky-xess loaded")
 

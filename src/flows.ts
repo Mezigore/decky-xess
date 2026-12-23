@@ -147,7 +147,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
 
   async function frameGeneration(id: number, n: number) {
     const current = await options(id);
-    guard();
+    requireClosed(id);
     const result = await api.setFrameGeneration(id, current, n);
     await writeAndConfirm(id, result);
     return [n ? `${n}× from the next start.` : "No override from the next start.", ...(result.notes ?? [])].join(" ");
@@ -157,7 +157,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     const current = await options(id);
     guard();
     checked(await api.updateGameSettings(id, { xess_latest: latest }, current));
-    return "Saved for the next start.";
+    return "Newer XeSS preference saved.";
   }
 
   async function gameOn(r: Report, latest: boolean) {
@@ -171,8 +171,16 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
 
   async function globalOn(g: GlobalStatus, choice: number) {
     requireClosed();
+    const driver = g.choices[choice];
+    if (!driver?.supported) throw new Error("Choose a supported session driver in Advanced first.");
+    if (!g.config.pkg && !await confirm("Switch on XMX for every game?",
+      (g.package.ready ? "The downloads are already installed." :
+        "Downloads xess-xmx-linux (34 MB), Intel's graphics compiler (35 MB) and the XeSS SDK (77 MB), skipping installed parts.") +
+      " This changes shared Proton files. The setup stays until you choose Remove everything in Advanced, even if you uninstall the plugin. Restart Game Mode to apply.",
+      "Switch on")) return null;
+    requireClosed();
     if (!g.package.ready) checked(await api.setupPackage());
-    const { kind, icd } = g.choices[choice] ?? g.choices[0];
+    const { kind, icd } = driver;
     requireClosed();
     return globalResult(await api.globalEnable({ kind, icd }), true);
   }

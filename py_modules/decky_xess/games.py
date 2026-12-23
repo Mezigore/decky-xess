@@ -184,7 +184,7 @@ def set_overlay(ctx: report.Context, appid: int, launch_options: str, on: bool, 
 # --- frame generation ------------------------------------------------------------------------------------------------
 
 def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, fg: int, wrapper_src: str,
-                         runner=None) -> Dict:
+                         runner=None, progress=None) -> Dict:
     """The frame generation multiplier for one game (XESS_FG), from its next start. In a game whose frame generation
     is FSR 3.1's, XeSS-FG takes its place (FSR=xess; not with OptiScaler in the game). The launch wrapper goes in
     when nothing else put it there, and out again with 0 when nothing else needs it."""
@@ -194,7 +194,7 @@ def set_frame_generation(ctx: report.Context, appid: int, launch_options: str, f
         st = state.load_game(ctx.paths, appid)
         _plan_fg(ctx, st, launch_options, fg, rep)
         try:
-            notes = installer.fetch_ffx(_pkg_dir(ctx), **({"runner": runner} if runner else {}))
+            notes = installer.fetch_ffx(_pkg_dir(ctx), progress=progress, **({"runner": runner} if runner else {}))
         except installer.SetupError as e:
             raise WriteRefused(str(e))
     # A download can take minutes. Merge with the latest settings after it finishes.
@@ -395,24 +395,38 @@ def _plan_inject(ctx, appid, launch_options, opts, running=False):
     old = st["settings"]
     same = old["inject"] and c["exe"] == old["inject_exe"] and os.path.realpath(
         os.path.join(rep["install_path"], c["dir"])) == old["inject_dir"]
-    plan["spoof"] = bool(opts.get("spoof", old["spoof"] if same else plan["spoof"]))
+    if opts.get("spoof") is not None:
+        plan["spoof"] = bool(opts["spoof"])
+    elif same:
+        plan["spoof"] = old["spoof"]
     patcher = bool(opts.get("optipatcher", old["optipatcher"] if old["inject"] else inj["optipatcher_listed"]))
     bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
     if plan["dx11"] and not os.path.isfile(bridge):
         raise WriteRefused("DirectX 11 support is missing. Set up xess-xmx-linux in Advanced.")
     s = state.check_settings(dict(old, inject=True, inject_exe=c["exe"], optipatcher=patcher,
                                   install_path=rep["install_path"], spoof=plan["spoof"], fsr_xess=False))
-    return st, s, rep, (ctx.paths, appid, rep["install_path"], c["dir"], rep["files"]["anticheat"], patcher), plan, bridge
+    return st, s, rep
+
+
+def _install_injection(ctx, rep, s, m, previous_exe=None):
+    inj = rep["injection"]
+    bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
+    res = optiscaler.inject(ctx.paths, rep["appid"], rep["install_path"], inj["selected"]["dir"],
+                            rep["files"]["anticheat"], s["optipatcher"], m, inj["plan"], bridge, previous_exe)
+    s["inject_dir"] = res["dir"]
+    return res
 
 
 @locked
 def check_inject(ctx, appid, launch_options, opts):
     """Check the same selection, conflicts and Steam edit before fetching tools. Recheck after the download."""
-    st, _, rep, *_ = _plan_inject(ctx, appid, launch_options, opts)
+    st, _, rep = _plan_inject(ctx, appid, launch_options, opts)
     if rep["global"]["restart_needed"]:
         raise WriteRefused("Restart Game Mode first.")
-    if not rep["proton_files"] or not rep["prefix_files"]:
+    if not rep["proton_files"] or not (rep["prefix_files"] or {}).get("ready"):
         raise WriteRefused("Start the game once with Proton first.")
+    if rep["proton_files"]["igdext"] != "shim":
+        raise WriteRefused("Proton needs XMX setup again. See Advanced → Details.")
     if state.pending_options(st):
         raise WriteRefused("Launch options not confirmed. Retry first.")
     _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(st["settings"]["xmx"]))
@@ -422,14 +436,13 @@ def check_inject(ctx, appid, launch_options, opts):
 @locked
 def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Dict, wrapper_src: str,
                   running: bool = False) -> Dict:
-    st, s, rep, args, plan, bridge = _plan_inject(ctx, appid, launch_options, opts, running)
+    st, s, rep = _plan_inject(ctx, appid, launch_options, opts, running)
     if st["settings"]["inject"]:
         raise WriteRefused("Already on. Change the game settings in Advanced.")
     out = _wrapper_on(ctx, st, launch_options, rep, add_stock_icd=bool(st["settings"]["xmx"]))
     with _file_changes(ctx, appid) as m:
         globalmode.install_cli(globalmode.Files(ctx.paths), PY_MODULES)
-        res = optiscaler.inject(*args, m, plan, bridge)
-        s["inject_dir"] = res["dir"]
+        res = _install_injection(ctx, rep, s, m)
         installer.install_wrapper(wrapper_src, ctx.paths)
         _save_switch(ctx, st, s)
     return dict(out, notes=["OptiScaler %s in %s: %s" % (optiscaler.OPTISCALER["version"], res["dir"],
@@ -439,7 +452,7 @@ def enable_inject(ctx: report.Context, appid: int, launch_options: str, opts: Di
 @locked
 def reconfigure_inject(ctx: report.Context, appid: int, opts: Dict) -> Dict:
     """Change only OptiScaler and its settings. Steam's launch options and Proton choice stay in place."""
-    st, s, rep, args, plan, bridge = _plan_inject(ctx, appid, opts.get("launch_options", ""), opts, opts.get("running"))
+    st, s, rep = _plan_inject(ctx, appid, opts.get("launch_options", ""), opts, opts.get("running"))
     old = st["settings"]
     if not old["inject"] or state.pending_options(st):
         raise WriteRefused("Finish switching on XeSS in place of DLSS/FSR first.")
@@ -448,9 +461,8 @@ def reconfigure_inject(ctx: report.Context, appid: int, opts: Dict) -> Dict:
         if optiscaler.injected_dir(m, appid) != old["inject_dir"]:
             raise WriteRefused("OptiScaler's folder changed. Check the game files first.")
         with optiscaler.editing(m, appid, old["inject_dir"]):
-            res = optiscaler.inject(*args, m, plan, bridge, previous_exe=old["inject_exe"])
-            s["inject_dir"] = res["dir"]
-            optiscaler.prune(m, appid, res["dir"], plan, s["optipatcher"])
+            _install_injection(ctx, rep, s, m, old["inject_exe"])
+            optiscaler.prune(m, appid, s["inject_dir"], rep["injection"]["plan"], s["optipatcher"])
             _save_switch(ctx, st, s)
     return {"ok": True}
 

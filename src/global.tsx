@@ -1,51 +1,35 @@
-import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow } from "@decky/ui";
 
 import { GlobalStatus, setupPackage, setupTools } from "./backend";
-import type { Act } from "./ops";
+import type { Act, Operation } from "./ops";
+import { WorkRow } from "./progress";
 import type { Flows } from "./flows";
 
-export function globalLine(st: GlobalStatus): { value: string; desc: string; error: boolean } {
-  const c = st.config;
-  const chk = st.check;
-  if (c.enabled && chk && chk.ok === false) {
-    return { value: "ERROR", desc: `XMX is OFF in this session: ${chk.reason}`, error: true };
-  }
-  if (c.enabled && st.active) return { value: "on", desc: chk?.reason ?? "", error: false };
-  if (c.enabled) return { value: "on next start", desc: "Restart Game Mode to apply.", error: false };
-  if (st.active) return { value: "off next start", desc: "Still active until Game Mode restarts.", error: false };
-  return { value: "off", desc: "Games' XeSS runs on DP4a unless a game has XMX of its own (per game).", error: false };
-}
-
-/** Advanced: the global mode's state, the session's driver, the downloads. */
+/** Advanced: the session driver and downloads. */
 export function GlobalAdvanced(props: {
   st: GlobalStatus;
   choice: number;
   setChoice: (i: number) => void;
   disabled: boolean;
   act: Act;
+  op: Operation;
   flows: Flows;
   running: string | null;
 }) {
   const { st, choice, setChoice, disabled, act, flows, running } = props;
 
-  const l = globalLine(st);
   const chosen = st.choices[choice];
   return (
     <PanelSection title="XMX for every game">
-      <PanelSectionRow>
-        <Field label="Global mode" description={l.desc} focusable={true} highlightOnFocus={false}>
-          <span style={l.error ? { color: "#ff6b6b", fontWeight: "bold" } : {}}>{l.value}</span>
-        </Field>
-      </PanelSectionRow>
       <PanelSectionRow>
         <DropdownItem
           label="Session driver"
           description={
             chosen && !chosen.supported
-              ? `Mesa ${chosen.mesa ?? "?"}: the layer has no table for it, XMX would not run.`
+              ? `Mesa ${chosen.mesa ?? "?"}: XMX isn't supported with this driver.`
               : st.config.enabled
                 ? "Switch XMX for every game off to pick another driver."
-                : "The Intel Vulkan driver of Game Mode; a game's own VK_DRIVER_FILES still wins."
+                : "Game Mode's graphics driver. Games with a custom driver keep it."
           }
           rgOptions={st.choices.map((c, i) => ({
             data: i,
@@ -61,18 +45,19 @@ export function GlobalAdvanced(props: {
           <ButtonItem
             layout="below"
             disabled={disabled}
-            description="Release 20261219 from GitHub (34 MB, sha256 checked), then Intel's compiler and XeSS SDK through the package's own scripts. The switches do this by themselves when needed."
+            description="Downloads xess-xmx-linux, Intel's compiler and the XeSS SDK (about 146 MB)."
             onClick={() =>
               act("Setting up…", async () => {
                 const r = await setupPackage();
-                return r.error ?? `xess-xmx-linux set up in ${r.dir}.`;
-              })
+                return r.error ?? "XMX downloads ready.";
+              }, "package")
             }
           >
             Set up xess-xmx-linux
           </ButtonItem>
         </PanelSectionRow>
       )}
+      {props.op.source === "package" && <WorkRow op={props.op} />}
       {!st.tools.optiscaler && (
         <PanelSectionRow>
           <ButtonItem
@@ -83,13 +68,14 @@ export function GlobalAdvanced(props: {
               act("Downloading…", async () => {
                 const r = await setupTools();
                 return r.error ?? `OptiScaler ready (its XeSS ${r.libxess ?? "?"}).`;
-              })
+              }, "tools")
             }
           >
             Set up OptiScaler
           </ButtonItem>
         </PanelSectionRow>
       )}
+      {props.op.source === "tools" && <WorkRow op={props.op} />}
       {st.package.present && !st.config.enabled && (
         <PanelSectionRow>
           <ButtonItem

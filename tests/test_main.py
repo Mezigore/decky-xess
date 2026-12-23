@@ -48,6 +48,33 @@ def test_panel_calls(tree):
     assert "error" in no_pkg   # no Intel GPU in the test tree (sysfs), no package: refused, nothing written
 
 
+def test_executor_progress_reaches_decky_on_the_plugin_loop(tree, monkeypatch):
+    from decky_xess import games
+    p = load_plugin(tree.home)
+    events = []
+
+    async def emit(name, data):
+        assert asyncio.get_running_loop() == p.loop
+        events.append((name, data))
+
+    def setup(ctx, progress):
+        progress("OptiScaler", 10, 25)
+        progress("Unpacking OptiScaler")
+        return {}
+
+    async def go():
+        await p._main()
+        sys.modules["decky"].emit = emit
+        monkeypatch.setattr(games, "setup_tools", setup)
+        assert await p.setup_tools() == {}
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    asyncio.run(go())
+    assert events == [("progress", {"op": "setup_tools", "stage": stage, "done": done, "total": total})
+                      for stage, done, total in [("OptiScaler", 10, 25), ("Unpacking OptiScaler", 0, 0), ("", 0, 0)]]
+
+
 def test_logs_omit_options_readbacks_and_exception_text(tree, caplog):
     p = load_plugin(tree.home)
     caplog.set_level(logging.INFO, logger="decky-test")

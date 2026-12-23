@@ -82,12 +82,15 @@ def tools_state(paths: Paths) -> Dict:
             "libxess": pe.file_version(os.path.join(opti, "libxess.dll")) if ok else None}
 
 
-def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None) -> Dict:
+def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None, progress=None) -> Dict:
     """OptiScaler's archive (7-Zip; unpacked with the system's 7z) and OptiPatcher, both checked by sha256."""
     opti_spec, patcher_spec = specs or (OPTISCALER, OPTIPATCHER)
     d = tool_dirs(paths)
     if not _has_optiscaler(d["optiscaler"]):
-        archive = installer.download(opti_spec, paths.downloads, fetch)
+        archive = installer.download(opti_spec, paths.downloads, fetch,
+                                     lambda done, total: progress and progress("OptiScaler", done, total))
+        if progress:
+            progress("Unpacking OptiScaler")
         staging = d["optiscaler"] + ".staging"
         shutil.rmtree(staging, ignore_errors=True)
         os.makedirs(staging)
@@ -104,7 +107,8 @@ def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None) -> Dict:
         shutil.rmtree(d["optiscaler"], ignore_errors=True)
         os.replace(staging, d["optiscaler"])
     if not tools_state(paths)["optipatcher"]:
-        asi = installer.download(patcher_spec, paths.downloads, fetch)
+        asi = installer.download(patcher_spec, paths.downloads, fetch,
+                                 lambda done, total: progress and progress("OptiPatcher", done, total))
         os.makedirs(os.path.dirname(d["optipatcher"]), exist_ok=True)
         shutil.copyfile(asi, d["optipatcher"])
     return tools_state(paths)

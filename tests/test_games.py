@@ -276,6 +276,14 @@ def test_update_settings(ctx):
         games.update_settings(ctx, 9000001, {"xess_latest": True}, "")
 
 
+def test_newer_xess_saved_before_per_game_setup(ctx):
+    games.update_settings(ctx, 1091500, {"xess_latest": True}, "")
+    r = report.game_report(ctx, 1091500, "")
+    assert r["settings"]["xess_latest"] and r["xess_target"] == "2.0.2.68"
+    games.enable(ctx, 1091500, "", {}, WRAPPER)
+    assert state.read_conf(state.conf_path(ctx.paths, 1091500))["XESS"] == "latest"
+
+
 def test_enable_uses_selected_proton_or_refuses(ctx, tree):
     other = os.path.join(tree.common, "Proton 11.0")
     dll = os.path.join(other, shims.PROTON_IGDEXT)

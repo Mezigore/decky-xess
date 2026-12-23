@@ -34,6 +34,7 @@ export interface IcdInfo {
 }
 
 export interface LastRun {
+  used?: boolean;
   status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused" | "not_used" | "dlss_hidden";
   text: string;
   start_text: string | null;
@@ -63,6 +64,7 @@ export interface Report {
   found: boolean;
   home?: string;
   name?: string;
+  install_path?: string;
   running?: boolean;
   launch_options: string;
   pending_options?: { kind: "on" | "off"; expected: string } | null;
