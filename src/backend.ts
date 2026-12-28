@@ -73,7 +73,8 @@ export interface Report {
   install_path?: string;
   running?: boolean;
   launch_options: string;
-  pending_options?: { kind: "on" | "off"; expected: string } | null;
+  /** owner: whose unconfirmed Steam edit it is (the launch wrapper's, or a driver choice's) */
+  pending_options?: { kind: "on" | "off"; expected: string; owner: "driver" | "wrapper" } | null;
   compat?: { previous: string; previous_name: string; set: string; set_name?: string } | null;
   proton?: { version?: string; dir?: string; name?: string; configured?: string | null };
   files?: { dlls: DllInfo[]; anticheat: { name: string; path: string }[]; optiscaler: string[] };
@@ -257,18 +258,70 @@ export interface DriverChoice {
 }
 
 export interface GlobalState {
-  config: { enabled: boolean; pkg: string | null; driver: { kind: string; icd: string | null }; xess_latest?: boolean };
-  check: { ok: boolean | null; reason: string; time: number } | null;
+  config: {
+    enabled: boolean; pkg: string | null; driver: { kind: string; icd: string | null }; driver_saved?: boolean;
+    xess_latest?: boolean;
+  };
+  check: { ok: boolean | null; reason: string; time: number; driver_only?: boolean } | null;
   active: boolean;
   installed: boolean;
+  /** XMX off, a saved default driver other than the system's: the session gets that driver alone */
+  driver_only?: boolean;
+  /** layer and driver deltas */
   restart_needed: boolean;
+  /** the driver delta alone */
+  driver_restart_needed?: boolean;
 }
 
 export interface GlobalStatus extends GlobalState, Result {
+  /** the earlier panel's list; drivers come from driverChoices */
   choices: DriverChoice[];
+  defaults: Defaults;
   tools: Tools;
   package: { present: boolean; ready: boolean; version: string | null; dir: string | null };
 }
+
+export type ReadResult<T> = T | { error: string };
+export type DriverId = "system" | "stable" | "main";
+export type ObservedDriver = { id: DriverId | "custom"; mesa: string | null };
+export type GameChoice = DriverId | "default";
+export interface Option {
+  id: DriverId;
+  mesa: string | null;          // measured; null for absent
+  source: string;               // Bazzite / xess-xmx-linux / ~/mesa-main-c3d4571
+  available: boolean;
+  xmx: boolean | null;          // true supported / false incompatible / null unknown
+  reason: string | null;        // short explanation if missing, unsupported or unknown
+}
+export interface Defaults {
+  selected: DriverId | "custom"; // saved target, main for new setup
+  saved: boolean;               // false for a first-use proposal, before user consent
+  active: ObservedDriver | null; // actual Steam session, not the saved target
+  restart_needed: boolean;      // driver delta only, not an unrelated layer delta
+}
+export interface DriverPicker {
+  choices: Option[];            // system, stable, main; unique stable IDs
+  defaults: Defaults;
+  game: null | {
+    appid: number;
+    selected: GameChoice | "custom" | null; // null only if unread/ambiguous
+    owner: "inherited" | "plugin" | "steam" | "unknown";
+    effective: ObservedDriver | null;      // resolved with current session and Steam options
+    blocked: string | null;                // unsafe edit reason, not a stale client lock
+  };
+}
+export type EditReply = ReadResult<{ options: string; changed: boolean }>;
+
+/** driverChoices(null, null) for all games; for a game, Steam's current launch options (null: Steam didn't answer). */
+export const driverChoices = callable<[appid: number | null, launchOptions: string | null], ReadResult<DriverPicker>>(
+  "driver_choices",
+);
+/** A Steam launch-option edit (VK_DRIVER_FILES before %command%, no launch wrapper): write the options, read them
+ *  back and confirmOptions, as for the wrapper's edits. replaceManual: consent to replace or remove a driver set in
+ *  Steam, for exactly this launchOptions. */
+export const setGameDriver = callable<
+  [appid: number, choice: GameChoice, launchOptions: string, replaceManual: boolean, running: boolean], EditReply
+>("set_game_driver");
 
 export interface Candidate { dir: string; exe: string; stamp: string }
 export interface ExeChoice { exe_dir: string; exe: string; stamp: string }
@@ -332,9 +385,12 @@ export interface GlobalChange extends Result {
   log?: string[];
 }
 
-export const globalEnable = callable<[choice: { kind: string; icd: string | null }], GlobalChange>(
+/** choice: a driver ID saved as the default for all games, the earlier panel's {kind, icd}, or {} to keep the saved one */
+export const globalEnable = callable<[choice: DriverId | { kind?: string; icd?: string | null }], GlobalChange>(
   "global_enable",
 );
+/** The default driver for all games, from the next Game Mode start; works with XMX on or off. */
+export const setDefaultDriver = callable<[choice: DriverId], GlobalChange>("set_default_driver");
 export const globalDisable = callable<[], GlobalChange>("global_disable");
 export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_game_mode");
 export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");

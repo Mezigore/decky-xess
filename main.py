@@ -179,6 +179,17 @@ class Plugin:
     async def global_enable(self, choice: dict):
         return await self._bg(games.global_enable, self.ctx, choice or {}, operation="global_enable")
 
+    async def driver_choices(self, appid: int = None, launch_options: str = None):
+        return await self._bg(games.driver_choices, self.ctx, appid, launch_options)
+
+    async def set_game_driver(self, appid: int, choice: str, launch_options: str, replace_manual: bool = False,
+                              running: bool = False):
+        return await self._bg(games.set_game_driver, self.ctx, appid, choice, launch_options, bool(replace_manual),
+                              bool(running), operation="set_game_driver")
+
+    async def set_default_driver(self, choice: str):
+        return await self._bg(games.set_default_driver, self.ctx, choice, operation="set_default_driver")
+
     async def global_disable(self):
         return await self._bg(games.global_disable, self.ctx, operation="global_disable")
 

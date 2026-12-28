@@ -58,16 +58,16 @@ def test_session_vars(g):
 
 
 def test_driver_choices(g, tree):
-    os.makedirs(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.2"))
-    with open(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.2", "libvulkan_intel.so"), "wb") as fh:
-        fh.write(b"\0Mesa 26.3.2\0")
+    os.makedirs(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.3"))
+    with open(os.path.join(g["pkg"], "lib", "mesa-stock-26.3.3", "libvulkan_intel.so"), "wb") as fh:
+        fh.write(b"\0Mesa 26.3.3\0")
     c = globalmode.driver_choices(os.path.join(tree.root, "home"), g["pkg"], g["sysicd"])
     assert [x["kind"] for x in c] == ["system", "icd", "package"]
     assert c[0]["mesa"] == "26.3.2" and c[1]["mesa"] == "27.0.0-devel" and c[1]["label"] == "mesa-main-c3d4571"
-    assert all(x["supported"] for x in c)
-    cfg = {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "package", "icd": "stock-26.3.2"}}
+    assert c[2]["icd"] == "stock-26.3.3" and all(x["supported"] for x in c)
+    cfg = {"enabled": True, "pkg": g["pkg"], "driver": {"kind": "package", "icd": "stock-26.3.3"}}
     ok, reason, v = globalmode.check(g["f"], cfg, g["sysicd"], g["drm"], Systemd())
-    assert ok and "Mesa 26.3.2" in reason and v["VK_DRIVER_FILES"].startswith(os.path.join(g["f"].run, "intel_icd"))
+    assert ok and "Mesa 26.3.3" in reason and v["VK_DRIVER_FILES"].startswith(os.path.join(g["f"].run, "intel_icd"))
 
 
 def test_check(g, tree):

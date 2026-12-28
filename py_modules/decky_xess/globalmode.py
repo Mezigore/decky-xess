@@ -7,8 +7,10 @@ these differences:
   unit): an EnvironmentFile that an ExecStartPre check writes at every start of Game Mode. A check that fails
   (driver or layer missing, Mesa version or GPU the layer does not serve, vulkaninfo failing with the layer) leaves
   the file empty, so Game Mode starts as without the plugin, and records why: the panel shows it as an error.
-- the session's Vulkan driver stays the system's unless the user picks one (an ICD of a Mesa built by hand, or one
-  of the package's unpatched Mesa 26.3.2 builds); a game's own VK_DRIVER_FILES keeps working, the layer goes with it.
+- the session's Vulkan driver stays the system's unless the user picks one (drivers.py: the package's unpatched
+  stable build, a Mesa main build, or a legacy ICD); a game's own VK_DRIVER_FILES keeps working, the layer goes
+  with it. A driver saved while XMX is off gets a session of its own: the same drop-in and check, with only
+  VK_DRIVER_FILES in the environment file (driver_only); switching XMX off keeps it.
 - every file changed in Steam's folders is in the plugin's manifest (scope "global") and undone when switched off.
 Nothing of this runs or changes until the user switches it on (developer writes) and Game Mode restarts."""
 
@@ -19,9 +21,9 @@ import shutil
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import driver, gpu, installer, launchopts, package, shims, state, steam, vdf
+from . import driver, drivers, gpu, installer, launchopts, package, shims, state, steam, vdf
 from .package import Paths
-from .sysutil import atomic_write, clean_env, locked, run, sha256_file, state_lock, write_if_changed
+from .sysutil import atomic_write, clean_env, locked, mtime, run, sha256_file, state_lock, write_if_changed
 
 SCOPE = "global"
 SESSION_UNIT = "gamescope-session-plus@.service"
@@ -29,7 +31,8 @@ LAYER = "VK_LAYER_XESS_xmx"
 VKD3D_OFF = "VK_EXT_descriptor_buffer,VK_EXT_descriptor_heap,VK_KHR_present_wait2"
 ALT_EXT = "C:\\windows\\system32\\driverstore\\filerepository\\igd_faux.inf_1"
 ICD_DIRS = ("/usr/share/vulkan/icd.d", "/usr/local/share/vulkan/icd.d", "/etc/vulkan/icd.d")
-PACKAGE_DRIVERS = ("stock-26.3.2", "perf-26.3.2")   # the package's builds without the XMX patches: layer route
+PACKAGE_DRIVERS = (package.PACKAGE["stable"],)   # the package's builds without the XMX patches: layer route
+MARK = "DECKY_XESS_SESSION"   # in the environment file: "xmx" or "driver", so Steam's environment tells whose it is
 
 Runner = Callable[..., Tuple[int, str]]
 
@@ -59,9 +62,20 @@ def load_config(f: Files) -> Dict:
     except (OSError, ValueError):
         data = {}
     drv = data.get("driver") or {}
+    kind = drv.get("kind", "system")
+    saved = data.get("driver_saved")
+    if saved is None:
+        # before driver_saved: a driver other than the system's was picked on purpose; the system's may have been
+        # the panel's first entry, so main is proposed instead (drivers.py)
+        saved = kind != "system"
     return {"enabled": bool(data.get("enabled")), "pkg": data.get("pkg"),
-            "driver": {"kind": drv.get("kind", "system"), "icd": drv.get("icd")},
+            "driver": {"kind": kind, "icd": drv.get("icd")}, "driver_saved": bool(saved),
             "xess_latest": bool(data.get("xess_latest", True))}
+
+
+def driver_only(cfg: Dict) -> bool:
+    """XMX off, but a saved default driver other than the system's: the session gets that driver alone."""
+    return bool(not cfg["enabled"] and cfg.get("driver_saved") and cfg["driver"]["kind"] != "system")
 
 
 def save_config(f: Files, cfg: Dict) -> None:
@@ -81,7 +95,8 @@ def package_icd(f: Files, pkg: str, build: str) -> str:
 
 
 def driver_choices(home: str, pkg: Optional[str], system_icd: str = driver.SYSTEM_ICD) -> List[Dict]:
-    """What the panel offers: the system's driver, Mesa builds in the home folder, the package's unpatched builds."""
+    """The earlier panel's list (the system's driver, Mesa builds in the home folder, the package's unpatched build),
+    kept until the panel uses drivers.options; its "supported" looks at the Mesa series only."""
     out = [{"kind": "system", "icd": None, "label": "System driver", "path": system_icd}]
     for p in sorted(glob.glob(os.path.join(home, "*", "share", "vulkan", "icd.d", "intel_icd.x86_64.json"))):
         out.append({"kind": "icd", "icd": p, "label": os.path.basename(p.split("/share/vulkan/")[0]), "path": p})
@@ -104,21 +119,30 @@ def intel_icds(f: Files, cfg: Dict, pkg: str, system_icd: str) -> List[str]:
         return [cfg["driver"]["icd"]]
     if kind == "package":
         return [os.path.join(f.run, "intel_icd.%s.json" % cfg["driver"]["icd"])]
+    if kind == "stable":
+        return [drivers.stable_icd(f.paths)]
     return [system_icd]
+
+
+def driver_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_ICD,
+                icd_dirs=ICD_DIRS) -> Dict[str, str]:
+    """VK_DRIVER_FILES for a driver other than the system's: the chosen Intel driver in place of the system's, every
+    other GPU's driver stays in the list."""
+    if cfg["driver"]["kind"] == "system":
+        return {}
+    others = []
+    for d in icd_dirs:
+        for j in sorted(glob.glob(os.path.join(d, "*.json"))):
+            b = os.path.basename(j)
+            if not b.startswith("intel_icd") and "hasvk" not in b:
+                others.append(j)
+    return {"VK_DRIVER_FILES": ":".join(intel_icds(f, cfg, pkg, system_icd) + others)}
 
 
 def session_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_ICD,
                  icd_dirs=ICD_DIRS) -> Dict[str, str]:
-    v: Dict[str, str] = {}
-    if cfg["driver"]["kind"] != "system":
-        # the chosen Intel driver in place of the system's; every other GPU's driver stays in the list
-        others = []
-        for d in icd_dirs:
-            for j in sorted(glob.glob(os.path.join(d, "*.json"))):
-                b = os.path.basename(j)
-                if not b.startswith("intel_icd") and "hasvk" not in b:
-                    others.append(j)
-        v["VK_DRIVER_FILES"] = ":".join(intel_icds(f, cfg, pkg, system_icd) + others)
+    v: Dict[str, str] = {MARK: "xmx"}
+    v.update(driver_vars(f, cfg, pkg, system_icd, icd_dirs))
     v["VK_ADD_LAYER_PATH"] = os.path.join(pkg, "layer")
     v["VK_LOADER_LAYERS_ENABLE"] = LAYER
     v["XMX_LAYER_HELPER"] = os.path.join(pkg, "tools", "cm-compile.sh")
@@ -156,8 +180,7 @@ def check(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, sys_drm: str
             pkg, ", ".join(st["missing"] or ["the compiler"])), {}
     the_gpu = gpu.intel_gpu(sys_drm)
     ids = package.read_gpu_ids(os.path.join(pkg, "layer", "gpu-ids.txt"))
-    if cfg["driver"]["kind"] == "package":
-        package_icd(f, pkg, cfg["driver"]["icd"])
+    _driver_files(f, cfg, pkg)
     icds = intel_icds(f, cfg, pkg, system_icd)
     drv = driver.detect("", {"VK_DRIVER_FILES": ":".join(icds)}, system_icd=system_icd, package_dir=None)
     sup = driver.layer_support(drv, the_gpu, ids)
@@ -177,6 +200,45 @@ def check(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, sys_drm: str
     return True, sup["reason"], v
 
 
+def _driver_files(f: Files, cfg: Dict, pkg: Optional[str]) -> None:
+    """The ICD manifests the plugin keeps for the package's builds."""
+    if cfg["driver"]["kind"] == "package":
+        package_icd(f, pkg, cfg["driver"]["icd"])
+    elif cfg["driver"]["kind"] == "stable":
+        drivers.write_stable_icd(f.paths, pkg)
+
+
+def check_driver(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, runner: Runner = run,
+                 vulkaninfo: bool = True, icd_dirs=ICD_DIRS) -> Tuple[bool, str, Dict[str, str]]:
+    """(ok, reason, variables) for a session with the saved driver and without XMX: the driver loads and finds the
+    Intel GPU. No layer, so no Mesa version or GPU list to match."""
+    if os.path.exists(f.force_fail):
+        return False, "check forced to fail (%s)" % f.force_fail, {}
+    pkg = cfg.get("pkg") or f.paths.pkg_dir()
+    _driver_files(f, cfg, pkg)
+    icd = intel_icds(f, cfg, pkg, system_icd)[0]
+    info = driver.read_icd(icd)
+    if not info["exists"]:
+        return False, "driver manifest missing: %s" % icd, {}
+    if not info["library_exists"]:
+        return False, "driver library missing: %s" % info["library"], {}
+    if str(info["arch"]) != "64" or driver.elf_machine(info["library"]) == "other":
+        return False, "not a 64-bit x86 driver: %s" % info["library"], {}
+    v = {MARK: "driver"}
+    v.update(driver_vars(f, cfg, pkg, system_icd, icd_dirs))
+    if vulkaninfo:
+        rc, out = runner(["vulkaninfo", "--summary"], timeout=30, env=clean_env(v))
+        if rc == 127:
+            pass
+        elif rc != 0:
+            return False, "vulkaninfo failed with the driver (exit %d): %s" % (
+                rc, out.strip().splitlines()[-1] if out.strip() else ""), {}
+        elif "deviceName" in out and "Intel" not in out:
+            return False, "vulkaninfo found no Intel GPU with the driver", {}
+    mesa = driver.mesa_version(info["library"])
+    return True, "driver: %s%s" % (icd, " (Mesa %s)" % mesa["version"] if mesa else ""), v
+
+
 @locked
 def run_check(f: Files, system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM,
               runner: Runner = run) -> Dict:
@@ -191,7 +253,18 @@ def _run_check(f: Files, system_icd: str, sys_drm: str, runner: Runner) -> Dict:
         pass
     cfg = load_config(f)
     os.makedirs(f.run, exist_ok=True)
-    if not cfg["enabled"]:
+    if driver_only(cfg):
+        try:
+            ok, reason, v = check_driver(f, cfg, system_icd, runner)
+        except Exception as e:   # as below: Game Mode starts on the system's driver
+            ok, reason, v = False, "check failed: %s" % e, {}
+        if ok:
+            atomic_write(f.session_env, env_file_text(v, "XMX off; the Intel driver chosen for every game"))
+        else:
+            atomic_write(f.session_env, "# decky-xess: XMX off; the chosen driver did not pass its check, the "
+                                        "system's is used: %s\n" % reason.replace("\n", " "))
+        status = {"ok": ok, "enabled": False, "driver_only": True, "reason": reason, "time": time.time(), "vars": v}
+    elif not cfg["enabled"]:
         atomic_write(f.session_env, "# decky-xess: global XMX mode off\n")
         status = {"ok": None, "enabled": False, "reason": "off", "time": time.time()}
     else:
@@ -364,19 +437,30 @@ def install_cli(f: Files, src_lib: str) -> bool:
     return True
 
 
-def install_units(f: Files, steam_root: str, src_lib: Optional[str] = None, *, existing_only=False) -> int:
-    if src_lib:
-        install_cli(f, src_lib)
-    cli = _unit_path(f.cli)
-    dropin = "\n".join([
+def dropin_text(f: Files) -> str:
+    return "\n".join([
         "# decky-xess: XeSS on XMX for every game of Game Mode. The check writes the environment file at each start",
         "# (empty when XMX cannot work, so Game Mode starts as without the plugin). Remove this file and run",
         "# systemctl --user daemon-reload to switch it off, or: %s off" % f.cli,
         "[Service]",
-        "ExecStartPre=-/usr/bin/python3 \"%s\" check" % cli,
+        "ExecStartPre=-/usr/bin/python3 \"%s\" check" % _unit_path(f.cli),
         "EnvironmentFile=-%s" % _unit_path(f.session_env),
         "",
     ])
+
+
+def install_dropin(f: Files, src_lib: Optional[str] = None) -> bool:
+    """The session's drop-in alone: a default driver without XMX needs no Proton watcher."""
+    if src_lib:
+        install_cli(f, src_lib)
+    return write_if_changed(f.dropin, dropin_text(f), 0o600)
+
+
+def install_units(f: Files, steam_root: str, src_lib: Optional[str] = None, *, existing_only=False) -> int:
+    if src_lib:
+        install_cli(f, src_lib)
+    cli = _unit_path(f.cli)
+    dropin = dropin_text(f)
     watch = []
     for p in steam.protons(steam_root):
         dll = os.path.join(p, shims.PROTON_IGDEXT)
@@ -402,10 +486,10 @@ def install_units(f: Files, steam_root: str, src_lib: Optional[str] = None, *, e
                if not existing_only or os.path.isfile(path))
 
 
-def remove_units(f: Files) -> List[str]:
+def remove_units(f: Files, keep_dropin: bool = False) -> List[str]:
     gone = []
     # decky-xess-global and the code stay: the upscaler overlay of single games uses them too (remove_package)
-    for p in (f.dropin, f.path_unit, f.service_unit):
+    for p in (() if keep_dropin else (f.dropin,)) + (f.path_unit, f.service_unit):
         if os.path.exists(p):
             os.unlink(p)
             gone.append(p)
@@ -451,7 +535,15 @@ def _outcome(steps, status, **extra):
 
 def enable(f: Files, steam_root: str, pkg: str, choice: Dict, src_lib: str, runner: Runner = run,
            system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM) -> Dict:
-    cfg = {"enabled": True, "pkg": pkg, "driver": {"kind": choice.get("kind", "system"), "icd": choice.get("icd")},
+    """choice: {"kind", "icd"} of the session driver (with "saved": whether the player chose it), or without
+    "kind" to keep the saved one."""
+    old = load_config(f)
+    if choice.get("kind"):
+        drv = {"kind": choice["kind"], "icd": choice.get("icd")}
+        saved = bool(choice.get("saved", old["driver_saved"] or drv["kind"] != "system"))
+    else:
+        drv, saved = old["driver"], old["driver_saved"]
+    cfg = {"enabled": True, "pkg": pkg, "driver": drv, "driver_saved": saved,
            "xess_latest": bool(choice.get("xess_latest", True))}
     ok, reason, _v = check(f, cfg, system_icd, sys_drm, runner)
     if not ok:
@@ -477,7 +569,10 @@ def _shared_shims(paths):
     return tuple(keep)
 
 
-def disable(f: Files, steam_root: Optional[str], runner: Runner = run, before_off=None) -> Dict:
+def disable(f: Files, steam_root: Optional[str], runner: Runner = run, before_off=None,
+            forget_driver: bool = False) -> Dict:
+    """XMX off for every game. A saved default driver stays for the session (driver_only) unless forget_driver
+    (removing everything)."""
     with state_lock(f.paths):
         if before_off:
             before_off()
@@ -485,6 +580,8 @@ def disable(f: Files, steam_root: Optional[str], runner: Runner = run, before_of
         keep = _shared_shims(f.paths)
         cfg = load_config(f)
         cfg["enabled"] = False
+        if forget_driver:
+            cfg.update(driver={"kind": "system", "icd": None}, driver_saved=False)
         save_config(f, cfg)
         status = _run_check(f, driver.SYSTEM_ICD, gpu.SYS_DRM, runner)
         notes = installer.undo(m, SCOPE, match=lambda a: not a["path"].startswith(keep))
@@ -492,12 +589,53 @@ def disable(f: Files, steam_root: Optional[str], runner: Runner = run, before_of
     steps = [_system_step(runner, "disable", "--now", "decky-xess-shim.path"),
              _system_step(runner, "stop", "decky-xess-shim.service")]
     with state_lock(f.paths):
-        if load_config(f)["enabled"]:
+        now = load_config(f)
+        if now["enabled"]:
             raise installer.SetupError("Global mode was switched on again; check the watcher")
         if all(s["ok"] for s in steps):
-            notes += ["removed " + p for p in remove_units(f)]
+            notes += ["removed " + p for p in remove_units(f, keep_dropin=driver_only(now))]
     steps.append(_system_step(runner, "daemon-reload"))
     return _outcome(steps, status, shim={"notes": notes})
+
+
+def set_driver(f: Files, steam_root: Optional[str], pkg: str, drv: Dict, src_lib: str, runner: Runner = run,
+               system_icd: str = driver.SYSTEM_ICD, sys_drm: str = gpu.SYS_DRM,
+               steam_env: Optional[Dict[str, str]] = None) -> Dict:
+    """The default driver for every game, from the next start of Game Mode: checked like that start's check first
+    (with the layer while XMX is on, the driver alone while it is off), and only then saved; a failing check
+    leaves the working configuration as it was."""
+    old = load_config(f)
+    new = dict(old, driver=dict(drv), driver_saved=True, pkg=old["pkg"] or pkg)
+    if new["enabled"]:
+        ok, reason, _v = check(f, new, system_icd, sys_drm, runner)
+        if not ok:
+            raise installer.SetupError("XMX would not work with this driver: " + reason)
+    elif driver_only(new):
+        ok, reason, _v = check_driver(f, new, system_icd, runner)
+        if not ok:
+            raise installer.SetupError("Game Mode would not start with this driver: " + reason)
+    steps = []
+    with state_lock(f.paths):
+        if load_config(f) != old:
+            raise installer.SetupError("The XMX settings changed meanwhile; try again")
+        save_config(f, new)
+        if new["enabled"] or driver_only(new):
+            changed = install_dropin(f, src_lib)
+        else:
+            changed = bool(remove_units(f))
+        status = _run_check(f, system_icd, sys_drm, runner)
+    if changed:
+        steps.append(_system_step(runner, "daemon-reload"))
+    res = _outcome(steps, status)
+    if steam_env is None:
+        res["restart_needed"] = drivers_differ(old, new)
+    else:
+        res["restart_needed"] = bool(driver_restart_needed(f, new, steam_env))
+    return res
+
+
+def drivers_differ(a: Dict, b: Dict) -> bool:
+    return (a["driver"]["kind"], a["driver"].get("icd")) != (b["driver"]["kind"], b["driver"].get("icd"))
 
 
 def restart_game_mode(runner: Runner = run) -> Tuple[int, str]:
@@ -511,8 +649,32 @@ def status(f: Files, steam_env: Optional[Dict[str, str]]) -> Dict:
     restart = cfg["enabled"] != active
     if active and cfg["enabled"]:
         want = session_vars(f, cfg, cfg["pkg"] or f.paths.pkg_dir())
-        actual = steam_env.get("VK_DRIVER_FILES") or steam_env.get("VK_ICD_FILENAMES")
-        restart = actual != want.get("VK_DRIVER_FILES") or steam_env.get("VK_ADD_LAYER_PATH") != want["VK_ADD_LAYER_PATH"]
+        restart = steam_env.get("VK_ADD_LAYER_PATH") != want["VK_ADD_LAYER_PATH"]
+    drv = bool(driver_restart_needed(f, cfg, steam_env))
     return {"config": cfg, "check": st, "active": active,
-            "installed": os.path.isfile(f.dropin),
-            "restart_needed": restart}
+            "installed": os.path.isfile(f.dropin), "driver_only": driver_only(cfg),
+            "restart_needed": restart or drv, "driver_restart_needed": drv}
+
+
+def wanted_driver_files(f: Files, cfg: Dict) -> Optional[str]:
+    """The VK_DRIVER_FILES the plugin's session environment gives Game Mode with this configuration."""
+    if not (cfg["enabled"] or driver_only(cfg)):
+        return None
+    return driver_vars(f, cfg, cfg["pkg"] or f.paths.pkg_dir()).get("VK_DRIVER_FILES")
+
+
+def driver_restart_needed(f: Files, cfg: Dict, steam_env: Optional[Dict[str, str]]) -> Optional[bool]:
+    """Whether Steam runs with another driver than the saved configuration gives it (None: Steam's environment
+    unknown). A start whose check failed with this configuration is not waiting for a restart: it fell back."""
+    if steam_env is None:
+        return None
+    want = wanted_driver_files(f, cfg)
+    actual = steam_env.get("VK_DRIVER_FILES") or steam_env.get("VK_ICD_FILENAMES") or None
+    if actual == want:
+        return False
+    st = read_status(f) or {}
+    if want is None and not steam_env.get(MARK) and (st.get("vars") or {}).get("VK_DRIVER_FILES") != actual:
+        return False   # a driver list of someone else's (environment.d, the package's own install)
+    if st.get("ok") is False and (st.get("time") or 0) >= (mtime(f.config) or 0):
+        return False
+    return True

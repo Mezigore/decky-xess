@@ -138,7 +138,8 @@ def test_null_cannot_confirm_empty_options(tree):
         off = await p.set_overlay(1091500, on["options"], False)
         assert off["options"] == ""
         assert "Steam did not answer" in (await p.confirm_options(1091500, None))["error"]
-        assert (await p.game_report(1091500, ""))["pending_options"] == {"kind": "off", "expected": ""}
+        assert (await p.game_report(1091500, ""))["pending_options"] == {"kind": "off", "expected": "",
+                                                                         "owner": "wrapper"}
         assert (await p.retry_pending(1091500, ""))["changed"] is False
         assert (await p.game_report(1091500, ""))["pending_options"] is None
 

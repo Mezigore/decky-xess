@@ -6,7 +6,7 @@ import re
 import shutil
 from typing import Dict, List, Optional
 
-from . import globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam, verify
+from . import drivers, globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam, verify
 from .games import WriteRefused, _check_libraries, _names, _needs_options, _restore, require_writes
 from .sysutil import locked, state_lock
 
@@ -147,11 +147,18 @@ def _remove_records(ctx, appid):
 
 
 def _steam_restore(st, current_options, current_tool):
-    options, compat = st.get("options") or {}, st.get("compat")
+    """The wrapper's words out first, then the plugin's driver choice (a hand-written one it replaced back)."""
+    options, compat, drv = st.get("options") or {}, st.get("compat"), st.get("driver")
     owned = options.get("original") is not None or options.get("added")
-    if (owned and current_options is None) or (compat and current_tool is None):
+    if ((owned or drv) and current_options is None) or (compat and current_tool is None):
         raise WriteRefused("Steam did not answer")
-    return {"options_reset": _restore(options, current_options) if owned else None,
+    reset = _restore(options, current_options) if owned else current_options
+    if drv:
+        try:
+            reset = drivers.restore(reset, drv)
+        except launchopts.EditError as e:
+            raise WriteRefused(str(e))
+    return {"options_reset": reset if owned or drv else None,
             "compat_reset": compat["previous"] if compat and current_tool == compat["set"] else None}
 
 
@@ -254,7 +261,7 @@ def remove_everything_finish(ctx: report.Context, confirmed: Dict, runner=None) 
         active = globalmode.load_config(f)["enabled"] or any(os.path.exists(p) for p in units)
         result["restart_needed"] = globalmode.status(f, session.steam_environ(ctx.proc))["active"]
     if active:
-        off = globalmode.disable(f, ctx.steam_root, **({"runner": runner} if runner else {}))
+        off = globalmode.disable(f, ctx.steam_root, forget_driver=True, **({"runner": runner} if runner else {}))
         result.update(global_change=off, restart_needed=True)
         if not off["ok"]:
             return dict(result, error=off["error"])

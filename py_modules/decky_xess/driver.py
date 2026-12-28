@@ -3,13 +3,15 @@
 import json
 import os
 import re
+import struct
 from typing import Dict, List, Optional
 
 from . import launchopts
 
 SYSTEM_ICD = "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
 LIB_DIRS = ("/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib")
-# the Mesa versions the layer has serialized-shader layout tables for (layer/README.md of release 20261219)
+# the Mesa versions the layer has serialized-shader layout tables for (layer/README.md and docs/install.md of
+# releases 20261219 and 20261226)
 LAYER_MESA = ("26.1", "26.3", "27.0")
 # the 27.0 table follows Mesa main of 2026-12-06 (3c83f865bfe): a newer development build may have moved on
 LAYER_DEVEL_NOTE = "a Mesa development build: the layer's 27.0 table follows Mesa main of 2026-12-06"
@@ -69,6 +71,20 @@ def mesa_version(lib: str) -> Optional[Dict]:
     res = {"version": "%d.%d.%d%s" % k, "series": "%d.%d" % k[:2], "devel": bool(k[3]), "git": git.get(k)}
     _cache[key] = res
     return res
+
+
+def elf_machine(lib: str) -> Optional[str]:
+    """"x86_64" for a 64-bit x86 ELF library, "other" for any other ELF, None when unreadable or not ELF."""
+    try:
+        with open(lib, "rb") as f:
+            head = f.read(20)
+    except OSError:
+        return None
+    if len(head) < 20 or head[:4] != b"\x7fELF":
+        return None
+    order = "<" if head[5] == 1 else ">"
+    machine = struct.unpack(order + "H", head[18:20])[0]
+    return "x86_64" if head[4] == 2 and machine == 62 else "other"
 
 
 def read_icd(path: str, lib_dirs=LIB_DIRS) -> Dict:

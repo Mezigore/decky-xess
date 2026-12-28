@@ -1,7 +1,9 @@
 import json
 import os
 import shutil
+import struct
 import sys
+from typing import Optional
 
 import pytest
 
@@ -10,8 +12,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "py_modules"))
 sys.path.insert(0, HERE)
 
 from pe_builder import write_pe  # noqa: E402
+from decky_xess.package import PACKAGE  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures", "steam")
+
+
+def elf_header(machine: int = 62, cls: int = 2) -> bytes:
+    """The first 20 bytes of a little-endian ELF shared object (62: x86-64)."""
+    return b"\x7fELF" + bytes([cls, 1, 1]) + b"\0" * 9 + struct.pack("<HH", 3, machine)
 
 
 class Tree:
@@ -36,7 +44,7 @@ class Tree:
         lib = os.path.join(self.root, lib_rel)
         os.makedirs(os.path.dirname(lib), exist_ok=True)
         with open(lib, "wb") as f:
-            f.write(b"\x7fELF" + os.urandom(256) + b"\0" + mesa.encode() + b"\0" + b"\0" * 64)
+            f.write(elf_header() + os.urandom(256) + b"\0" + mesa.encode() + b"\0" + b"\0" * 64)
         path = os.path.join(d, name)
         with open(path, "w") as f:
             json.dump({"ICD": {"api_version": "1.4.335", "library_arch": arch, "library_path": lib},
@@ -55,9 +63,16 @@ class Tree:
         os.makedirs(os.path.join(drm, "card1-eDP-1", "device"), exist_ok=True)   # a connector: skipped
         return drm
 
-    def package(self, base: str, gpu_ids: str = "xe3 0xb082\nxe2 0x64a0\n", compiler: bool = True) -> str:
-        """An unpacked xess-xmx-linux with the files the plugin checks (contents are stand-ins)."""
-        pkg = os.path.join(base, "xess-xmx-linux-20261219")
+    def package(self, base: str, gpu_ids: str = "xe3 0xb082\nxe2 0x64a0\n", compiler: bool = True,
+                top: str = PACKAGE["top"], stable: Optional[str] = None) -> str:
+        """An unpacked xess-xmx-linux with the files the plugin checks (contents are stand-ins). stable: a Mesa
+        version string for its unpatched driver build lib/mesa-<PACKAGE["stable"]>/ (default: none)."""
+        pkg = os.path.join(base, top)
+        if stable:
+            lib = os.path.join(pkg, "lib", "mesa-" + PACKAGE["stable"], "libvulkan_intel.so")
+            os.makedirs(os.path.dirname(lib), exist_ok=True)
+            with open(lib, "wb") as f:
+                f.write(elf_header() + b"\0" + stable.encode() + b"\0")
         files = {
             "xmx-stock.sh": "#!/bin/bash\nexec \"$@\"\n",
             "layer/libVkLayer_xess_xmx.so": "layer",

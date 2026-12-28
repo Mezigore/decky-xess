@@ -115,11 +115,16 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
      `VK_LOADER_LAYERS_ENABLE=VK_LAYER_XESS_xmx`), the compiler, the vkd3d-proton extensions the
      layer needs off, and `VK_DRIVER_FILES` when you picked a driver other than the system's. When
      the driver, the layer or the GPU would not work, the file stays empty, Game Mode starts as
-     without the plugin, and the panel shows the reason as an error;
+     without the plugin, and the panel shows the reason as an error. A default driver chosen while
+     XMX is off keeps this drop-in, with only `VK_DRIVER_FILES` in the file;
    - `decky-xess-shim.path` and `.service`: put the shim back after a Proton update and into new
      prefixes.
    A game's own `VK_DRIVER_FILES` keeps working; the layer goes with that driver when the layer
    serves its Mesa version.
+   The drivers offered: the system's (Bazzite's Mesa), Stable (the package's unpatched
+   `lib/mesa-stock-26.3.3/`, through `~/.local/share/decky-xess/run/intel_icd.stable.x86_64.json`) and
+   Mesa main (`~/mesa-main-c3d4571`). A game's own choice is `VK_DRIVER_FILES=<ICD> %command%` in its
+   launch options, without the launch wrapper.
 4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler or
    proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
    (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation

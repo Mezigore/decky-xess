@@ -36,6 +36,7 @@ class Parsed(NamedTuple):
     command: Optional[int]       # index of the %command% word
     assignments: Dict[str, int]  # variable -> index of the word that sets it before %command%
     problems: List[str]
+    order: List[Tuple[str, int]] = []   # every such assignment in order, repeats included
 
 
 class Edit(NamedTuple):
@@ -101,6 +102,7 @@ def parse(s: str) -> Parsed:
         problems.append("%command% appears more than once")
     command = cmds[0] if cmds else None
     assignments: Dict[str, int] = {}
+    order: List[Tuple[str, int]] = []
     if command is not None:
         position = True   # a word here starts a command: assignments are the environment
         after_env = skip = False
@@ -115,6 +117,7 @@ def parse(s: str) -> Parsed:
             m = _ASSIGN.match(w.text)
             if position and m:
                 assignments[m.group(1)] = i
+                order.append((m.group(1), i))
                 continue
             if position and w.value == "env":
                 after_env = True
@@ -123,7 +126,7 @@ def parse(s: str) -> Parsed:
                 skip = w.text in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
                 continue
             position = after_env = False
-    return Parsed(s, words, command, assignments, problems)
+    return Parsed(s, words, command, assignments, problems, order)
 
 
 def _expand(value: str, home: str, single: bool) -> str:

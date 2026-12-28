@@ -302,7 +302,8 @@ def test_save_failure_restores_conf_and_shims(ctx, tree, monkeypatch):
 
 def test_retry_preserves_edits_and_finishes_unchanged_removal(ctx):
     on = games.set_overlay(ctx, 1091500, "-a", True, WRAPPER)
-    assert report.game_report(ctx, 1091500, "-a")["pending_options"] == {"kind": "on", "expected": on["options"]}
+    assert report.game_report(ctx, 1091500, "-a")["pending_options"] == {
+        "kind": "on", "expected": on["options"], "owner": "wrapper"}
     retry = games.retry_pending(ctx, 1091500, "-b")
     assert retry["changed"] and retry["options"].endswith(" -b")
     assert not games.retry_pending(ctx, 1091500, retry["options"])["changed"]

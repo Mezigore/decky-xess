@@ -7,7 +7,8 @@ from typing import Dict, List, Optional
 
 # The one release the plugin installs: the archive's digest is the one GitHub lists for the asset (checked
 # 2026-12-20). Its tools/get-igc.sh and tools/get-xess.sh pin their own downloads (Intel's IGC and ocloc
-# packages, the XeSS SDK) by sha256.
+# packages, the XeSS SDK) by sha256. stable: the package's Mesa build without the XMX patches that goes with the
+# layer, from release 20261226 on (lib/mesa-stock-26.3.3/); this release has none of that name.
 PACKAGE = {
     "name": "xess-xmx-linux",
     "version": "20261219",
@@ -15,6 +16,7 @@ PACKAGE = {
     "sha256": "e450271fddb1181424d4a488d2e698586378e2d2373878818944bda06a8439de",
     "size": 33885355,
     "top": "xess-xmx-linux-20261219",
+    "stable": "stock-26.3.3",
 }
 
 REQUIRED = (

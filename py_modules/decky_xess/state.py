@@ -68,15 +68,20 @@ def load_game(paths: Paths, appid: int) -> Dict:
         s["install_path"] = data.get("install_path") or read_conf(conf_path(paths, appid)).get("INSTALL_PATH", "")
     data["settings"] = s
     data.setdefault("options", None)
+    # the plugin's choice of the game's Intel driver in its launch options (games.set_game_driver), apart from
+    # the launch wrapper's record in "options": a driver alone needs no wrapper
+    data.setdefault("driver", None)
     data["appid"] = int(appid)
     return data
 
 
 def pending_options(st: Dict) -> Optional[Dict]:
-    options = st.get("options") or {}
-    for key, kind in (("pending", "on"), ("removing", "off")):
-        if options.get(key) is not None:
-            return {"kind": kind, "expected": options[key]}
+    """The launch options the plugin wrote and Steam has not confirmed yet: the wrapper's edit first, then the
+    driver's (owner)."""
+    for owner, record in (("wrapper", st.get("options")), ("driver", st.get("driver"))):
+        for key, kind in (("pending", "on"), ("removing", "off")):
+            if (record or {}).get(key) is not None:
+                return {"kind": kind, "expected": record[key], "owner": owner}
     return None
 
 

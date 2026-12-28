@@ -16,8 +16,10 @@ REPORT_SECONDS = 3
 class Context:
     def __init__(self, home: str, paths: Optional[package.Paths] = None, steam_root: Optional[str] = None,
                  sys_drm: str = gpu.SYS_DRM, system_icd: str = driver.SYSTEM_ICD, lib_dirs=driver.LIB_DIRS,
-                 proc: str = "/proc", journal: Optional[Callable[[float], List[str]]] = None):
+                 proc: str = "/proc", journal: Optional[Callable[[float], List[str]]] = None,
+                 os_release: str = "/etc/os-release"):
         self.home = home
+        self.os_release = os_release
         self.paths = paths or package.Paths(home)
         self._steam_root = steam_root
         self.sys_drm = sys_drm

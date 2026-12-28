@@ -11,7 +11,8 @@ import re
 from contextlib import contextmanager
 from typing import Dict, List, Optional
 
-from . import driver, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, report, session, state, steam
+from . import driver, drivers, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, package, report, \
+    session, state, steam
 from .sysutil import atomic_write, locked, run, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
@@ -71,13 +72,14 @@ def refresh_runtime(ctx: report.Context, runner=run) -> Dict:
             if wrapper:
                 changed["wrapper"] = installer.install_wrapper(WRAPPER_SRC, paths)
             cfg = globalmode.load_config(f)
+            if (cfg["enabled"] or globalmode.driver_only(cfg)) and ctx.steam_root:
+                changed["units"] = globalmode.install_units(f, ctx.steam_root, existing_only=True)
             if cfg["enabled"]:
-                if ctx.steam_root:
-                    changed["units"] = globalmode.install_units(f, ctx.steam_root, existing_only=True)
                 m = installer.Manifest(paths.manifest)
                 changed["hooks"] = sum(installer.refresh_hook(a, cfg["pkg"] or _pkg_dir(ctx), m)
                                        for a in m.actions if a["kind"] == "hook")
             changed["confs"] = _refresh_confs(ctx, configs)
+            drivers.write_stable_icd(paths, paths.pkg_dir())
     finally:
         # A later hook or config failure must not leave already updated units waiting for another change.
         if changed["units"]:
@@ -368,6 +370,8 @@ def confirm(ctx: report.Context, appid: int, read_back: str) -> Dict:
         raise WriteRefused("Steam did not answer")
     st = state.load_game(ctx.paths, appid)
     o = st.get("options") or {}
+    if o.get("pending") is None and o.get("removing") is None and st.get("driver"):
+        return _confirm_driver(ctx, st, read_back)
     expected = o.get("pending") if o.get("pending") is not None else o.get("removing")
     ok = expected is not None and read_back == expected
     if ok and o.get("pending") is not None:
@@ -391,6 +395,8 @@ def retry_pending(ctx: report.Context, appid: int, current_options: str) -> Dict
     pending = state.pending_options(st)
     if not pending:
         raise WriteRefused("no pending launch options")
+    if pending["owner"] == "driver":
+        return _retry_driver(ctx, st, current_options)
     if current_options == pending["expected"]:
         if pending["kind"] == "off":
             st["options"] = None
@@ -626,13 +632,19 @@ def _check_dependents(ctx, what):
         raise WriteRefused("Switch off injection or frame generation first: " + ", ".join(g["name"] for g in games))
 
 
-def global_enable(ctx: report.Context, choice: Dict, runner=None) -> Dict:
+def global_enable(ctx: report.Context, choice, runner=None) -> Dict:
+    """choice: a driver ID (system, stable, main) saved as the default, an earlier panel's {"kind", "icd"}, or
+    {} to keep the saved default."""
     require_writes(ctx)
     pkg = _pkg_dir(ctx)
     if not report.package.state(pkg)["ready"]:
         raise WriteRefused("set up xess-xmx-linux in the plugin first")
     if not ctx.steam_root:
         raise WriteRefused("Steam folder not found")
+    if isinstance(choice, str):
+        choice = dict(_resolve_driver(ctx, choice), saved=True)
+    elif not isinstance(choice, dict):
+        raise ValueError("expected a driver ID")
     kw = {"runner": runner} if runner else {}
     try:
         return globalmode.enable(globalmode.Files(ctx.paths), ctx.steam_root, pkg, choice, PY_MODULES,
@@ -651,8 +663,10 @@ def global_disable(ctx: report.Context, runner=None) -> Dict:
 def global_status(ctx: report.Context) -> Dict:
     f = globalmode.Files(ctx.paths)
     st = globalmode.status(f, session.steam_environ(ctx.proc))
-    st["package"] = report.package.state(_pkg_dir(ctx))
-    st["choices"] = globalmode.driver_choices(ctx.home, _pkg_dir(ctx) if st["package"]["present"] else None, ctx.system_icd)
+    pkg = _pkg_dir(ctx)
+    st["package"] = report.package.state(pkg)
+    st["choices"] = globalmode.driver_choices(ctx.home, pkg if st["package"]["present"] else None, ctx.system_icd)
+    st["defaults"] = _defaults(ctx, drivers.candidates(ctx, pkg))
     st["tools"] = optiscaler.tools_state(ctx.paths)
     return st
 
@@ -666,12 +680,23 @@ def restart_game_mode(ctx: report.Context, runner=None) -> Dict:
 
 
 def enabled_games(ctx: report.Context) -> List[int]:
-    return [appid for appid in state.game_ids(ctx.paths) if _needs_options(ctx, state.load_game(ctx.paths, appid))]
+    """Games that need the package: the launch wrapper's, or the package's stable driver chosen for them."""
+    out = []
+    for appid in state.game_ids(ctx.paths):
+        st = state.load_game(ctx.paths, appid)
+        if _needs_wrapper(ctx, st) or (st.get("driver") or {}).get("choice") == "stable":
+            out.append(appid)
+    return out
+
+
+def _needs_wrapper(ctx, st):
+    return bool(st.get("options") or os.path.isfile(state.conf_path(ctx.paths, st["appid"])) or
+                any(st["settings"][k] for k in ("xmx", "inject", "overlay", "fg", "fsr_xess")))
 
 
 def _needs_options(ctx, st):
-    return bool(st.get("options") or os.path.isfile(state.conf_path(ctx.paths, st["appid"])) or
-                any(st["settings"][k] for k in ("xmx", "inject", "overlay", "fg", "fsr_xess")))
+    """Steam's launch options hold something of the plugin's: the wrapper or a driver choice."""
+    return bool(_needs_wrapper(ctx, st) or st.get("driver"))
 
 
 def setup_package(ctx: report.Context, wrapper_src: str, **kw) -> Dict:
@@ -685,9 +710,203 @@ def remove_package(ctx: report.Context) -> Dict:
     busy = enabled_games(ctx)
     if busy:
         raise WriteRefused("switch the plugin off in these games first: %s" % ", ".join(map(str, busy)))
-    if globalmode.load_config(globalmode.Files(ctx.paths))["enabled"]:
+    cfg = globalmode.load_config(globalmode.Files(ctx.paths))
+    if cfg["enabled"]:
         raise WriteRefused("switch \"XMX for every game\" off first")
+    if cfg["driver_saved"] and cfg["driver"]["kind"] in ("stable", "package"):
+        raise WriteRefused("choose another default driver first: the default is xess-xmx-linux's")
     return {"log": installer.remove_package(ctx.paths, installer.Manifest(ctx.paths.manifest))}
+
+
+# --- the Intel driver: a game's own in its launch options, and the default for every game --------------------------
+
+DRIVER_NAMES = {"system": "System", "stable": "Stable", "main": "Mesa main"}
+
+
+def _driver_setup(ctx):
+    pkg = _pkg_dir(ctx)
+    return pkg, drivers.candidates(ctx, pkg)
+
+
+def _resolve_driver(ctx, choice) -> Dict:
+    """The configuration entry for a driver ID; refused when that driver is not there (never another one)."""
+    if choice not in drivers.DRIVER_IDS:
+        raise ValueError("unknown driver: %r" % (choice,))
+    _pkg, cands = _driver_setup(ctx)
+    c = cands[choice]
+    if not c["available"]:
+        raise WriteRefused("%s: %s" % (DRIVER_NAMES[choice], c["reason"]))
+    if choice == "stable":
+        drivers.write_stable_icd(ctx.paths, ctx.paths.pkg_dir())
+    return drivers.config_driver(choice, cands)
+
+
+def _config_id(ctx, cfg, cands) -> str:
+    kind, icd = cfg["driver"]["kind"], cfg["driver"].get("icd")
+    if kind in ("system", "stable"):
+        return kind
+    if kind == "package":
+        return "stable" if icd == package.PACKAGE["stable"] else "custom"
+    return drivers.identify(icd, cands, ctx.lib_dirs)["id"] if icd else "custom"
+
+
+def _defaults(ctx, cands) -> Dict:
+    """The default for every game: the saved one (main proposed until one is saved), what Steam runs with now."""
+    f = globalmode.Files(ctx.paths)
+    cfg = globalmode.load_config(f)
+    env = session.steam_environ(ctx.proc)
+    sub = {k: env[k] for k in session.VARS if k in env} if env is not None else None
+    return {"selected": _config_id(ctx, cfg, cands) if cfg["driver_saved"] else "main",
+            "saved": cfg["driver_saved"],
+            "active": drivers.observe_env(sub, ctx, cands),
+            "restart_needed": bool(globalmode.driver_restart_needed(f, cfg, sub))}
+
+
+def driver_choices(ctx: report.Context, appid: Optional[int] = None, launch_options: Optional[str] = None) -> Dict:
+    """The DriverPicker of the panel's contract: the three choices, the default for every game, and the game's own
+    (launch_options: Steam's current ones; None when Steam did not answer)."""
+    if launch_options is not None and not isinstance(launch_options, str):
+        raise ValueError("launch options must be a string")
+    pkg, cands = _driver_setup(ctx)
+    out = {"choices": drivers.options(ctx, cands, pkg), "defaults": _defaults(ctx, cands), "game": None}
+    if appid is None:
+        return out
+    if type(appid) is not int:
+        raise ValueError("Invalid Steam app ID")
+    g = report.installed(ctx, appid)
+    if not g["found"]:
+        raise WriteRefused(g["error"])
+    st = state.load_game(ctx.paths, appid)
+    a = drivers.analyze(launch_options, ctx, cands, st.get("driver"), (st.get("options") or {}).get("added"))
+    if a["owner"] in ("plugin", "steam"):
+        effective = a["pin"]
+    elif a["owner"] == "inherited":
+        effective = out["defaults"]["active"]
+    else:
+        effective = None
+    out["game"] = {"appid": appid, "selected": a["selected"], "owner": a["owner"], "effective": effective,
+                   "blocked": a["blocked"]}
+    return out
+
+
+@locked
+def set_game_driver(ctx: report.Context, appid: int, choice: str, launch_options: str, replace_manual: bool = False,
+                    running: bool = False) -> Dict:
+    """A game's own driver from its next start: VK_DRIVER_FILES=<ICD> before %command% in its launch options (no
+    launch wrapper), or "default" to take the game's choice out. Pending until confirm(), like the wrapper's edits.
+    A choice made in Steam by hand is replaced or removed only with replace_manual, for exactly this input."""
+    require_writes(ctx)
+    if type(appid) is not int:
+        raise ValueError("Invalid Steam app ID")
+    if choice not in drivers.GAME_CHOICES:
+        raise ValueError("unknown driver: %r" % (choice,))
+    if running:
+        raise WriteRefused("Close the game to change its driver.")
+    if not isinstance(launch_options, str):
+        raise WriteRefused("Steam did not answer")
+    g = report.installed(ctx, appid)
+    if not g["found"]:
+        raise WriteRefused(g.get("error") or "game not found")
+    st = state.load_game(ctx.paths, appid)
+    if state.pending_options(st):
+        raise WriteRefused("Launch options not confirmed. Retry first.")
+    e = _driver_edit(ctx, st, launch_options, choice, bool(replace_manual))
+    if e["changed"]:
+        st.update(name=g["name"], install_path=g["install_path"])
+        state.save_game(ctx.paths, st)
+    return {"options": e["options"], "changed": e["changed"]}
+
+
+def _driver_edit(ctx, st, current, choice, replace_manual):
+    """Plan the edit and keep it in st (not saved): the record's pending (or removing) string, the word written, and
+    for undo the string from before the plugin's first choice and a hand-written word it replaced."""
+    _pkg, cands = _driver_setup(ctx)
+    target = None
+    if choice != "default":
+        target = cands[choice]["icd"]
+        _resolve_driver(ctx, choice)
+    record = st.get("driver")
+    o = st.get("options") or {}
+    a = drivers.analyze(current, ctx, cands, record, o.get("added"))
+    try:
+        e = drivers.plan(current, a, choice, target, replace_manual)
+        if choice == "default" and e["changed"] and a["owner"] == "plugin" and not record.get("displaced"):
+            # the plugin's own choice out: the exact string from before it where Steam still has the plugin's
+            e["options"] = drivers.restore(current, record) if a["stock"] is None else \
+                (e["options"] if record.get("had_command", True) else drivers.strip_command(e["options"]))
+    except launchopts.EditError as err:
+        raise WriteRefused(str(err))
+    if not e["changed"]:
+        return e
+    if record and a["owner"] == "plugin":
+        rec = dict(record)
+    else:
+        rec = {"original": current, "applied": None, "had_command": e["had_command"], "displaced": e["displaced"]}
+    prev = {k: v for k, v in (record or {}).items() if k != "prev"} or None
+    rec.update(prev=prev, before=current, replace_manual=replace_manual)
+    if choice == "default":
+        rec.update(choice=None, token=None, pending=None, removing=e["options"], displaced=None)
+    else:
+        rec.update(choice=choice, token=e["token"], pending=e["options"], removing=None)
+    st["driver"] = rec
+    if e["stock"] and o.get("added"):
+        old, new = e["stock"]
+        o["added"] = [new if w == old else w for w in o["added"] if new or w != old]
+        st["options"] = o
+    return e
+
+
+def _confirm_driver(ctx, st, read_back):
+    d = st["driver"]
+    expected = d["pending"] if d.get("pending") is not None else d.get("removing")
+    ok = expected is not None and read_back == expected
+    if ok and d.get("pending") is not None:
+        st["driver"] = dict(d, applied=read_back, pending=None, prev=None, before=None, replace_manual=False)
+    elif ok:
+        st["driver"] = None
+    if ok:
+        state.save_game(ctx.paths, st)
+    return {"ok": ok, "expected": expected, "read_back": read_back}
+
+
+def _retry_driver(ctx, st, current):
+    """The driver edit again against Steam's fresh options: with the player's consent to replace a hand-written
+    choice only while Steam still has the string it was given for."""
+    d = st["driver"]
+    expected = d["pending"] if d.get("pending") is not None else d.get("removing")
+    if current == expected:
+        _confirm_driver(ctx, st, current)
+        return {"changed": False, "options": current}
+    choice = d.get("choice") if d.get("pending") is not None else "default"
+    replace = bool(d.get("replace_manual") and current == d.get("before"))
+    st["driver"] = d.get("prev")
+    try:
+        e = _driver_edit(ctx, st, current, choice, replace)
+    except WriteRefused:
+        st["driver"] = d
+        raise
+    if not e["changed"]:
+        # Steam picks that driver already: through the word the plugin meant to write, or another one
+        p = launchopts.parse(current)
+        written = choice != "default" and any(w.text == d.get("token") for w in p.words[:p.command or 0])
+        st["driver"] = dict(d, applied=current, pending=None, prev=None, before=None, replace_manual=False) \
+            if written else (d.get("prev") if choice != "default" else None)
+    state.save_game(ctx.paths, st)
+    return {"changed": e["changed"], "options": e["options"]}
+
+
+def set_default_driver(ctx: report.Context, choice: str, runner=None) -> Dict:
+    """The default driver for every game (Game Mode's session), from the next start of Game Mode, with XMX on or off.
+    Games with their own driver keep it."""
+    require_writes(ctx)
+    drv = _resolve_driver(ctx, choice)
+    kw = {"runner": runner} if runner else {}
+    try:
+        return globalmode.set_driver(globalmode.Files(ctx.paths), ctx.steam_root, _pkg_dir(ctx), drv, PY_MODULES,
+                                     system_icd=ctx.system_icd, sys_drm=ctx.sys_drm,
+                                     steam_env=session.steam_environ(ctx.proc), **kw)
+    except installer.SetupError as e:
+        raise WriteRefused(str(e))
 
 
 def _check_libraries(ctx, actions):

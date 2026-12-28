@@ -4,7 +4,8 @@ import glob
 import os
 from typing import Dict, Optional, Tuple
 
-VARS = ("VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_LAYER_PATH", "VK_LOADER_LAYERS_ENABLE", "MESA")
+VARS = ("VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_LAYER_PATH", "VK_LOADER_LAYERS_ENABLE", "MESA",
+        "DECKY_XESS_SESSION")
 
 
 def steam_environ(proc: str = "/proc", uid: Optional[int] = None) -> Optional[Dict[str, str]]:
