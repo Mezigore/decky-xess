@@ -214,7 +214,7 @@ def check_driver(f: Files, cfg: Dict, system_icd: str = driver.SYSTEM_ICD, runne
     Intel GPU. No layer, so no Mesa version or GPU list to match."""
     if os.path.exists(f.force_fail):
         return False, "check forced to fail (%s)" % f.force_fail, {}
-    pkg = cfg.get("pkg") or f.paths.pkg_dir()
+    pkg = cfg.get("pkg") or package.installed_dir(f.paths)
     _driver_files(f, cfg, pkg)
     icd = intel_icds(f, cfg, pkg, system_icd)[0]
     info = driver.read_icd(icd)
@@ -648,7 +648,7 @@ def status(f: Files, steam_env: Optional[Dict[str, str]]) -> Dict:
     active = bool(steam_env and LAYER in steam_env.get("VK_LOADER_LAYERS_ENABLE", ""))
     restart = cfg["enabled"] != active
     if active and cfg["enabled"]:
-        want = session_vars(f, cfg, cfg["pkg"] or f.paths.pkg_dir())
+        want = session_vars(f, cfg, cfg["pkg"] or package.installed_dir(f.paths))
         restart = steam_env.get("VK_ADD_LAYER_PATH") != want["VK_ADD_LAYER_PATH"]
     drv = bool(driver_restart_needed(f, cfg, steam_env))
     return {"config": cfg, "check": st, "active": active,
@@ -660,7 +660,7 @@ def wanted_driver_files(f: Files, cfg: Dict) -> Optional[str]:
     """The VK_DRIVER_FILES the plugin's session environment gives Game Mode with this configuration."""
     if not (cfg["enabled"] or driver_only(cfg)):
         return None
-    return driver_vars(f, cfg, cfg["pkg"] or f.paths.pkg_dir()).get("VK_DRIVER_FILES")
+    return driver_vars(f, cfg, cfg["pkg"] or package.installed_dir(f.paths)).get("VK_DRIVER_FILES")
 
 
 def driver_restart_needed(f: Files, cfg: Dict, steam_env: Optional[Dict[str, str]]) -> Optional[bool]:

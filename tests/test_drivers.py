@@ -85,6 +85,21 @@ def test_missing_choices(d, tree):
         games.set_game_driver(d["ctx"], 1091500, "stable", "")
 
 
+def test_stable_needs_the_pinned_release(d, tree):
+    import shutil
+    shutil.rmtree(d["pkg"])
+    old = tree.package(d["ctx"].paths.pkg_root, top="xess-xmx-linux-20261219")
+    lib = os.path.join(old, "lib", "mesa-stock-26.3.2", "libvulkan_intel.so")
+    os.makedirs(os.path.dirname(lib))
+    with open(lib, "wb") as f:
+        f.write(elf_header() + b"\0Mesa 26.3.2\0")
+    o = by_id(games.driver_choices(d["ctx"]))
+    # the older release keeps working, but its 26.3.2 build is not offered as Stable 26.3.3
+    assert o["stable"]["available"] is False
+    assert o["stable"]["reason"] == "Not in xess-xmx-linux 20261219: update to 20261226"
+    assert o["system"]["xmx"] is True and o["main"]["xmx"] is True
+
+
 def test_unsupported_and_unknown(d, tree):
     tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 25.3.1")
     o = by_id(games.driver_choices(d["ctx"]))

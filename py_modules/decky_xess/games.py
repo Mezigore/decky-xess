@@ -6,13 +6,15 @@ changes them has two steps: the functions here do the file work, keep what they 
 return the new string; the frontend writes it, reads it back and passes that to confirm(). Every write here needs
 that the read-only mode (Advanced, off by default) is off."""
 
+import glob
 import os
 import re
+import shutil
 from contextlib import contextmanager
 from typing import Dict, List, Optional
 
 from . import driver, drivers, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, package, report, \
-    session, state, steam
+    session, shims, state, steam
 from .sysutil import atomic_write, locked, run, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +30,8 @@ def require_writes(ctx: report.Context) -> None:
         raise WriteRefused("read-only mode is on (Advanced): the plugin changes nothing")
 
 
-def _refresh_confs(ctx, configs):
+def _refresh_confs(ctx, configs, pkg=None):
+    """pkg: the package every file names from now on (an update), else the one each names."""
     installs = None
     changed = 0
     for appid, conf in configs.items():
@@ -44,15 +47,20 @@ def _refresh_confs(ctx, configs):
         required = (st.get("options") or {}).get("removing") is None
         if "REQUIRE_XMX" in conf:
             required = conf["REQUIRE_XMX"] == "1"
-        changed += state.write_conf(ctx.paths, appid, s, conf.get("PKG") or _pkg_dir(ctx), require_xmx=required)
+        changed += state.write_conf(ctx.paths, appid, s, pkg or conf.get("PKG") or _pkg_dir(ctx), require_xmx=required)
     return changed
+
+
+def _game_confs(paths):
+    return {i: state.read_conf(state.conf_path(paths, i)) for i in state.game_ids(paths)
+            if os.path.isfile(state.conf_path(paths, i)) and os.path.isfile(state.game_path(paths, i))}
 
 
 def refresh_runtime(ctx: report.Context, runner=run) -> Dict:
     """Bring installed launch helpers up to date without enabling anything or changing Steam settings."""
     paths = ctx.paths
     f = globalmode.Files(paths)
-    changed = {"cli_and_lib": False, "wrapper": False, "units": 0, "hooks": 0, "confs": 0}
+    changed = {"cli_and_lib": False, "wrapper": False, "units": 0, "hooks": 0, "confs": 0, "pruned": []}
     if not os.path.isdir(paths.base):
         return changed
     if state.load_plugin_settings(paths)["read_only"]:
@@ -61,8 +69,7 @@ def refresh_runtime(ctx: report.Context, runner=run) -> Dict:
         with state_lock(paths):
             if state.load_plugin_settings(paths)["read_only"]:
                 return {"skipped": "read-only mode"}
-            configs = {i: state.read_conf(state.conf_path(paths, i)) for i in state.game_ids(paths)
-                       if os.path.isfile(state.conf_path(paths, i)) and os.path.isfile(state.game_path(paths, i))}
+            configs = _game_confs(paths)
             wrapper = os.path.isfile(paths.wrapper)
             # Older per-game installs could have injection without a CLI. Upgrade that runtime as a pair:
             # the new wrapper must never be published before its anti-cheat command is available.
@@ -80,6 +87,7 @@ def refresh_runtime(ctx: report.Context, runner=run) -> Dict:
                                        for a in m.actions if a["kind"] == "hook")
             changed["confs"] = _refresh_confs(ctx, configs)
             drivers.write_stable_icd(paths, paths.pkg_dir())
+            changed["pruned"] = prune_packages(ctx)
     finally:
         # A later hook or config failure must not leave already updated units waiting for another change.
         if changed["units"]:
@@ -198,7 +206,7 @@ def _file_changes(ctx, appid):
 
 
 def _pkg_dir(ctx: report.Context) -> str:
-    return ctx.paths.pkg_dir()
+    return package.installed_dir(ctx.paths)
 
 
 def _global_enabled(ctx: report.Context) -> bool:
@@ -665,6 +673,8 @@ def global_status(ctx: report.Context) -> Dict:
     st = globalmode.status(f, session.steam_environ(ctx.proc))
     pkg = _pkg_dir(ctx)
     st["package"] = report.package.state(pkg)
+    st["package"].update(pinned=package.PACKAGE["version"],
+                         outdated=bool(st["package"]["present"] and st["package"]["version"] != package.PACKAGE["version"]))
     st["choices"] = globalmode.driver_choices(ctx.home, pkg if st["package"]["present"] else None, ctx.system_icd)
     st["defaults"] = _defaults(ctx, drivers.candidates(ctx, pkg))
     st["tools"] = optiscaler.tools_state(ctx.paths)
@@ -699,9 +709,99 @@ def _needs_options(ctx, st):
     return bool(_needs_wrapper(ctx, st) or st.get("driver"))
 
 
-def setup_package(ctx: report.Context, wrapper_src: str, **kw) -> Dict:
+def setup_package(ctx: report.Context, wrapper_src: str, runner=None, **kw) -> Dict:
+    """The pinned release, also over an older one: unpacked into a folder of its own, then everything that names the
+    older one moves to it (switch_package); the older one goes once nothing uses it (prune_packages)."""
     require_writes(ctx)
-    return installer.setup_package(ctx.paths, wrapper_src, **kw)
+    if runner:
+        kw["runner"] = runner
+    res = installer.setup_package(ctx.paths, wrapper_src, **kw)
+    res["switch"] = switch_package(ctx, res["dir"], runner or run)
+    with state_lock(ctx.paths):
+        res["pruned"] = prune_packages(ctx)
+    return res
+
+
+def switch_package(ctx: report.Context, new: str, runner=run) -> Dict:
+    """Global mode, shims and hooks in Steam's folders, and the launch wrapper's files to the package new. With XMX on
+    (or a default driver of the package's) the session's check must pass with it first; else nothing moves."""
+    f = globalmode.Files(ctx.paths)
+    real = os.path.realpath(new)
+    with state_lock(ctx.paths):
+        drivers.write_stable_icd(ctx.paths, new)
+        cfg = globalmode.load_config(f)
+    target = dict(cfg)
+    notes = []
+    if cfg["pkg"] and os.path.realpath(cfg["pkg"]) != real:
+        target["pkg"] = new
+    kind, build = cfg["driver"]["kind"], cfg["driver"].get("icd")
+    if kind == "package" and not os.path.isfile(os.path.join(new, "lib", "mesa-%s" % build, "libvulkan_intel.so")):
+        # perf and the older stock builds are gone from the package: its stable build replaces them, as the
+        # package's own install.sh does
+        target["driver"] = {"kind": "stable", "icd": None}
+        notes.append("default driver: xess-xmx-linux's %s is not in %s; its stable build %s replaces it"
+                     % (build, os.path.basename(new), package.PACKAGE["stable"]))
+    if target != cfg:
+        ok, reason = True, ""
+        if cfg["enabled"]:
+            ok, reason, _v = globalmode.check(f, target, ctx.system_icd, ctx.sys_drm, runner)
+        elif globalmode.driver_only(target):
+            ok, reason, _v = globalmode.check_driver(f, target, ctx.system_icd, runner)
+        if not ok:
+            return {"ok": False, "kept": cfg["pkg"], "notes": notes,
+                    "error": "Game Mode keeps %s: %s" % (os.path.basename(cfg["pkg"] or "?"), reason)}
+    with state_lock(ctx.paths):
+        if globalmode.load_config(f) != cfg:
+            raise WriteRefused("The XMX settings changed meanwhile; set up xess-xmx-linux again")
+        olds = [d for d in package.installed(ctx.paths) if os.path.realpath(d) != real]
+        notes += installer.move_to_package(installer.Manifest(ctx.paths.manifest), olds, new)
+        moved = _refresh_confs(ctx, {i: c for i, c in _game_confs(ctx.paths).items()
+                                     if c.get("PKG") and os.path.realpath(c["PKG"]) != real}, new)
+        if moved:
+            notes.append("launch wrapper settings of %d games moved to %s" % (moved, os.path.basename(new)))
+        if target != cfg:
+            globalmode.save_config(f, target)
+            if target["enabled"] or globalmode.driver_only(target):
+                globalmode._run_check(f, ctx.system_icd, ctx.sys_drm, runner)
+    return {"ok": True, "to": new, "notes": notes}
+
+
+def prune_packages(ctx: report.Context) -> List[str]:
+    """Older releases nothing names or runs any more, and their downloads, once the pinned one is in use. A
+    release still in Steam's environment or open in a game (also through the stable driver's ICD) stays."""
+    paths = ctx.paths
+    current = os.path.realpath(_pkg_dir(ctx))
+    if current != os.path.realpath(paths.pkg_dir()):
+        return []
+    f = globalmode.Files(paths)
+    refs = {current}
+    cfg = globalmode.load_config(f)
+    if cfg["pkg"]:
+        refs.add(os.path.realpath(cfg["pkg"]))
+    refs.update(os.path.realpath(c["PKG"]) for c in _game_confs(paths).values() if c.get("PKG"))
+    for a in installer.Manifest(paths.manifest).actions:
+        if a["kind"] == "hook":
+            owner = shims.hook_package(a["path"])
+            if owner:
+                refs.add(os.path.realpath(owner))
+    log = []
+    for d in package.installed(paths):
+        if os.path.realpath(d) in refs or session.in_use(d, ctx.proc):
+            continue
+        shutil.rmtree(d)
+        log.append("removed " + d)
+        for icd in glob.glob(os.path.join(f.run, "intel_icd.*.json")):
+            lib = driver.read_icd(icd)["library"] or ""
+            if os.path.realpath(lib).startswith(os.path.realpath(d) + os.sep):
+                os.unlink(icd)
+                log.append("removed " + icd)
+    if not package.installed(paths)[:-1]:
+        keep = os.path.basename(package.PACKAGE["url"])
+        for p in glob.glob(os.path.join(paths.downloads, "xess-xmx-linux-*.zip*")):
+            if os.path.basename(p) != keep:
+                os.unlink(p)
+                log.append("removed " + p)
+    return log
 
 
 @locked

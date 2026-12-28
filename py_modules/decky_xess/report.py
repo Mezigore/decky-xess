@@ -58,7 +58,7 @@ def list_games(ctx: Context) -> List[Dict]:
 def resolve_package(ctx: Context, launch_options: str) -> Dict:
     """The package the panel describes: the plugin's own, else the one the launch options run, else one in the
     home folder."""
-    own = ctx.paths.pkg_dir()
+    own = package.installed_dir(ctx.paths)
     if os.path.isfile(os.path.join(own, "xmx-stock.sh")):
         return {"dir": own, "managed": True}
     script = launchopts.find_xmx_script(launch_options)

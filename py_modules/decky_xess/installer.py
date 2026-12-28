@@ -17,9 +17,9 @@ import urllib.request
 import zipfile
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import shims, steam
+from . import package, shims, steam
 from .package import FAUX_MARK, PACKAGE, Paths, state as package_state
-from .sysutil import atomic_write, run, sha256_file, write_if_changed
+from .sysutil import atomic_write, file_contains, run, sha256_file, write_if_changed
 
 Runner = Callable[..., Tuple[int, str]]
 Fetcher = Callable[[str, str, int], None]
@@ -190,19 +190,92 @@ def install_wrapper(src: str, paths: Paths) -> bool:
         return write_if_changed(paths.wrapper, f.read(), 0o755, check_mode=True)
 
 
+# (folder, the package's script that fetches it, a file that shows it is complete)
+COMPONENTS = (("igc", "tools/get-igc.sh", None), ("xess", "tools/get-xess.sh", "xess/VERSION"),
+              ("ffx", "tools/get-ffx.sh", "ffx/amd_fidelityfx_loader_dx12.dll"))
+
+
+def _component_ready(pkg: str, folder: str, mark: Optional[str]) -> bool:
+    if mark:
+        return os.path.isfile(os.path.join(pkg, mark))
+    return package_state(pkg)["compiler"]
+
+
+def _link_or_copy(src: str, dst: str) -> None:
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def reuse_components(pkg: str, others: List[str]) -> List[str]:
+    """The compiler, the XeSS SDK and AMD's loader of an older release, when the new one's script would fetch the very
+    same (the script is the same file): linked into the new folder, nothing downloaded again."""
+    notes = []
+    for folder, script, mark in COMPONENTS:
+        dest = os.path.join(pkg, folder)
+        if os.path.lexists(dest) or not os.path.isfile(os.path.join(pkg, script)):
+            continue
+        for old in reversed(others):
+            src = os.path.join(old, folder)
+            if not os.path.isdir(src) or not _component_ready(old, folder, mark) or \
+                    not os.path.isfile(os.path.join(old, script)) or \
+                    sha256_file(os.path.join(old, script)) != sha256_file(os.path.join(pkg, script)):
+                continue
+            if any(os.path.isabs(os.readlink(os.path.join(r, n)))
+                   for r, ds, fs in os.walk(src) for n in ds + fs if os.path.islink(os.path.join(r, n))):
+                continue   # a link out of the old folder would break when it goes
+            tmp = dest + ".decky-xess-new"
+            shutil.rmtree(tmp, ignore_errors=True)
+            try:
+                shutil.copytree(src, tmp, symlinks=True, copy_function=_link_or_copy)
+                os.replace(tmp, dest)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            notes.append("%s from %s" % (folder, os.path.basename(old)))
+            break
+    return notes
+
+
+SPIRV = ("libSPIRV-Tools.so", "libSPIRV-Tools-shared.so")
+
+
+def prepare_drivers(pkg: str, lib_dirs=("/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib")) -> List[str]:
+    """lib/deps/libSPIRV-Tools.so, which the package's drivers need (RUNPATH $ORIGIN/../deps) where Steam's runtime
+    has none: the system's, else the archive's own build in lib/bundled (what the package's session-check.sh does)."""
+    lib = os.path.join(pkg, "lib")
+    dest = os.path.join(lib, "deps", "libSPIRV-Tools.so")
+    if not os.path.isdir(lib) or os.path.isfile(dest):
+        return []
+    for src in [os.path.join(d, n) for d in lib_dirs for n in SPIRV] + [os.path.join(lib, "bundled", SPIRV[0])]:
+        if os.path.isfile(src):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            tmp = dest + ".decky-xess-new"
+            shutil.copyfile(src, tmp)
+            os.chmod(tmp, 0o755)
+            os.replace(tmp, dest)
+            return ["lib/deps/libSPIRV-Tools.so from " + src]
+    return []
+
+
 def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None,
-                  runner: Runner = run, progress=None) -> Dict:
+                  runner: Runner = run, progress=None, lib_dirs=None) -> Dict:
+    """The pinned release in a folder of its own (an older one stays where it is: games and Game Mode use it until
+    they are moved over, see games.switch_package)."""
     archive = download(spec, paths.downloads, fetch,
                        lambda done, total: progress and progress("Downloading xess-xmx-linux", done, total))
     if progress:
         progress("Unpacking xess-xmx-linux")
     pkg = unpack(archive, spec, paths.pkg_root)
+    others = [d for d in package.installed(paths) if os.path.realpath(d) != os.path.realpath(pkg)]
+    reused = reuse_components(pkg, others)
     fetched = fetch_components(pkg, runner, progress)
+    prepared = prepare_drivers(pkg, **({"lib_dirs": lib_dirs} if lib_dirs is not None else {}))
     install_wrapper(wrapper_src, paths)
     st = package_state(pkg)
     if not st["ready"]:
         raise SetupError("package incomplete: missing %s" % ", ".join(st["missing"] or ["compiler or SDK"]))
-    return {"dir": pkg, "fetched": fetched, "state": st}
+    return {"dir": pkg, "fetched": fetched, "reused": reused, "prepared": prepared, "state": st}
 
 
 # --- the manifest of changes in Steam's folders ----------------------------------------------------------------
@@ -367,6 +440,50 @@ def refresh_hook(action: Dict, pkg_dir: str, m: Manifest) -> bool:
         return False
     m.add(dict(action, sha256=sha256_file(u)))
     return True
+
+
+def move_to_package(m: Manifest, olds: List[str], new: str) -> List[str]:
+    """After an update: the shims and ControlLib.dll the plugin put into Protons and prefixes become the new
+    release's, and its Proton hooks run the new release's proton-hook.py. Only files still as the plugin wrote them
+    (from one of olds, the older releases): a file changed since stays, as does a game folder's copy."""
+    files = {"igdext64.dll": (os.path.join(new, "igdext64.dll"), shims.is_shim),
+             "controllib.dll": (os.path.join(new, "ControlLib.dll"),
+                                lambda p: file_contains(p, package.CONTROLLIB_MARK))}
+    known = {}
+    for old in olds:
+        for name, (src, _) in files.items():
+            p = os.path.join(old, os.path.basename(src))
+            if os.path.isfile(p):
+                known.setdefault(name, set()).add(sha256_file(p))
+    real_olds = {os.path.realpath(o) for o in olds}
+    notes = []
+    moved = 0
+    for a in m.actions:
+        path = a["path"]
+        if a["scope"].startswith("inject:") or os.path.islink(path) or not _same(path, a.get("sha256")):
+            continue
+        name = os.path.basename(path).lower()
+        if a["kind"] in ("replace", "create") and name in files:
+            src, looks = files[name]
+            if not os.path.isfile(src) or a["sha256"] == sha256_file(src):
+                continue
+            # a copy of an older release's file (when that release is gone: one that looks like the package's)
+            from_old = a["sha256"] in known[name] if known.get(name) else looks(path)
+            if not from_old:
+                continue
+            _put(src, path)
+            a.update(sha256=sha256_file(path), time=time.time())
+            moved += 1
+        elif a["kind"] == "hook":
+            owner = shims.hook_package(path)
+            if owner and os.path.realpath(owner) in real_olds:
+                atomic_write(path, hook_text(new))
+                a.update(sha256=sha256_file(path), time=time.time())
+                moved += 1
+    if moved:
+        m.save()
+        notes.append("%d shims and hooks in Steam's folders moved to %s" % (moved, os.path.basename(new)))
+    return notes
 
 
 def shim_proton(proton_dir: str, pkg_dir: str, m: Manifest, scope: Optional[str] = None) -> List[str]:

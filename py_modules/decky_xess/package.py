@@ -5,17 +5,18 @@ import os
 import re
 from typing import Dict, List, Optional
 
-# The one release the plugin installs: the archive's digest is the one GitHub lists for the asset (checked
-# 2026-12-20). Its tools/get-igc.sh and tools/get-xess.sh pin their own downloads (Intel's IGC and ocloc
-# packages, the XeSS SDK) by sha256. stable: the package's Mesa build without the XMX patches that goes with the
-# layer, from release 20261226 on (lib/mesa-stock-26.3.3/); this release has none of that name.
+# The one release the plugin installs: the archive's digest is the one GitHub lists for the asset and the one of
+# a download (both checked 2026-12-28). Its tools/get-igc.sh, tools/get-xess.sh and tools/get-ffx.sh pin their own
+# downloads (Intel's IGC and ocloc packages, the XeSS SDK, AMD's FidelityFX loader) by sha256; they are the same
+# files as in 20261219. stable: the archive's Mesa build without the XMX patches (lib/mesa-stock-26.3.3/), the one
+# that goes with the layer; its other two builds (lib/mesa-26.3.3/, lib/mesa-26.1.2/) are patched.
 PACKAGE = {
     "name": "xess-xmx-linux",
-    "version": "20261219",
-    "url": "https://github.com/HHHHanasak1/xess-xmx-linux/releases/download/20261219/xess-xmx-linux-20261219.zip",
-    "sha256": "e450271fddb1181424d4a488d2e698586378e2d2373878818944bda06a8439de",
-    "size": 33885355,
-    "top": "xess-xmx-linux-20261219",
+    "version": "20261226",
+    "url": "https://github.com/HHHHanasak1/xess-xmx-linux/releases/download/20261226/xess-xmx-linux-20261226.zip",
+    "sha256": "3bf1542ae4f271536f8a7ff3cc0c4b118d7c4bef3ca228fd0f1cb65c61f58ed0",
+    "size": 25856941,
+    "top": "xess-xmx-linux-20261226",
     "stable": "stock-26.3.3",
 }
 
@@ -92,6 +93,27 @@ def state(pkg_dir: Optional[str]) -> Dict:
     m = re.search(r"xess-xmx-linux-(\d+)", os.path.basename(os.path.normpath(pkg_dir)))
     return {"dir": pkg_dir, "present": present, "ready": present and not missing and compiler and bool(sdk),
             "missing": missing, "compiler": compiler, "xess_sdk": sdk, "version": m.group(1) if m else None}
+
+
+def _release(pkg_dir: str) -> str:
+    m = re.search(r"xess-xmx-linux-(\d+)$", os.path.basename(os.path.normpath(pkg_dir)))
+    return m.group(1) if m else ""
+
+
+def installed(paths: Paths) -> List[str]:
+    """The plugin's own unpacked releases, oldest first (an older one stays until nothing uses it any more)."""
+    found = [os.path.dirname(p) for p in glob.glob(os.path.join(paths.pkg_root, "xess-xmx-linux-*", "xmx-stock.sh"))]
+    return sorted((d for d in found if _release(d)), key=_release)
+
+
+def installed_dir(paths: Paths, spec: Dict = PACKAGE) -> str:
+    """The plugin's package in use: the pinned release once it is unpacked, else the newest older one (which keeps
+    working until the panel updates it), else where the pinned one goes."""
+    pinned = paths.pkg_dir(spec)
+    if os.path.isfile(os.path.join(pinned, "xmx-stock.sh")):
+        return pinned
+    found = installed(paths)
+    return found[-1] if found else pinned
 
 
 def find_packages(home: str) -> List[str]:

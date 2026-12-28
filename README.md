@@ -99,9 +99,12 @@ sha256 and checked before use; everything it changes in Steam's folders is liste
 `~/.local/share/decky-xess/installed.json` and undone file by file (a file goes back only when it is
 still the one the plugin wrote; if a replaced file changed, its backup stays too).
 
-1. **Set up xess-xmx-linux**: release 20261219 (33,885,355 bytes, sha256 `e450271f…a8439de`) into
+1. **Set up xess-xmx-linux**: release 20261226 (25,856,941 bytes, sha256 `3bf1542a…1f58ed0`) into
    `~/.local/share/decky-xess/pkg/`; its `tools/get-igc.sh` and `tools/get-xess.sh` fetch Intel's
-   graphics compiler and XeSS SDK 3.0.2, checked by sha256 in those scripts.
+   graphics compiler and XeSS SDK 3.0.2, checked by sha256 in those scripts. Over an older release
+   it goes into a folder of its own and takes the compiler and SDK from the older one when its
+   scripts are the same; after the session check passes with it, the shims, hooks and launch
+   wrapper settings move to it, and the older folder goes once nothing uses it any more.
 2. **Set up OptiScaler**: OptiScaler 0.9.5 (`Optiscaler_0.9.5-final.20261116.7z`, sha256
    `77e3ed76…6761662`, unpacked with the system's `7z`) and OptiPatcher v0.42 (`OptiPatcher_v0.42.asi`,
    sha256 `2a6e033a…ade75f1b`) into `~/.local/share/decky-xess/tools/`.
@@ -220,8 +223,8 @@ you pick another.
   game's launch options, else the same variables in Steam's environment, else the system's
   `/usr/share/vulkan/icd.d/intel_icd.x86_64.json`. The Mesa version comes from the strings of the
   library that ICD names; the GPU's PCI ID from `/sys/class/drm/card*/device/device`.
-- Support: xess-xmx-linux release 20261219 has layer tables for Mesa 26.1, 26.3 and 27.0 and serves
-  the GPU IDs in its `layer/gpu-ids.txt` (read from the installed package).
+- Support: xess-xmx-linux releases 20261219 and 20261226 have layer tables for Mesa 26.1, 26.3 and
+  27.0 and serve the GPU IDs in their `layer/gpu-ids.txt` (read from the installed package).
 - Library versions come from each DLL's version resource (`VS_FIXEDFILEINFO`).
 - After a run: `drive_c/igdext_kernels/anv_canary` and `compile_failed.txt` in the prefix,
   `~/.cache/xess-xmx/hook-<appid>.log`, and xess-xmx-linux's `xess-xmx: xmx-stock:` lines in the

@@ -140,7 +140,7 @@ def test_gpu_ids_and_package_state(tree):
     ids = package.read_gpu_ids(os.path.join(pkg, "layer", "gpu-ids.txt"))
     assert ids == {0xB082: "xe3", 0x64A0: "xe2"}
     st = package.state(pkg)
-    assert st["ready"] and st["version"] == "20261219" and st["xess_sdk"] == "v3.0.2" and st["missing"] == []
+    assert st["ready"] and st["version"] == "20261226" and st["xess_sdk"] == "v3.0.2" and st["missing"] == []
     os.unlink(os.path.join(pkg, "layer", "libVkLayer_xess_xmx.so"))
     st = package.state(pkg)
     assert not st["ready"] and st["missing"] == ["layer/libVkLayer_xess_xmx.so"]

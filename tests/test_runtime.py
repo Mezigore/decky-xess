@@ -71,7 +71,8 @@ def test_refresh_old_runtime_in_order_then_no_writes(older, tree, monkeypatch):
 
     monkeypatch.setattr(installer, "install_wrapper", publish_wrapper)
     changes = games.refresh_runtime(ctx, reload)
-    assert changes == {"cli_and_lib": True, "wrapper": True, "units": 1, "hooks": 1, "confs": 1}
+    assert changes == {"cli_and_lib": True, "wrapper": True, "units": 1, "hooks": 1, "confs": 1,
+                       "pruned": []}
     assert events == ["wrapper", ["systemctl", "--user", "daemon-reload"]]
     assert Path(paths.wrapper).read_bytes() == Path(games.WRAPPER_SRC).read_bytes()
     assert os.access(paths.wrapper, os.X_OK) and "reshim 90" in Path(f.service_unit).read_text()

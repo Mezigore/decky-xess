@@ -35,6 +35,34 @@ def steam_environ(proc: str = "/proc", uid: Optional[int] = None) -> Optional[Di
     return None
 
 
+def in_use(folder: str, proc: str = "/proc", uid: Optional[int] = None) -> bool:
+    """Whether a process of the user's has a file of folder open or mapped, or names it in its environment or
+    command line (Steam's session environment, a game's layer or driver). True when /proc cannot be read."""
+    uid = os.getuid() if uid is None else uid
+    # both spellings: on Bazzite /home is a link to /var/home
+    needles = {os.path.abspath(folder).encode() + b"/", os.path.realpath(folder).encode() + b"/"}
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except OSError:
+        return True
+    for pid in pids:
+        d = os.path.join(proc, pid)
+        try:
+            if os.stat(d).st_uid != uid:
+                continue
+        except OSError:
+            continue
+        for name in ("environ", "cmdline", "maps"):
+            try:
+                with open(os.path.join(d, name), "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if any(n in data for n in needles):
+                return True
+    return False
+
+
 def environment_d(home: str) -> Dict[str, str]:
     env: Dict[str, str] = {}
     for path in sorted(glob.glob(os.path.join(home, ".config", "environment.d", "*.conf"))):

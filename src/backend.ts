@@ -278,7 +278,11 @@ export interface GlobalStatus extends GlobalState, Result {
   choices: DriverChoice[];
   defaults: Defaults;
   tools: Tools;
-  package: { present: boolean; ready: boolean; version: string | null; dir: string | null };
+  package: {
+    present: boolean; ready: boolean; version: string | null; dir: string | null;
+    /** the release the plugin installs; outdated: an older one is in use */
+    pinned: string; outdated: boolean;
+  };
 }
 
 export type ReadResult<T> = T | { error: string };

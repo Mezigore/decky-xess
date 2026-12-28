@@ -560,7 +560,7 @@ test("the first global confirmation precedes downloads, even when canceled", asy
     setupPackage: async () => { calls.push("download"); return {}; },
     globalEnable: async () => { calls.push("enable"); return { ok: true }; },
   }, {}, async (_, message) => {
-    assert.match(message, /34 MB.*35 MB.*77 MB.*shared Proton.*Remove everything.*Restart Game Mode/);
+    assert.match(message, /26 MB.*35 MB.*77 MB.*shared Proton.*Remove everything.*Restart Game Mode/);
     calls.push("ask");
     return allowed;
   }, idle);
