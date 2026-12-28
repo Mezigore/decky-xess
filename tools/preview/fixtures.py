@@ -7,6 +7,7 @@ a made-up Steam folder (tests/conftest.py's tree plus the games below). Paths ar
 
 Only the clock is not real: run times are fixed so that the file does not change between runs."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from conftest import make_tree  # noqa: E402
 from pe_builder import write_pe  # noqa: E402
-from decky_xess import games, globalmode, installer, optiscaler, report, runs, shims, state, verify  # noqa: E402
+from decky_xess import games, globalmode, installer, inventory, optiscaler, report, runs, shims, state, verify  # noqa: E402
 from decky_xess.package import SHIM_MARK  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures.json")
@@ -216,6 +217,36 @@ def ran(ctx, tree, appid, log=None, text="[info] FSR inputs ready\n[info] Creati
     return result
 
 
+def installed(ctx, tree, pkg, alone_options):
+    """Installed: Game Mode still on the older release 20261219 (an update to the pinned one), its XeSS SDK without
+    libxell.dll (Repair), AMD's loader not fetched (not needed), Alone in the Dark's files without the bridge its
+    DirectX 11 run needs and Proton Experimental in place of Steam's default."""
+    for rel in ("igc/igc/local/lib/libigc.so.2.10.10", "xess/libxess_dx11.dll", "xess/libxess_fg.dll",
+                "tools/get-igc.sh", "tools/get-xess.sh", "tools/get-ffx.sh"):
+        os.makedirs(os.path.dirname(os.path.join(pkg, rel)), exist_ok=True)
+        with open(os.path.join(pkg, rel), "w") as fh:
+            fh.write("stand-in\n")
+    write_pe(os.path.join(pkg, "xess", "libxess.dll"), "2.0.2.68")
+    shutil.rmtree(os.path.join(pkg, "ffx"))
+    os.rename(pkg, os.path.join(os.path.dirname(pkg), "xess-xmx-linux-20261219"))
+    os.makedirs(ctx.paths.downloads, exist_ok=True)
+    with open(os.path.join(ctx.paths.downloads, os.path.basename(optiscaler.OPTISCALER["url"])), "w") as fh:
+        fh.write("stand-in\n")
+    # the stand-in OptiPatcher is the pinned file
+    with open(optiscaler.tool_dirs(ctx.paths)["optipatcher"], "rb") as fh:
+        optiscaler.OPTIPATCHER = dict(optiscaler.OPTIPATCHER, sha256=hashlib.sha256(fh.read()).hexdigest())
+    f = globalmode.Files(ctx.paths)
+    for unit in (f.path_unit, f.service_unit):
+        with open(unit, "w") as fh:
+            fh.write("[Unit]\n")
+    games.remember_compat(ctx, 1310410, "", "proton_experimental")
+    out = {"all": inventory.overview(ctx),
+           "alone": inventory.overview(ctx, 1310410, alone_options, "proton_experimental")}
+    for inv in out.values():
+        inv["checked_at"] = AITD_END + 300
+    return out
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="decky-xess-fixtures-")
     try:
@@ -362,6 +393,7 @@ def build(tmp):
     # driverChoices: for all games, and for Alone in the Dark with the system's driver typed into Steam by hand
     out["drivers"]["all"] = games.driver_choices(ctx)
     out["drivers"]["alone-system"] = games.driver_choices(ctx, 1310410, "VK_DRIVER_FILES=%s %s" % (sysicd, wrapper))
+    out["inventory"] = installed(ctx, tree, pkg, alone_options)
 
     text = json.dumps(out)
     for real, shown in ((tree.home, "/home/deck"), (tree.sdcard, "/run/media/deck/sdcard"), (tree.root, "")):

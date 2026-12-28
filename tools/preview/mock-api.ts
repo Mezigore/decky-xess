@@ -109,7 +109,19 @@ export function handlers(s: Scenario) {
     forget_uninstalled: (appid: number) => ({ appid, done: true, log: [], options_reset: null, compat_reset: null }),
     dependents: () => [],
     remove_everything_plan: () => ({ steps: [] }),
-    remove_everything_finish: () => ({ ok: true, left: [], log: [] }),
+    remove_everything_finish: () => ({ ok: true, left: [], log: [], kept: [] }),
+    // Installed (fixtures.py's installed()): the package's update, the XeSS SDK to repair, AMD's loader not needed,
+    // Alone in the Dark's files without the bridge its DirectX 11 run needs
+    installed_overview: (appid: number | null) => {
+      const inventory = fixtures.inventory;
+      if (appid === inventory.alone.game.appid) return clone(inventory.alone);
+      const none = { before: '', now: '', pending: null, state: 'unchanged', changes: [] };
+      return { ...clone(inventory.all), game: appid === null || appid === undefined ? null
+        : { appid, files: [], options: none, proton: none, remove_blocked: 'No changes to remove.' } };
+    },
+    repair_component: () => ({ applies: 'now', left: [], affected: [] }),
+    remove_component: () => ({ applies: 'now', left: [], affected: [] }),
+    repair_proton: () => ({ applies: 'next_launch', left: [], affected: ['Proton Experimental'] }),
   } as Record<string, (...args: any[]) => unknown>;
 }
 

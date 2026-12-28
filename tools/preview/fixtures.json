@@ -1097,6 +1097,355 @@
    }
   }
  },
+ "inventory": {
+  "all": {
+   "cached_bytes": 9,
+   "checked_at": 1798478880.0,
+   "components": [
+    {
+     "bytes": 187,
+     "detail": "Update available: 20261226\nStable build: Mesa 26.3.3",
+     "id": "package",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "removal": {
+      "blocked": "Used by Game Mode, Hogwarts Legacy and 4 more",
+      "unit": "package"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": "20261226",
+     "version": "20261219"
+    },
+    {
+     "bytes": 19,
+     "detail": null,
+     "id": "igc",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/igc",
+     "removal": null,
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "IGC 2.10.10 \u00b7 ocloc 25.18.1"
+    },
+    {
+     "bytes": 1561,
+     "detail": "Missing: xess/libxell.dll\nXeSS runtime 2.0.2.68",
+     "id": "sdk",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/xess",
+     "removal": null,
+     "repair": true,
+     "state": "incomplete",
+     "update": null,
+     "version": "3.0.2"
+    },
+    {
+     "bytes": 1572,
+     "detail": "Bundled XeSS 2.0.2.68",
+     "id": "optiscaler",
+     "path": "~/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "removal": {
+      "blocked": "Used by Hogwarts Legacy, A Plague Tale: Requiem and 2 more",
+      "unit": "optiscaler"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "0.9.5"
+    },
+    {
+     "bytes": 9,
+     "detail": null,
+     "id": "optipatcher",
+     "path": "~/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "removal": {
+      "blocked": null,
+      "unit": "optipatcher"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "v0.42"
+    },
+    {
+     "bytes": 9,
+     "detail": "Shared copy: a game gets its own when its replacement needs DirectX 11.",
+     "id": "bridge",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/dx11bridge/libxess_dx11.dll",
+     "removal": {
+      "blocked": "Used by Game Mode, Hogwarts Legacy and 4 more",
+      "unit": "package"
+     },
+     "repair": false,
+     "state": "installed",
+     "update": null,
+     "version": "Bundled \u00b7 20261219"
+    },
+    {
+     "bytes": null,
+     "detail": "Not needed until a game's FSR 3.1 frame generation uses it.",
+     "id": "ffx",
+     "path": null,
+     "removal": null,
+     "repair": false,
+     "state": "optional",
+     "update": null,
+     "version": null
+    }
+   ],
+   "game": null,
+   "shared": [
+    {
+     "area": "helper",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.local/share/decky-xess/bin/decky-xess-run",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/gamescope-session-plus@.service.d/50-decky-xess.conf",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/decky-xess-shim.path",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/decky-xess-shim.service",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "generated",
+     "path": "~/.local/share/decky-xess/run/session-status.json",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "download",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.local/share/decky-xess/downloads/Optiscaler_0.9.5-final.20261116.7z",
+     "shared": true,
+     "state": "present"
+    }
+   ]
+  },
+  "alone": {
+   "cached_bytes": 9,
+   "checked_at": 1798478880.0,
+   "components": [
+    {
+     "bytes": 187,
+     "detail": "Update available: 20261226\nStable build: Mesa 26.3.3",
+     "id": "package",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "removal": {
+      "blocked": "Used by Game Mode, Hogwarts Legacy and 4 more",
+      "unit": "package"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": "20261226",
+     "version": "20261219"
+    },
+    {
+     "bytes": 19,
+     "detail": null,
+     "id": "igc",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/igc",
+     "removal": null,
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "IGC 2.10.10 \u00b7 ocloc 25.18.1"
+    },
+    {
+     "bytes": 1561,
+     "detail": "Missing: xess/libxell.dll\nXeSS runtime 2.0.2.68",
+     "id": "sdk",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/xess",
+     "removal": null,
+     "repair": true,
+     "state": "incomplete",
+     "update": null,
+     "version": "3.0.2"
+    },
+    {
+     "bytes": 1572,
+     "detail": "Bundled XeSS 2.0.2.68",
+     "id": "optiscaler",
+     "path": "~/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "removal": {
+      "blocked": "Used by Hogwarts Legacy, A Plague Tale: Requiem and 2 more",
+      "unit": "optiscaler"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "0.9.5"
+    },
+    {
+     "bytes": 9,
+     "detail": null,
+     "id": "optipatcher",
+     "path": "~/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "removal": {
+      "blocked": null,
+      "unit": "optipatcher"
+     },
+     "repair": true,
+     "state": "installed",
+     "update": null,
+     "version": "v0.42"
+    },
+    {
+     "bytes": 9,
+     "detail": "Shared copy: a game gets its own when its replacement needs DirectX 11.",
+     "id": "bridge",
+     "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/dx11bridge/libxess_dx11.dll",
+     "removal": {
+      "blocked": "Used by Game Mode, Hogwarts Legacy and 4 more",
+      "unit": "package"
+     },
+     "repair": false,
+     "state": "installed",
+     "update": null,
+     "version": "Bundled \u00b7 20261219"
+    },
+    {
+     "bytes": null,
+     "detail": "Not needed until a game's FSR 3.1 frame generation uses it.",
+     "id": "ffx",
+     "path": null,
+     "removal": null,
+     "repair": false,
+     "state": "optional",
+     "update": null,
+     "version": null
+    }
+   ],
+   "game": {
+    "appid": 1310410,
+    "files": [
+     {
+      "area": "game",
+      "backup": null,
+      "kind": "added",
+      "path": "AloneInTheDark/Binaries/Win64/dxgi.dll",
+      "shared": false,
+      "state": "present"
+     },
+     {
+      "area": "game",
+      "backup": null,
+      "kind": "added",
+      "path": "AloneInTheDark/Binaries/Win64/OptiScaler.ini",
+      "shared": false,
+      "state": "present"
+     },
+     {
+      "area": "game",
+      "backup": null,
+      "kind": "generated",
+      "path": "AloneInTheDark/Binaries/Win64/OptiScaler.log",
+      "shared": false,
+      "state": "present"
+     },
+     {
+      "area": "game",
+      "backup": null,
+      "kind": "required",
+      "path": "AloneInTheDark/Binaries/Win64/libxess_dx11.dll",
+      "shared": false,
+      "state": "missing"
+     }
+    ],
+    "options": {
+     "before": "",
+     "changes": [
+      "XeSS launch helper"
+     ],
+     "now": "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json /home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+     "pending": null,
+     "state": "applied"
+    },
+    "proton": {
+     "before": "",
+     "changes": [
+      "Proton Experimental"
+     ],
+     "now": "Proton Experimental",
+     "pending": null,
+     "state": "applied"
+    },
+    "remove_blocked": null
+   },
+   "shared": [
+    {
+     "area": "helper",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.local/share/decky-xess/bin/decky-xess-run",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/gamescope-session-plus@.service.d/50-decky-xess.conf",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/decky-xess-shim.path",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.config/systemd/user/decky-xess-shim.service",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "session",
+     "backup": null,
+     "kind": "generated",
+     "path": "~/.local/share/decky-xess/run/session-status.json",
+     "shared": true,
+     "state": "present"
+    },
+    {
+     "area": "download",
+     "backup": null,
+     "kind": "added",
+     "path": "~/.local/share/decky-xess/downloads/Optiscaler_0.9.5-final.20261116.7z",
+     "shared": true,
+     "state": "present"
+    }
+   ]
+  }
+ },
  "overview": {
   "active": [
    {
