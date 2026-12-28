@@ -13,8 +13,8 @@ import shutil
 from contextlib import contextmanager
 from typing import Dict, List, Optional
 
-from . import driver, drivers, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, package, report, \
-    session, shims, state, steam
+from . import checks, driver, drivers, gamefiles, globalmode, installer, launchopts, optiscaler, overlay, package, \
+    report, session, shims, state, steam
 from .sysutil import atomic_write, locked, run, state_lock
 
 PY_MODULES = os.path.dirname(os.path.abspath(__file__))
@@ -481,6 +481,12 @@ def _plan_inject(ctx, appid, launch_options, opts, running=False):
     if inj["other"]:
         raise WriteRefused("Another tool is already in the game folder: " + ", ".join(inj["other"]))
     plan = inj["plan"]
+    if not plan["dx11"] and checks.dx11_needed(rep):
+        # A run of this executable used DirectX 11 (Alone in the Dark, 2026-12-28: "Game ran in DX11; setup was DX12
+        # only"). A DX12-only guess from the executable or a profile doesn't erase that: the bridge and
+        # Dx11Upscaler=xess go in with DX12's.
+        api = "dx11+dx12" if plan["api"] == "dx12" else "dx11"
+        plan = inj["plan"] = dict(plan, dx11=True, api=api, api_text=optiscaler.API_TEXT[api], ran_dx11=True)
     old = st["settings"]
     same = old["inject"] and c["exe"] == old["inject_exe"] and os.path.realpath(
         os.path.join(rep["install_path"], c["dir"])) == old["inject_dir"]

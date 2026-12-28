@@ -289,6 +289,50 @@ def test_dx11_fallback_reported_and_reapply_adds_the_bridge(ctx, injected, tree,
     assert not (d / "libxess_dx11.dll").exists()
 
 
+def test_repair_replacement_keeps_a_dx11_run_over_a_dx12_guess(ctx, injected, tree, monkeypatch):
+    """Alone in the Dark (2026-12-28): set up for DX12 only, the run used DirectX 11. Repair replacement (the
+    guarded reconfigure_inject) puts the bridge in and sets Dx11Upscaler=xess on that run's evidence, also while
+    the executable is still guessed DX12 only; DX12 stays set to XeSS."""
+    from test_optiscaler import ALONE_IN_THE_DARK, UE4
+    d = injected / "x64"
+    exe = d / "AloneInTheDark-Win64-Shipping.exe"
+    exe.write_bytes(UE4)
+    ini = d / "OptiScaler.ini"
+    options = state.load_game(ctx.paths, 1182900)["options"]["applied"]
+    monkeypatch.setitem(optiscaler.PROFILES, exe.name.lower(), {"api": "dx12"})   # the DX12-only guess
+    games.reconfigure_inject(ctx, 1182900, {"exe_dir": "x64", "exe": exe.name, "spoof": False})
+    assert not (d / "libxess_dx11.dll").exists()
+    games.reconfigure_inject(ctx, 1182900, {})          # without a run: nothing to add
+    assert not (d / "libxess_dx11.dll").exists()
+
+    since = time.time() - 60
+    runs.launch_check(ctx, 1182900, options, since)
+    (d / "OptiScaler.log").write_text(ALONE_IN_THE_DARK)
+    r = runs.run_result(ctx, 1182900, since, since + 30)
+    assert (r["status"], r["api"], r["planned_api"]) == ("fallback", "dx11", "dx12")
+    rep = report.game_report(ctx, 1182900, options)
+    assert rep["injection"]["plan"]["api"] == "dx12"     # the guess as it is ...
+    up = {c["id"]: c for c in rep["checklist"]}["upscaler"]
+    assert (up["text"], up["action"]) == ("The DirectX 11 bridge is missing from this game.", "repair_replacement")
+
+    # ... and Repair replacement on the run's evidence
+    assert games.reconfigure_inject(ctx, 1182900, {}) == {"ok": True}
+    text = ini.read_text()
+    assert optiscaler.ini_value(text, "Upscalers", "Dx11Upscaler") == "xess"
+    assert optiscaler.ini_value(text, "Upscalers", "Dx12Upscaler") == "xess"
+    assert (d / "libxess_dx11.dll").read_bytes() == b"bridge"
+    m = installer.Manifest(ctx.paths.manifest)
+    assert str(d / "libxess_dx11.dll") in [a["path"] for a in m.scoped(optiscaler.scope(1182900))]
+    st = state.load_game(ctx.paths, 1182900)
+    assert st["options"]["applied"] == options and st["settings"]["inject_exe"] == exe.name   # Steam's untouched
+    rep = report.game_report(ctx, 1182900, options)
+    assert {c["id"]: c for c in rep["checklist"]}["upscaler"]["state"] == "pass"
+    # a later repair under the same guess keeps the bridge (prune doesn't take it out again)
+    games.reconfigure_inject(ctx, 1182900, {})
+    assert (d / "libxess_dx11.dll").exists()
+    assert optiscaler.ini_value(ini.read_text(), "Upscalers", "Dx11Upscaler") == "xess"
+
+
 def test_enable_refuses_a_stale_executable(ctx, tree):
     from test_optiscaler import plague
     d = Path(plague(tree))
