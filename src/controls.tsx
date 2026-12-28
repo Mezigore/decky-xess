@@ -1,48 +1,19 @@
 // Adapted from decky-atlas8 (BSD-3-Clause, see LICENSE).
 // Copyright (c) 2026, David Melikidze; Original Copyright (c) 2022-2024, Steam Deck Homebrew.
 import { DialogButton, Focusable, type FocusableProps, Navigation, QuickAccessTab, ScrollPanelGroup } from "@decky/ui";
-import { type FC, type ReactNode, useLayoutEffect, useRef } from "react";
-import type { CardState, GameCard, GlobalStatus, Report } from "./backend";
+import { type FC, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { Mark } from "./backend";
 import type { Operation } from "./ops";
-import { headline, playerResult, Step } from "./panel";
-import type { Badge } from "./subject";
+import { playerResult } from "./panel";
 
 export function Section({ children }: { children: ReactNode }) {
   return <div className="xs-label">{children}</div>;
 }
 
-const tone: Record<CardState, string> = {
-  verified: "xs-ok", ready: "xs-ready", unverified: "xs-warn", failed: "xs-block", wont_start: "xs-block", off: "xs-off",
-  none: "xs-off",
-};
-
-export function Chip({ state, chip }: Pick<GameCard, "state" | "chip">) {
-  return <span className={`xs-chip ${tone[state]}`}>{chip}</span>;
-}
-
-export function Header({ r, g, step, name, badge, readOnly }: {
-  r: Report | null; g: GlobalStatus | null; step: Step; name: string | null;
-  badge: Badge; readOnly: boolean;
-}) {
-  if (step.reading && !r) return <div className="xs-header" role="status">Reading…</div>;
-  const { title, state, chip, hint } = headline(r, g, step);
-  const time = r?.last_run?.start_text?.match(/\b\d\d:\d\d/)?.[0];
-  const fg = r?.settings?.fg;
-  return <div className="xs-header">
-    <div className={`xs-line xs-status ${tone[state]}`}>
-      <strong><i aria-hidden="true" />{title}</strong><Chip state={state} chip={chip} />
-    </div>
-    <div className="xs-line xs-game">
-      <span>{name ?? (step.reading ? "Checking game…" : "No game selected")}</span>
-      {badge && <span className="xs-badge">{badge === "last" ? "Last played" : badge}</span>}
-    </div>
-    {r?.found && <>
-      {r.card && <div className="xs-value">{r.card.path}</div>}
-      <div className="xs-muted">{time && `Last run ${time} · `}Overlay {r.settings?.overlay ? "on" : "off"} · FG {fg ? `${fg}×${r.fg?.route === "fsr" ? " via FSR" : ""}` : "off"}</div>
-    </>}
-    {hint && <div className="xs-muted">{hint}</div>}
-    {readOnly && !hint?.includes("Read-only") && <div className="xs-muted">Read-only mode on · See Diagnostics</div>}
-  </div>;
+const glyph: Record<Mark, string> = { pass: "✓", fail: "✗", neutral: "○", pending: "⟳" };
+export function StatusMark({ state, label }: { state: Mark; label?: string }) {
+  const meaning = { pass: "passed", fail: "failed", neutral: "unconfirmed or off", pending: "pending" }[state];
+  return <span role="img" className={`xs-mark xs-${state}`} aria-label={label ? `${label}, ${meaning}` : meaning}>{glyph[state]}</span>;
 }
 
 export function Strip({ op }: { op: Operation }) {
@@ -75,6 +46,31 @@ export function Button({ children, active, disabled, action, className = "", lab
     focusable={!disabled} aria-label={label} aria-pressed={active} onClick={action}>{children}</DialogButton>;
 }
 
+export function Disclosure({ title, children, initiallyOpen = false, focus, disabled, onClose }: {
+  title: ReactNode; children: ReactNode; initiallyOpen?: boolean; focus?: boolean; disabled?: boolean;
+  onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const root = useRef<HTMLDivElement>(null);
+  const summary = () => root.current?.querySelector("button")?.focus();
+  useLayoutEffect(() => { if (focus) summary(); }, [focus]);
+  const close = () => {
+    setOpen(false);
+    summary();
+    onClose?.();
+  };
+  return <Focusable ref={root} flow-children="column" className="xs-stack" onCancel={(e) => {
+    if (!open) return;
+    e.stopPropagation();
+    close();
+  }}>
+    <Button className="xs-summary" disabled={disabled} action={() => open ? close() : setOpen(true)}>
+      <span>{title}</span><span aria-hidden="true">{open ? "⌄" : "›"}</span>
+    </Button>
+    {open && children}
+  </Focusable>;
+}
+
 export function Segments<T extends string>({ labels, value, select, disabled }: {
   labels: readonly T[]; value: string; select: (label: T) => void; disabled?: boolean;
 }) {
@@ -98,7 +94,7 @@ export function Card({ title, children, action }: { title: string; children: Rea
   </Group>;
 }
 
-const tabs = ["Games", "Game settings", "Diagnostics"] as const;
+const tabs = ["Games", "Game settings", "Installed", "Diagnostics"] as const;
 export type Tab = typeof tabs[number];
 
 function closePage() {

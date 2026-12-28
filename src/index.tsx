@@ -5,6 +5,7 @@ import { FaMicrochip } from "react-icons/fa";
 
 import * as backend from "./backend";
 import { DETAILS, operations } from "./controller";
+import type { Progress } from "./ops";
 import { followRunning } from "./subject";
 import { launchNotice, runNotice } from "./notices";
 import * as steam from "./steam";
@@ -71,7 +72,11 @@ function Panel() {
 
 export default definePlugin(() => {
   const runs = watchRuns();
-  const progress = addEventListener("progress", operations.progress);
+  // Component repairs share the package strip, including when the panel remounts mid-download.
+  const progress = addEventListener("progress", (event: Omit<Progress, "op"> & { op: Progress["op"] | "repair_component" }) => {
+    if (event.op === "repair_component" && operations.snapshot().source !== "package") return;
+    operations.progress({ ...event, op: event.op === "repair_component" ? "setup_package" : event.op });
+  });
   routerHook.addRoute(DETAILS, () => <PanelBoundary><Content page /></PanelBoundary>, { exact: true });
   return {
     name: "XeSS (XMX)",

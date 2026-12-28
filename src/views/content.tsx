@@ -4,23 +4,24 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import * as backend from "../backend";
-import type { GlobalStatus, Report } from "../backend";
+import type { GlobalStatus } from "../backend";
 import { DETAILS, Draft, operations, readGame, readGlobal, remembered, useOperations, useRefresh } from "../controller";
-import { Page, Strip, Tab } from "../controls";
+import { Button, Page, Strip, Tab } from "../controls";
 import { Confirm, createFlows } from "../flows";
-import { nextStep, playerResult, Step } from "../panel";
+import { Game, playerResult } from "../panel";
 import * as steam from "../steam";
 import { css, steamCss } from "../style";
 import { currentGame, followRunning, useSubject } from "../subject";
 import { Diagnostics } from "./details";
 import { GameSettings } from "./game";
 import { Games } from "./games";
-import { PluginControls, SessionDriver } from "./global";
-import { MainSection } from "./main";
+import { createActions } from "./actions";
+import { Installed } from "./installed";
+import { Destination, MainSection, Open } from "./main";
 
-let initialTab: Tab = "Games";
-function openPage(tab: Tab) {
-  initialTab = tab;
+let initial: { tab: Tab; destination?: Destination } = { tab: "Games" };
+function openPage(tab: Tab, destination?: Destination) {
+  initial = { tab, destination };
   Navigation.Navigate(DETAILS);
   Navigation.CloseSideMenus();
 }
@@ -35,7 +36,7 @@ const confirmChange: Confirm = (title, description, action) => new Promise((reso
   const modal = showModal(
     <ModalRoot onCancel={cancel} onEscKeypress={cancel} bHideCloseIcon>
       <DialogHeader>{title}</DialogHeader>
-      <DialogBodyText style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{description}</DialogBodyText>
+      <DialogBodyText style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "45vh", overflowY: "auto" }}>{description}</DialogBodyText>
       <Focusable flow-children="horizontal" style={{ display: "flex", gap: 16 }}>
         <DialogButton ref={(el) => el?.focus?.()} style={{ flex: 1 }} onClick={cancel}>Cancel</DialogButton>
         <DialogButton style={{ flex: 1 }} onClick={() => finish(true)}>{action}</DialogButton>
@@ -49,20 +50,19 @@ const confirmChange: Confirm = (title, description, action) => new Promise((reso
 export function Content({ page = false }: { page?: boolean }) {
   const op = useOperations();
   const { busy, status, revision } = op;
-  const { act } = operations;
-  const [tab, setTab] = useState(initialTab);
+  const [{ tab, destination }, navigate] = useState(initial);
+  const open: Open = (tab, destination) => navigate({ tab, destination });
   const browsing = page && tab === "Games";
   const diagnostics = page && tab === "Diagnostics";
   const [refresh, setRefresh] = useState(0);
   const key = `${revision}:${refresh}`;
   const library = useRefresh(`library:${refresh}:${browsing}`, async () => browsing ? null : backend.listGames());
-  const overview = useRefresh(`overview:${key}:${browsing}`, async () => browsing ? backend.gamesOverview() : null);
+  const overview = useRefresh(`overview:${key}:${browsing}`, async () => browsing ? backend.gamesOverviewTiles() : null);
   const libraryRequest = browsing ? overview : library;
   const list = libraryRequest?.value;
   const games = Array.isArray(list) ? list : [];
   const { appId, badge, name, runningId, runningName, ready, choose } = useSubject(games);
-  const previous = useRef<{ report: Report | null; global: GlobalStatus | null }>({ report: null, global: null });
-  const [driver, setDriver] = useState(remembered.driver);
+  const previous = useRef<{ report: Game | null; global: GlobalStatus | null }>({ report: null, global: null });
   const [draft, setDraft] = useState(remembered.draft);
   const { exe, patcher, spoof } = draft.id === appId ? draft : {};
   const edit = (change: Partial<Draft>) => {
@@ -73,7 +73,8 @@ export function Content({ page = false }: { page?: boolean }) {
   const settings = useRefresh(key, backend.getPluginSettings);
   const global = useRefresh(key, () => readGlobal(revision));
   const g = global?.value && !global.value.error ? global.value : null;
-  const preview = diagnostics ? { ...exe, details: true as const } : exe;
+  const initialRevision = useRef(revision);
+  const preview = diagnostics || refresh || revision !== initialRevision.current ? { ...exe, details: true as const } : exe;
   // useSubject checks Steam history in an effect once both reads finish. Start a
   // fresh request even for "none" so we don't paint first-run before that effect.
   const subjectReady = ready && !!libraryRequest;
@@ -81,9 +82,9 @@ export function Content({ page = false }: { page?: boolean }) {
   const current = useRefresh(`${key}:${browsing}:${subjectKey}:${runningId}:${JSON.stringify(preview)}`, async () =>
     browsing || appId === null ? null : readGame(appId, preview));
   const loading = !subjectReady || !current;
-  const disabled = !!busy || loading || settings?.value?.read_only !== false || !g;
-  const received = current?.value?.report;
-  const report = received && received.appid === appId ? received : null;
+  const disabled = !!busy || loading || settings?.value?.read_only !== false || !!settings.value.error || !g;
+  const received = current?.value?.reply;
+  const report = received?.found && received.appid === appId ? received : null;
   useEffect(() => {
     if (current) previous.current.report = report;
     if (global) previous.current.global = g;
@@ -94,13 +95,14 @@ export function Content({ page = false }: { page?: boolean }) {
   }, [appId, report, current, g, global]);
   // Keep disabled controls mounted during a refresh of this same game, for the D-pad. Only the fresh
   // report above can authorize an action; switching games still clears the previous view immediately.
-  const visible = loading && previous.current.report?.appid === appId ? previous.current.report : report;
+  const shown = loading && previous.current.report?.appid === appId ? previous.current.report : report;
+  const checking = shown && op.checking?.includes(shown.appid);
+  const visible: Game | null = checking ? { ...shown, running: false, running_since: null,
+    checklist: shown.checklist.map(row => row.id === "run" ? { ...row, state: "pending", text: "Checking the run…", detail: null, action: null } : row),
+    card: { ...shown.card, primary: "run", compact: "Checking the run…", state: "pending" } } : shown;
   const session = global ? g : previous.current.global;
-  const selected = session?.config.enabled ? session.config.driver : driver;
-  const choice = Math.max(0, session?.choices.findIndex((c) =>
-    c.kind === selected?.kind && (c.kind === "system" || c.icd === selected.icd)) ?? -1);
-  const error = current?.error ?? global?.error ?? global?.value?.error ?? settings?.error ?? settings?.value?.error
-    ?? library?.error ?? overview?.error ?? (!Array.isArray(list) && list?.error);
+  const problem = current?.error ?? global?.error ?? global?.value?.error ?? settings?.error ?? settings?.value?.error
+    ?? library?.error ?? overview?.error ?? (!Array.isArray(list) ? list?.error : received?.error);
   const drafts = {
     patcher: visible?.settings?.inject ? visible.settings.optipatcher : patcher ?? !!visible?.injection?.optipatcher_listed,
     spoof: visible?.settings?.inject ? visible.settings.spoof : spoof ?? !!visible?.injection?.plan?.spoof,
@@ -108,53 +110,61 @@ export function Content({ page = false }: { page?: boolean }) {
 
   const runningTitle = (id?: number) => steam.runningTitle(id, games);
   const title = visible?.name ?? name ?? (appId === null ? null : `Game ${appId}`);
-  const step: Step = error ? { state: "failed", text: playerResult(`Could not read settings: ${error}`) }
-    : loading || !g || !settings ? { text: "Reading settings…", reading: true,
-        action: session && visible ? nextStep(visible, session, runningName, false).action : undefined }
-    : nextStep(report, g, runningName, !!settings.value?.read_only);
+  const retry = () => setRefresh(n => n + 1);
   const flows = createFlows(backend, steam, confirmChange, runningTitle);
-  const game = createFlows(backend, steam, confirmChange, runningTitle, () => {
+  const guard = () => {
     followRunning();
     if (!report?.found || report.appid !== appId || currentGame() !== appId || revision !== operations.snapshot().revision) {
       throw new Error("The game changed. Check the selection and try again.");
     }
-  });
+  };
+  const game = createFlows(backend, steam, confirmChange, runningTitle, guard);
+  const removeChanges = (id: number, name: string, preview: string) => {
+    const confirm: Confirm = (title, description, action) => confirmChange(title, `${description}\n\n${preview}`, action);
+    return createFlows(backend, steam, confirm, runningTitle, guard).removeGameChanges(id, name);
+  };
+  const actions = createActions(confirmChange, game, flows, guard, revision);
+  const sharedLocked = disabled || !!runningName;
+  const controls = { actions, ...drafts, disabled: disabled || !report || report.launch_options === null, sharedLocked };
+  const lock = settings?.value?.read_only ? "Read-only mode is on in Diagnostics." : runningName ?
+    `Close ${runningName} to ${runningId === appId ? "make changes" : "change shared settings"}.` : null;
+  const messages = <>
+    {problem && <div className="xs-notice xs-line" role="alert">
+      {problem === "library offline" ? "Reconnect the drive to check this game." : diagnostics ? problem : playerResult(problem)}
+      <Button className="xs-short" disabled={!!busy} action={retry}>Retry</Button>
+    </div>}
+    {lock && !browsing && !diagnostics && <div className="xs-notice">{lock}</div>}
+  </>;
   const style = <style>{css + steamCss()}</style>;
   if (!page) return <div className="xs xs-panel">
     {style}
-    <MainSection r={subjectReady ? visible : null} g={session} choice={choice} running={runningName} name={title} badge={badge}
-      readOnly={!!settings?.value?.read_only} flows={flows} game={game} {...drafts} op={op} step={step}
-      disabled={disabled} act={act} open={openPage} />
+    <MainSection r={subjectReady ? visible : null} g={session} name={title} badge={badge}
+      {...controls} op={op} notes={messages} loading={loading} open={openPage} />
   </div>;
 
-  const unread = !!current?.value?.optionsUnread;
-  const problem = error || visible?.error;
-  const notes = <>
-    {problem && <div className="xs-notice" role="alert">{diagnostics ? problem : playerResult(problem)}</div>}
-    {settings?.value?.read_only && <div className="xs-notice">Read-only mode is on in Diagnostics.</div>}
-    <Strip op={op} />
-  </>;
+  const rawStatus = diagnostics && status && status !== playerResult(status) ? status : null;
+  const notes = <>{messages}{!rawStatus && <Strip op={op} />}</>;
   let body;
   if (browsing) {
     body = Array.isArray(overview?.value) ? <Games games={overview.value} appId={appId} runningId={runningId}
-      disabled={!!busy} select={(id) => { if (choose(id)) setTab("Game settings"); }} />
+      checking={op.checking} disabled={!!busy} select={(id) => { if (choose(id)) open("Game settings"); }} />
       : !problem && <div className="xs-muted">Reading library…</div>;
   } else if (diagnostics) {
-    body = <Diagnostics r={visible} unread={unread} loading={loading || !!busy}
-      status={status && status !== playerResult(status) ? status : null} refresh={() => setRefresh((n) => n + 1)}>
-      {session && <SessionDriver st={session} choice={choice} act={act} disabled={disabled}
-        setChoice={(i) => { operations.clearStatus(); remembered.driver = session.choices[i]; setDriver(remembered.driver); }} />}
-      <PluginControls refreshKey={key} settings={settings?.value} busy={!!busy} disabled={disabled}
-        running={runningName} act={act} flows={flows} />
-    </Diagnostics>;
+    body = <Diagnostics r={visible} loading={loading || !!busy} settings={settings?.value}
+      status={rawStatus} refresh={retry} />;
+  } else if (tab === "Installed") {
+    body = <Installed key={appId} r={visible} g={session} appId={appId} name={title} destination={destination}
+      actions={actions} sharedLocked={sharedLocked} disabled={disabled || !report} refreshKey={key} refresh={retry} busy={!!busy}
+      removeChanges={removeChanges} />;
   } else {
-    body = visible?.found ? <GameSettings r={visible} game={game} {...drafts} disabled={disabled} act={act}
-      unread={unread} setExe={(c) => edit({ exe: c, spoof: undefined })}
+    body = visible && session ? <GameSettings key={appId} r={visible} g={session} {...controls} open={open}
+      refresh={retry} loading={loading || !!busy || !g || !settings} setExe={(c) => edit({ exe: c, spoof: undefined })}
       setPatcher={(patcher) => edit({ patcher })} setSpoof={(spoof) => edit({ spoof })} />
-      : <div className="xs-muted">{loading ? "Reading game settings…" : "Select a game on the Games tab."}</div>;
+      : <div className="xs-stack">{loading ? "Reading game settings…" : !problem && "Choose a game to check XeSS."}
+        <Button action={() => open("Games")}>Choose game</Button></div>;
   }
   return <div className="xs xs-full">
     {style}
-    <Page name={title} tab={tab} select={setTab} notes={notes}>{body}</Page>
+    <Page name={title} tab={tab} select={open} notes={notes}>{body}</Page>
   </div>;
 }
