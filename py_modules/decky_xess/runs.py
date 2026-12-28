@@ -12,7 +12,7 @@ import time
 from typing import Dict, List, Optional
 
 from . import checks, drivers, gamefiles, kernel, launchopts, optiscaler, report, state, verify
-from .sysutil import atomic_write, locked
+from .sysutil import atomic_write, state_lock
 
 SAME_START = 1.0     # seconds: Steam's start as the frontend saw it, sent twice
 
@@ -178,10 +178,11 @@ def _kernel_evidence(ctx, game: Dict, snap: Optional[Dict], start: float, end: O
     return kernel.check(start, end, pids, comms, exes, reader=ctx.kernel_log)
 
 
-@locked
 def run_result(ctx: report.Context, appid: int, since: float, end: Optional[float] = None) -> Dict:
     """After a run: did XeSS run on XMX (the layer's self-test answered after the start), what OptiScaler created,
-    which DirectX version the game used, and whether the GPU driver reset the GPU for it (end: Steam's exit)."""
+    which DirectX version the game used, and whether the GPU driver reset the GPU for it (end: Steam's exit).
+    Everything is read without the state lock (the kernel's journal can take seconds, the comm fallback scans the
+    game folder); only the record is compared and written under it."""
     game = report.installed(ctx, appid)
     if not game["found"]:
         return {"appid": appid, "expects": False, "first_after_change": False}
@@ -216,27 +217,28 @@ def run_result(ctx: report.Context, appid: int, since: float, end: Optional[floa
     used: Optional[bool] = bool(created and created["xess"]) if settings["inject"] else None
     if status == "xmx" and used:
         text = "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test"
-    previous = verify.saved_result(ctx.paths, appid)
-    updated = st.get("updated")
-    # A setting changed during play applies to the next launch.
-    if updated and updated > since:
-        updated = previous.get("settings_updated")
-    first = not previous or previous.get("settings_updated") != updated
     evidence = _kernel_evidence(ctx, game, snap, start, end)
-    result = dict(lr, appid=appid, name=game["name"], install_path=game["install_path"],
-                  expects=expects_xmx(ctx, game, settings),
-                  status=status, text=text, used=used, fallback=fallback, optiscaler=opti, time=time.time(),
-                  settings_updated=updated, first_after_change=first,
-                  start=start, end=end, api=(opti.get("api") if fresh else None),
-                  driver=(snap or {}).get("driver"), planned_api=(snap or {}).get("planned_api"),
-                  setup=(snap or {}).get("setup"), bound=snap is not None, **evidence)
-    result = verify.normalize(result)
-    newer = previous.get("start") and previous["start"] > since + SAME_START
-    if newer:
-        # a late answer for an older run: report it, keep the newer one
-        result["stale"] = True
-    elif not state.load_plugin_settings(ctx.paths)["read_only"]:
-        verify.save_result(ctx.paths, result)
+    expects = expects_xmx(ctx, game, settings)
+    with state_lock(ctx.paths):
+        previous = verify.saved_result(ctx.paths, appid)
+        updated = state.load_game(ctx.paths, appid).get("updated")
+        # A setting changed during play applies to the next launch.
+        if updated and updated > since:
+            updated = previous.get("settings_updated")
+        first = not previous or previous.get("settings_updated") != updated
+        result = dict(lr, appid=appid, name=game["name"], install_path=game["install_path"], expects=expects,
+                      status=status, text=text, used=used, fallback=fallback, optiscaler=opti, time=time.time(),
+                      settings_updated=updated, first_after_change=first,
+                      start=start, end=end, api=(opti.get("api") if fresh else None),
+                      driver=(snap or {}).get("driver"), planned_api=(snap or {}).get("planned_api"),
+                      setup=(snap or {}).get("setup"), bound=snap is not None, **evidence)
+        result = verify.normalize(result)
+        newer = previous.get("start") and previous["start"] > since + SAME_START
+        if newer:
+            # a late answer for an older run: report it, keep the newer one
+            result["stale"] = True
+        elif not state.load_plugin_settings(ctx.paths)["read_only"]:
+            verify.save_result(ctx.paths, result)
     return _reply(ctx, appid, result, snap)
 
 

@@ -257,3 +257,28 @@ def test_legacy_result_files_read_as_unknown(ctx):
     Path(verify.result_path(ctx.paths, appid)).write_text(json.dumps(dict(old, gpu_check="matched", gpu_hang="x")))
     lr = verify.saved_result(ctx.paths, appid)
     assert (lr["gpu_check"], lr["gpu_hang"]) == ("not_checked", None)
+
+
+def test_run_result_reads_journal_and_folder_outside_the_lock(ctx, monkeypatch):
+    """The kernel's journal (up to 5 s) and the comm fallback's folder scan run without the state lock, so that the
+    panel's writes don't wait; the record is compared and written under it."""
+    from decky_xess import sysutil
+    lock = os.path.join(ctx.paths.base, ".lock")
+    seen = []
+
+    def held():
+        return bool((getattr(sysutil._held, "depth", None) or {}).get(lock))
+
+    def journal(start, end):
+        seen.append(("journal", held()))
+        return ["%.6f host kernel: xe 0000:00:02.0: [drm] Timedout job: seqno=1, guc_id=4, flags=0x0 in "
+                "Cyberpunk2077.e [4242]" % (start + 10)]
+    ctx.kernel_log = journal
+    scan = optiscaler.exe_candidates
+    monkeypatch.setattr(optiscaler, "exe_candidates", lambda *a, **kw: seen.append(("scan", held())) or scan(*a, **kw))
+    save = verify.save_result
+    monkeypatch.setattr(verify, "save_result", lambda paths, r: seen.append(("save", held())) or save(paths, r))
+    since = time.time() - 100
+    result = runs.run_result(ctx, 1091500, since, since + 60)
+    assert result["gpu_check"] == "clear"
+    assert seen == [("journal", False), ("scan", False), ("save", True)]
