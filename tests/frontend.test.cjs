@@ -12,8 +12,7 @@ const { createRequest, sharePending } = require(join(out, "request.js"));
 const { readFields } = require(join(out, "appDetails.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
-const { nextStep, injectionBlock, newerXeSS, headline, clock, formatTimes, legacyCard, legacyOverview, legacyReport } =
-  require(join(out, "panel.js"));
+const { injectionBlock, newerXeSS, clock, formatTimes } = require(join(out, "panel.js"));
 const { launchNotice, runNotice } = require(join(out, "notices.js"));
 // subject.js reads Steam and the backend through Decky. Stand-ins for the three host modules only.
 const steamHost = { router: { MainRunningApp: null }, store: { MainRunningApp: null }, calls: [], settings: { read_only: false } };
@@ -227,20 +226,6 @@ const hangRun = { status: "fallback", text: "OptiScaler used FSR 2.2, not XeSS (
   planned_api: "dx12", api: "dx11", gpu_check: "matched", gpu_hang: { time: at(17, 22, 13), lines: [] },
   fallback: { name: "fsr22", label: "FSR 2.2", reason: "bridge" }, used: false, start_text: "2026-12-28 17:19:00",
   canary_text: null, hook_log: null, hook_last: null, journal: [] };
-const aitdRows = [
-  { id: "driver", state: "pass", text: "System 26.3.2 · Set in Steam · XMX supported.", detail: null, action: null },
-  { id: "xmx", state: "pass", text: "Active in Game Mode.", detail: null, action: null },
-  { id: "proton", state: "pass", text: "Proton Experimental is ready for XMX.", detail: null, action: null },
-  { id: "upscaler", state: "fail", text: "The DirectX 11 bridge is missing from this game.", detail: null,
-    action: "repair_replacement" },
-  { id: "run", state: "fail", text: "The driver hung the GPU at {hangTime} (Mesa 26.3.2).",
-    detail: "OptiScaler used FSR 2.2, not XeSS.\nGame ran in DX11; setup was DX12 only.", action: "use_main" },
-];
-const aitd = { ...playable, appid: 1310410, name: "Alone in the Dark", launch_options: null, checked_at: at(17, 28),
-  running_since: null, checklist: aitdRows, last_run: hangRun, pending_options: null,
-  card: { appid: 1310410, primary: "run", state: "fail", compact: "GPU hang {hangTime} · Mesa 26.3.2",
-    inputs: { xess: null, dlss: true, fsr: "2.2", fg: null } } };
-
 test("times: today's clock, an earlier day with its date, a missing time with its separator", () => {
   assert.equal(clock(at(17, 22, 13), today), "17:22");
   assert.equal(clock(at(17, 22) - 86400, today), "27 Dec 17:22");
@@ -248,56 +233,9 @@ test("times: today's clock, an earlier day with its date, a missing time with it
   assert.equal(formatTimes("GPU hang {hangTime} · Mesa 26.3.2", hangRun, today), "GPU hang 17:22 · Mesa 26.3.2");
   assert.equal(formatTimes("XeSS ran on XMX · {endTime}", { end: null }, today), "XeSS ran on XMX");
   assert.equal(formatTimes("The GPU hung at {hangTime}.", null, today), "The GPU hung.");
-});
-
-test("the views' report comes from the checklist: the leading check, its compact line and its action", () => {
-  const r = legacyReport(aitd);
-  assert.equal(r.launch_options, "");                              // Steam didn't answer: never parsed as ""
-  assert.equal(r.card.state, "failed");
-  assert.match(r.card.path, /^GPU hang \d\d:\d\d · Mesa 26\.3\.2$/);
-  assert.deepEqual(r.card.facts, []);
-  assert.equal(r.summary.state, "failed");
-  assert.match(r.summary.text, /^The driver hung the GPU at \d\d:\d\d \(Mesa 26\.3\.2\)\.$/);
-  assert.equal(r.last_run.used, false);
-  const step = nextStep(r, active, null, false);
-  assert.equal(step.text, r.summary.text);
-  assert.equal(step.action, undefined);                            // Use Mesa main has no button in these views
-  const h = headline(r, active, step);
-  assert.deepEqual([h.title, h.state, h.chip, h.hint], [r.summary.text, "failed", "FAILED", undefined]);
-  // the three fixes the current panel has buttons for, locked while the game runs or in read-only mode
-  const lead = (id, state, action) => legacyReport({ ...aitd, card: { ...aitd.card, primary: id, state },
-    checklist: aitdRows.map((row) => row.id === id ? { ...row, state, action } : row) });
-  assert.equal(nextStep(lead("upscaler", "fail", "retry_options"), active, null, false).action, "pending");
-  assert.equal(nextStep(lead("xmx", "pending", "restart"), active, null, false).action, "restart");
-  assert.equal(nextStep(lead("xmx", "pending", "restart"), active, "Other", false).action, undefined);
-  assert.equal(nextStep(lead("proton", "fail", "experimental"), active, null, false).action, "experimental");
-  assert.equal(nextStep(lead("proton", "fail", "experimental"), active, null, true).action, undefined);
-  assert.equal(nextStep({ ...lead("proton", "fail", "experimental"), running: true }, active, null, false).action,
-    undefined);
-  const pass = lead("run", "pass", null);
-  assert.equal(nextStep(pass, active, null, false).state, "active");
-  assert.equal(pass.card.state, "verified");
-  assert.equal(lead("upscaler", "neutral", null).card.state, "off");
-  // no game, or a game Steam can't find
-  assert.match(nextStep(null, { ...active, restart_needed: true }, null, false).text, /Restart Game Mode/);
-  assert.equal(nextStep(null, { ...active, restart_needed: true }, null, false).action, "restart");
-  assert.equal(nextStep(legacyReport({ appid: 2, found: false, error: "library offline" }), active, null, false).text,
-    "library offline");
-});
-
-test("library cards: Tiles mapped for the current Games view, errors passed through", () => {
-  const tile = { appid: 7, primary: "upscaler", state: "neutral", compact: "No XeSS, DLSS or FSR",
-    inputs: { xess: null, dlss: false, fsr: false, fg: null } };
-  assert.deepEqual(legacyCard(tile), { appid: 7, state: "none", chip: "NO XESS PATH", path: "No XeSS, DLSS or FSR",
-    facts: [], inputs: tile.inputs });
-  assert.deepEqual(legacyCard({ appid: 7, error: "not installed" }), { appid: 7, error: "not installed" });
-  const hang = { ...tile, primary: "run", state: "fail", compact: "GPU hang {hangTime} · Mesa 26.3.2",
-    times: { hangTime: at(17, 22, 13) } };
-  assert.match(legacyCard(hang).path, /^GPU hang \d\d:\d\d · Mesa 26\.3\.2$/);
-  assert.equal(formatTimes(hang.compact, hang.times, today), "GPU hang 17:22 · Mesa 26.3.2");
-  const [entry] = legacyOverview([{ appid: 7, card: tile }]);
-  assert.equal(entry.card.chip, "NO XESS PATH");
-  assert.deepEqual(legacyOverview({ error: "x" }), { error: "x" });
+  // a Tile's compact line with its own times (a card has no run record)
+  assert.equal(formatTimes("GPU hang {hangTime} · Mesa 26.3.2", { hangTime: at(17, 22, 13) }, today),
+    "GPU hang 17:22 · Mesa 26.3.2");
 });
 
 test("Steam notices: the backend's text, times local, one per run", () => {

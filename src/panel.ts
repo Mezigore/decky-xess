@@ -89,10 +89,6 @@ export function formatTimes(text: string, src?: RunTimes | TokenTimes | null, no
   return text;
 }
 
-// Remove these names with the remaining imports in backend.ts and controller.ts. All consumers now use wire data.
-function unchanged<T>(value: T) { return value; }
-export { unchanged as legacyCard, unchanged as legacyOverview, unchanged as legacyReport };
-
 /** Operation failures can include driver diagnostics. Keep the full reply in Diagnostics. */
 export function playerResult(text: string) {
   text = text.replace(/Advanced → Details/g, "Game settings").replace(/\bAdvanced\b/g, "Game settings");

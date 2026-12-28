@@ -1,7 +1,5 @@
 import { callable } from "@decky/api";
 
-import { legacyCard, legacyOverview } from "./panel";
-
 export interface GameEntry {
   appid: number;
   name: string;
@@ -133,7 +131,7 @@ export type FoundReport = Omit<Report, "summary" | "last_run" | "card" | "launch
   running_since: Seconds | null;
   /** driver, xmx, proton, upscaler, run */
   checklist: ChecklistRow[];
-  card: Tile & Pick<GameCard, "inputs">;
+  card: TileCard;
   /** never overwritten by provisional live checks */
   last_run: CompletedRun;
   pending_options: { kind: "on" | "off"; expected: string; owner: "driver" | "wrapper" } | null;
@@ -214,8 +212,6 @@ export interface Report {
   has_fsr?: boolean;
   proton_hides_intel?: boolean;
   has_xess?: boolean;
-  /** The views' compatibility summary from the leading check (panel.legacyReport); not on the wire. */
-  summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
   launch_block?: { reason: string; tip: string; action?: "restart" | "experimental"; owner?: CheckId } | null;
   /** On the wire (FoundReport); kept here for the views until they read GameReply. */
   checklist?: ChecklistRow[];
@@ -223,31 +219,16 @@ export interface Report {
   running_since?: Seconds | null;
   checked_at?: Seconds;
   fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
-  /** The views' compatibility card from the Tile (panel.legacyCard): the Quick Access header's chip and value line. */
-  card?: GameCard;
 }
 
-/** The views' compatibility card states (panel.legacyCard maps a Tile's mark to them). */
-export type CardState = "verified" | "ready" | "unverified" | "failed" | "wont_start" | "off" | "none";
-
-/** The views' compatibility card (panel.legacyCard); the wire has Tile & {inputs}. */
-export interface GameCard {
-  appid: number;
-  state: CardState;
-  /** VERIFIED, READY, NOT VERIFIED, FAILED, WON'T START, OFF, NO XESS PATH */
-  chip: string;
-  /** the Tile's compact line, times formatted */
-  path: string;
-  /** always empty: the checklist has the facts */
-  facts: string[];
-  inputs: {
-    /** the game's own XeSS ("2.0.1"; "unknown" when unread), null without */
-    xess: string | null;
-    dlss: boolean;
-    /** the newest FSR upscaler ("3.1", "2.2"), true when its version is unread, false without */
-    fsr: string | boolean;
-    fg: "xess" | "fsr" | null;
-  };
+/** The game's upscaler inputs a Tile carries (the spec's Pick<GameCard, "inputs">). */
+export interface TileInputs {
+  /** the game's own XeSS ("2.0.1"; "unknown" when unread), null without */
+  xess: string | null;
+  dlss: boolean;
+  /** the newest FSR upscaler ("3.1", "2.2"), true when its version is unread, false without */
+  fsr: string | boolean;
+  fg: "xess" | "fsr" | null;
 }
 
 export interface OverviewEntry<C> {
@@ -260,16 +241,13 @@ export interface OverviewEntry<C> {
   /** the plugin's check after the last run */
   last: { status: LastRun["status"]; time: number } | null;
   last_played: boolean;
-  /** the card from a report that is still valid, else null: ask gameCard */
+  /** the card from a report that is still valid, else null: ask gameTile */
   card: C | null;
 }
 /** The wire's entry: a Tile with the game's inputs. */
-export type TileCard = Tile & Pick<GameCard, "inputs">;
+export type TileCard = Tile & { inputs: TileInputs };
 export type TileOverview = OverviewEntry<TileCard>;
 export type TileResult = TileCard | { appid?: number; error: string };
-/** The views' compatibility entry (panel.legacyOverview). */
-export type GameOverview = OverviewEntry<GameCard>;
-export type CardResult = GameCard | { appid?: number; error: string };
 
 export interface PluginSettings {
   read_only: boolean;
@@ -286,10 +264,6 @@ export const gamesOverviewTiles = callable<[], TileOverview[] | { error: string 
 export const gameTile = callable<[appid: number, launchOptions?: string | null, compatTool?: string | null], TileResult>(
   "game_card",
 );
-/** Compatibility for the current views: gamesOverviewTiles and gameTile with the old GameCard. */
-export const gamesOverview = async () => legacyOverview(await gamesOverviewTiles());
-export const gameCard = async (appid: number, launchOptions?: string | null, compatTool?: string | null) =>
-  legacyCard(await gameTile(appid, launchOptions, compatTool));
 /** launchOptions: Steam's, null when Steam did not answer (never "" for that). */
 export const gameReport = callable<
   [appid: number, launchOptions: string | null, running: boolean, compatTool: string | null,
