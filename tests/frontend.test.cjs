@@ -563,6 +563,33 @@ test("Remove everything passes only verified games and names those left", async 
   assert.match(result, /Steam did not confirm: Two/);
 });
 
+test("Remove changes for this game: its Steam restore with read-back, then only its own changes", async () => {
+  const calls = [];
+  const api = {
+    removeEverythingPlan: async (current, only) => {
+      calls.push(["plan", current, only]);
+      return { steps: [{ step: "game", appid: 7, name: "Seven", updated: 5, needs_options: true, needs_tool: true,
+        options_reset: "", compat_reset: "" }] };
+    },
+    removeEverythingFinish: async (confirmed, only) => {
+      calls.push(["finish", confirmed, only]);
+      return { ok: true, left: [], kept: ["kept /g/dxgi.dll (changed since)"] };
+    },
+  };
+  const client = steam();
+  const result = await createFlows(api, client, yes, idle).removeGameChanges(7, "Seven");
+  assert.deepEqual(calls, [
+    ["plan", undefined, 7],
+    ["plan", { 7: { options: "wrapped", tool: "experimental" } }, 7],
+    ["finish", { 7: { updated: 5, options: "", tool: "" } }, 7],
+  ]);
+  assert.equal(result, "Seven: the plugin's changes are removed.\nkept /g/dxgi.dll (changed since)");
+  // a game that runs: nothing asked, nothing written
+  await assert.rejects(createFlows(api, steam(), yes, (id) => (id === 7 ? "Seven" : null)).removeGameChanges(7, "Seven"),
+    /Close Seven first/);
+  assert.equal(calls.length, 3);
+});
+
 test("restart and global changes recheck running games and show restart errors", async () => {
   let running = "Two";
   const api = {

@@ -12,7 +12,7 @@ import decky
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "py_modules"))
 
-from decky_xess import cleanup, games, installer, report, runs, state, verify  # noqa: E402
+from decky_xess import cleanup, games, installer, inventory, report, runs, state, verify  # noqa: E402
 from decky_xess.sysutil import state_lock  # noqa: E402
 
 WRAPPER_SRC = games.WRAPPER_SRC
@@ -38,7 +38,7 @@ class Plugin:
         appid = args[1] if len(args) > 1 and type(args[1]) is int else "-"
         try:
             kw = {}
-            if operation in ("setup_package", "setup_tools", "set_frame_generation"):
+            if operation in ("setup_package", "setup_tools", "set_frame_generation", "repair_component"):
                 kw["progress"] = functools.partial(self._progress, operation)
             result = await loop.run_in_executor(None, functools.partial(fn, *args, **kw))
             if kw:
@@ -132,11 +132,27 @@ class Plugin:
     async def dependents(self, what: str):
         return await self._bg(games.dependents, self.ctx, what)
 
-    async def remove_everything_plan(self, current: dict = None):
-        return await self._bg(cleanup.remove_everything_plan, self.ctx, current)
+    async def remove_everything_plan(self, current: dict = None, only_appid: int = None):
+        # only_appid: Remove changes for this game (no global, package or tool steps)
+        return await self._bg(cleanup.remove_everything_plan, self.ctx, current, only_appid)
 
-    async def remove_everything_finish(self, confirmed: dict):
-        return await self._bg(cleanup.remove_everything_finish, self.ctx, confirmed, operation="remove_everything_finish")
+    async def remove_everything_finish(self, confirmed: dict, only_appid: int = None):
+        return await self._bg(cleanup.remove_everything_finish, self.ctx, confirmed, None, only_appid,
+                              operation="remove_everything_finish")
+
+    async def installed_overview(self, appid: int = None, launch_options: str = None, compat_tool: str = None):
+        return await self._bg(inventory.overview, self.ctx, appid, launch_options, compat_tool)
+
+    async def repair_component(self, component: str):
+        return await self._bg(inventory.repair_component, self.ctx, component, WRAPPER_SRC,
+                              operation="repair_component")
+
+    async def remove_component(self, unit: str):
+        return await self._bg(inventory.remove_component, self.ctx, unit, operation="remove_component")
+
+    async def repair_proton(self, appid: int, launch_options: str, compat_tool: str, running: bool = False):
+        return await self._bg(inventory.repair_proton, self.ctx, appid, launch_options, compat_tool, bool(running),
+                              operation="repair_proton")
 
     async def enable_game(self, appid: int, launch_options: str, settings: dict, running: bool = False,
                           compat_tool: str = None):

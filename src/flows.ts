@@ -276,18 +276,18 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
     }
   }
 
-  async function plan(current?: Record<number, SteamValues>) {
-    const result = current ? await api.removeEverythingPlan(current) : await api.removeEverythingPlan();
+  /** only: Remove changes for this game (its Steam restore alone). */
+  async function plan(current?: Record<number, SteamValues>, only?: number) {
+    const result = only !== undefined ? await api.removeEverythingPlan(current, only)
+      : current ? await api.removeEverythingPlan(current) : await api.removeEverythingPlan();
     if ("error" in result) throw new Error(result.error);
     return result.steps.filter((s): s is GameRestore => s.step === "game");
   }
 
-  async function removeEverything() {
-    requireClosed();
-    if (!await confirm("Remove everything?", "Switch off XMX, undo the plugin's changes in Steam and game folders, and remove its downloads. Games and plugin preferences stay. Game Mode may need a restart.", "Remove everything")) return null;
+  async function readSteam(steps: GameRestore[]) {
     const current: Record<number, SteamValues> = {};
     const missing: string[] = [];
-    for (const game of await plan()) {
+    for (const game of steps) {
       const values: SteamValues = {};
       if (game.needs_options && game.needs_tool) Object.assign(values, await steam.readAppDetails(game.appid));
       else if (game.needs_options) values.options = await steam.readLaunchOptions(game.appid, 3000, true);
@@ -296,6 +296,35 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
       current[game.appid] = values;
     }
     if (missing.length) throw new Error(`Steam did not answer for ${missing.join(", ")}. Nothing removed.`);
+    return current;
+  }
+
+  /** Remove changes for this game: the same two-phase Steam restore with read-back as removeEverything, then its
+   *  files and records. Shared downloads, Game Mode's session and other games stay. */
+  async function removeGameChanges(id: number, name: string) {
+    requireClosed(id);
+    if (!await confirm(`Remove changes for ${name}?`, "Put back this game's launch options, Proton and files as they were before the plugin. Shared downloads and Game Mode stay.", "Remove changes")) return null;
+    const current = await readSteam(await plan(undefined, id));
+    const confirmed: Record<number, SteamValues & { updated: number | null }> = {};
+    for (const game of await plan(current, id)) {
+      requireClosed(id);
+      const back = await restoreFields(game.appid, current[game.appid], game);
+      confirmed[game.appid] = { updated: game.updated, ...back };
+    }
+    requireClosed(id);
+    const result = await api.removeEverythingFinish(confirmed, id);
+    if (result.error && !result.left?.length) throw new Error(result.error);
+    return [
+      result.ok ? `${name}: the plugin's changes are removed.` : "Removal incomplete.",
+      result.left?.length && "Steam did not confirm the restore.",
+      ...(result.kept ?? []),
+    ].filter(Boolean).join("\n");
+  }
+
+  async function removeEverything() {
+    requireClosed();
+    if (!await confirm("Remove everything?", "Switch off XMX, undo the plugin's changes in Steam and game folders, and remove its downloads. Games and plugin preferences stay. Game Mode may need a restart.", "Remove everything")) return null;
+    const current = await readSteam(await plan());
     const games = await plan(current);
     const confirmed: Record<number, SteamValues & { updated: number | null }> = {};
     const errors: string[] = [];
@@ -322,7 +351,7 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
 
   return {
     writeAndConfirm, retry, undoPending, useExperimental, restoreProton, injectOn, injectOff, reconfigure, overlay,
-    frameGeneration, saveLatest, gameOn, globalOn, xmxOff, restart, forget, removeEverything,
+    frameGeneration, saveLatest, gameOn, globalOn, xmxOff, restart, forget, removeEverything, removeGameChanges,
   };
 }
 

@@ -95,6 +95,33 @@ def state(pkg_dir: Optional[str]) -> Dict:
             "missing": missing, "compiler": compiler, "xess_sdk": sdk, "version": m.group(1) if m else None}
 
 
+# The parts the package's own scripts fetch into it (tools/get-igc.sh, get-xess.sh, get-ffx.sh, 20261226): the files
+# each needs, relative to the package; a glob pattern where the scripts name a file by version.
+FETCHED = {
+    "igc": ("igc/neo/bin/ocloc*", "igc/igc/**/libigc.so*"),
+    "sdk": ("xess/VERSION", "xess/libxess.dll", "xess/libxess_dx11.dll", "xess/libxess_fg.dll", "xess/libxell.dll"),
+    "ffx": ("ffx/amd_fidelityfx_loader_dx12.dll", "ffx/amd_fidelityfx_upscaler_dx12.dll",
+            "ffx/amd_fidelityfx_framegeneration_dx12.dll"),
+}
+FETCHED_DIRS = {"igc": "igc", "sdk": "xess", "ffx": "ffx"}
+BRIDGE_DIR = "dx11bridge"
+
+
+def fetched_missing(pkg_dir: str, part: str) -> List[str]:
+    """The files of one fetched part that are not there (ocloc must be executable)."""
+    missing = []
+    for rel in FETCHED[part]:
+        pattern = os.path.join(pkg_dir, rel)
+        if "*" not in rel:
+            ok = os.path.isfile(pattern)
+        else:
+            found = [p for p in glob.glob(pattern, recursive=True) if os.path.isfile(p)]
+            ok = any(os.access(p, os.X_OK) for p in found) if "ocloc" in rel else bool(found)
+        if not ok:
+            missing.append(rel.replace("**/", "").replace("*", ""))
+    return missing
+
+
 def _release(pkg_dir: str) -> str:
     m = re.search(r"xess-xmx-linux-(\d+)$", os.path.basename(os.path.normpath(pkg_dir)))
     return m.group(1) if m else ""

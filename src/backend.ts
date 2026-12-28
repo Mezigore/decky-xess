@@ -553,10 +553,85 @@ export interface GameRestore extends Partial<SteamRestore> {
   needs_tool: boolean;
 }
 export type RemovalStep = GameRestore | { step: "global_off" | "remove_package" | "remove_tools" };
+/** onlyAppid: Remove changes for this game: its Steam restore only, no global, package or tool steps; Steam values
+ *  of another game are refused. Pass the same ID to removeEverythingFinish. */
 export const removeEverythingPlan = callable<
-  [current?: Record<string, SteamValues>], { steps: RemovalStep[] } | { error: string }
+  [current?: Record<string, SteamValues>, onlyAppid?: number], { steps: RemovalStep[] } | { error: string }
 >("remove_everything_plan");
 export const removeEverythingFinish = callable<
-  [confirmed: Record<string, SteamValues & { updated: number | null }>],
-  Result & { ok?: boolean; left?: number[]; log?: string[]; global_change?: GlobalChange; restart_needed?: boolean }
+  [confirmed: Record<string, SteamValues & { updated: number | null }>, onlyAppid?: number],
+  Result & {
+    ok?: boolean; left?: number[]; log?: string[]; global_change?: GlobalChange; restart_needed?: boolean;
+    /** onlyAppid: what stayed (a file changed since, a Proton another game or Game Mode uses); any entry means the
+     *  removal is partial */
+    kept?: string[];
+  }
 >("remove_everything_finish");
+
+// --- Installed: inventory and undo (design spec §4, §6) --------------------------------------------------------------
+
+export type DiskState = "installed" | "incomplete" | "missing" | "absent" | "optional" | "external";
+export type RemovalUnit = "package" | "optiscaler" | "optipatcher" | "ffx";
+export interface Component {
+  id: ComponentId;
+  /** actual version or explicitly labeled bundled provenance ("Bundled · 20261226"); "Unknown" when unrecorded */
+  version: string | null;
+  /** measured logical bytes of owned files, each file once; null absent or unreadable */
+  bytes: number | null;
+  state: DiskState;
+  /** home-shortened */
+  path: string | null;
+  /** missing items, source or reason; "\n" between lines */
+  detail: string | null;
+  /** false for external / unavailable; absent + true => Install */
+  repair: boolean;
+  removal: null | { unit: RemovalUnit; blocked: string | null };
+  /** Not in the design spec: the pinned release when an older one is in use (repairComponent runs the update): an
+   *  Update button. Only on "package". */
+  update: string | null;
+}
+export interface FileChange {
+  area: "game" | "prefix" | "proton" | "session" | "helper" | "download";
+  /** relative to area root for game, home-shortened elsewhere */
+  path: string;
+  kind: "added" | "replaced" | "generated" | "required";
+  state: "present" | "missing" | "modified" | "unreadable";
+  backup: string | null;
+  shared: boolean;
+}
+export interface SteamChange {
+  /** exact options or Proton display name; "" is a real empty value (for Proton: Steam's default) */
+  before: string | null;
+  now: string | null;
+  pending: string | null;
+  state: "unchanged" | "applied" | "pending" | "manual" | "modified" | "unreadable";
+  /** short owned edits, e.g. ["Mesa main", "XeSS launch helper"] */
+  changes: string[];
+}
+export interface Inventory {
+  checked_at: Seconds;
+  /** all seven, including optional/uninstalled entries */
+  components: Component[];
+  shared: FileChange[];
+  cached_bytes: number | null;
+  game: null | {
+    appid: number;
+    files: FileChange[];
+    options: SteamChange;
+    proton: SteamChange;
+    remove_blocked: string | null;
+  };
+}
+/** left names preserved items: any entry means partial completion. Not in the design spec: affected names what was
+ *  written (the Proton versions for repairProton, the files or folders for a component). */
+export type ChangeReply = ReadResult<{ applies: Applies; left: string[]; affected?: string[] }>;
+/** installedOverview(null, null, null) works without a game. Read on Installed entry, Refresh and after a change. */
+export const installedOverview = callable<
+  [appid: number | null, launchOptions: string | null, compatTool: string | null], ReadResult<Inventory>
+>("installed_overview");
+/** Progress events: op "repair_component". */
+export const repairComponent = callable<[id: ComponentId], ChangeReply>("repair_component");
+export const removeComponent = callable<[unit: RemovalUnit], ChangeReply>("remove_component");
+export const repairProton = callable<
+  [appid: number, launchOptions: string, compatTool: string, running: boolean], ChangeReply
+>("repair_proton");

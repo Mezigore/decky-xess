@@ -203,3 +203,34 @@ def test_panel_cache_invalidated_by_writes_even_without_game_mtime_changes(tree,
         assert len(scans) == 4
 
     asyncio.run(go())
+
+
+def test_installed_calls(tree):
+    """Installed's calls as Decky makes them: positional, null for an absent value, plain data or an error."""
+    p = load_plugin(tree.home)
+
+    async def go():
+        await p._main()
+        await p.set_read_only(False)
+        everything = await p.installed_overview(None, None, None)
+        game = await p.installed_overview(1091500, None, "proton_experimental")
+        bad = await p.installed_overview("1091500", None, None)
+        unknown = await p.repair_component("everything")
+        unit = await p.remove_component("igc")
+        proton = await p.repair_proton(1091500, "", "proton_experimental", True)
+        only = await p.remove_everything_plan(None, 1091500)
+        other = await p.remove_everything_plan({"1182900": {"options": ""}}, 1091500)
+        finish = await p.remove_everything_finish({}, 1091500)
+        return everything, game, bad, unknown, unit, proton, only, other, finish
+
+    everything, game, bad, unknown, unit, proton, only, other, finish = asyncio.run(go())
+    json.dumps([everything, game])
+    assert [c["id"] for c in everything["components"]] == ["package", "igc", "sdk", "optiscaler", "optipatcher",
+                                                           "bridge", "ffx"]
+    assert everything["game"] is None and game["game"]["appid"] == 1091500
+    assert game["game"]["options"]["state"] == "unreadable" and game["game"]["proton"]["now"] == "Proton Experimental"
+    assert "error" in bad and "error" in unknown and "error" in unit
+    assert proton == {"error": "close the game first"}
+    assert only == {"error": "No changes to remove for this game"}
+    assert "Only this game" in other["error"]
+    assert finish == {"error": "No changes to remove for this game"}

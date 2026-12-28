@@ -88,31 +88,54 @@ def fetch_tools(paths: Paths, fetch=None, runner=run, specs=None, progress=None)
     opti_spec, patcher_spec = specs or (OPTISCALER, OPTIPATCHER)
     d = tool_dirs(paths)
     if not _has_optiscaler(d["optiscaler"]):
-        archive = installer.download(opti_spec, paths.downloads, fetch,
-                                     lambda done, total: progress and progress("OptiScaler", done, total))
-        if progress:
-            progress("Unpacking OptiScaler")
-        staging = d["optiscaler"] + ".staging"
-        shutil.rmtree(staging, ignore_errors=True)
-        os.makedirs(staging)
+        install_optiscaler(paths, fetch, runner, opti_spec, progress)
+    if not tools_state(paths)["optipatcher"]:
+        install_optipatcher(paths, fetch, patcher_spec, progress)
+    return tools_state(paths)
+
+
+def install_optiscaler(paths: Paths, fetch=None, runner=run, spec=OPTISCALER, progress=None) -> str:
+    """OptiScaler's verified archive (a cached copy with the right digest is used again) unpacked into a staging
+    folder, checked, then in place of the installed folder."""
+    dest = tool_dirs(paths)["optiscaler"]
+    archive = installer.download(spec, paths.downloads, fetch,
+                                 lambda done, total: progress and progress("OptiScaler", done, total))
+    if progress:
+        progress("Unpacking OptiScaler")
+    staging = dest + ".staging"
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    try:
         rc, out = runner(["7z", "x", "-y", "-bd", "-o" + staging, archive], timeout=600)
         if rc != 0 or not _has_optiscaler(staging):
-            shutil.rmtree(staging, ignore_errors=True)
             raise installer.SetupError("unpacking OptiScaler failed (7z exit %d): %s" % (rc, out.strip()[-300:]))
         for root, dirs, files in os.walk(staging):
             for name in dirs + files:
                 p = os.path.join(root, name)
                 if os.path.islink(p) or not os.path.realpath(p).startswith(os.path.realpath(staging) + os.sep):
-                    shutil.rmtree(staging, ignore_errors=True)
                     raise installer.SetupError("unexpected entry in OptiScaler's archive: %s" % name)
-        shutil.rmtree(d["optiscaler"], ignore_errors=True)
-        os.replace(staging, d["optiscaler"])
-    if not tools_state(paths)["optipatcher"]:
-        asi = installer.download(patcher_spec, paths.downloads, fetch,
-                                 lambda done, total: progress and progress("OptiPatcher", done, total))
-        os.makedirs(os.path.dirname(d["optipatcher"]), exist_ok=True)
-        shutil.copyfile(asi, d["optipatcher"])
-    return tools_state(paths)
+        installer.swap_dir(staging, dest)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return dest
+
+
+def install_optipatcher(paths: Paths, fetch=None, spec=OPTIPATCHER, progress=None) -> str:
+    """OptiPatcher's verified .asi, replaced in one step."""
+    dest = tool_dirs(paths)["optipatcher"]
+    asi = installer.download(spec, paths.downloads, fetch,
+                             lambda done, total: progress and progress("OptiPatcher", done, total))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = dest + ".decky-xess-new"
+    try:
+        shutil.copyfile(asi, tmp)
+        if sha256_file(tmp) != spec["sha256"]:
+            raise installer.SetupError("OptiPatcher's copy differs from %s; nothing changed" % spec["version"])
+        os.replace(tmp, dest)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return dest
 
 
 def exe_candidates(install_path: str, max_depth: int = 6, *, exes: Optional[List[str]] = None) -> List[Dict]:

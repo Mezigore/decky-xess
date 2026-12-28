@@ -189,21 +189,78 @@ def forget_uninstalled(ctx: report.Context, appid: int, remove_folder: bool = Fa
 
 # --- return to stock while the panel can still reach Steam -----------------------------------------------------
 
-def _steam_games(ctx):
+def _steam_games(ctx, only: Optional[int] = None):
     for appid in state.game_ids(ctx.paths):
+        if only is not None and appid != only:
+            continue
         st = state.load_game(ctx.paths, appid)
         if _needs_options(ctx, st) or st.get("compat"):
             yield st
 
 
+def _only(only_appid, values: Optional[Dict] = None) -> Optional[int]:
+    """Remove changes for one game: its ID, and Steam values for no other game."""
+    if only_appid is None:
+        return None
+    if type(only_appid) is not int or not 0 < only_appid <= 0xffffffff:
+        raise ValueError("Invalid Steam app ID")
+    if values and set(values) - {str(only_appid)}:
+        raise WriteRefused("Only this game's Steam settings can be part of its removal")
+    return only_appid
+
+
+def _prefix_of(path: str) -> Optional[int]:
+    match = _PREFIX.search(path)
+    return int(match.group(1)) if match else None
+
+
+def game_actions(ctx: report.Context, m: installer.Manifest, appid: int, st: Dict):
+    """This game's own changes (game folder, its prefix outside the global mode) and its Proton's XMX setup when no
+    one else uses it; and why the rest of its Proton's setup stays."""
+    own, kept = [], []
+    proton = st.get("proton_dir")
+    users = []
+    if proton:
+        if globalmode.load_config(globalmode.Files(ctx.paths))["enabled"]:
+            users.append("Game Mode")
+        for other in state.game_ids(ctx.paths):
+            o = state.load_game(ctx.paths, other) if other != appid else None
+            if o and o["settings"]["xmx"] and (not o.get("proton_dir") or o["proton_dir"] == proton):
+                users.append(o.get("name") or str(other))
+    for a in m.actions:
+        sc = a["scope"]
+        if sc == optiscaler.scope(appid) or (sc not in (globalmode.SCOPE, proton) and not sc.startswith("inject:")
+                                            and _prefix_of(a["path"]) == appid):
+            own.append(a)
+        elif proton and sc == proton:
+            if users:
+                if a["kind"] in ("replace", "hook"):
+                    kept.append("%s: %s (used by %s)" % (os.path.basename(proton), os.path.basename(a["path"]),
+                                                          ", ".join(users)))
+            else:
+                own.append(a)
+    return own, kept
+
+
 @locked
-def remove_everything_plan(ctx: report.Context, current: Optional[Dict] = None) -> Dict:
-    """First list the Steam fields to read, then produce exact edits from those reads."""
+def remove_everything_plan(ctx: report.Context, current: Optional[Dict] = None,
+                           only_appid: Optional[int] = None) -> Dict:
+    """First list the Steam fields to read, then produce exact edits from those reads. only_appid: this game's
+    changes only (no global, package or tool steps)."""
     require_writes(ctx)
-    _check_libraries(ctx, installer.Manifest(ctx.paths.manifest).actions)
+    only = _only(only_appid, current)
+    m = installer.Manifest(ctx.paths.manifest)
+    if only is None:
+        _check_libraries(ctx, m.actions)
+    else:
+        st = state.load_game(ctx.paths, only)
+        own = game_actions(ctx, m, only, st)[0]
+        if not own and only not in state.game_ids(ctx.paths):
+            raise WriteRefused("No changes to remove for this game")
+        _check_libraries(ctx, own)
     steps = []
     names = _names(ctx)
-    for st in _steam_games(ctx):
+    for st in _steam_games(ctx, only):
         appid = st["appid"]
         step = {"step": "game", "appid": appid, "name": names.get(appid) or st.get("name") or str(appid),
                 "updated": st.get("updated"), "needs_options": _needs_options(ctx, st), "needs_tool": bool(st.get("compat"))}
@@ -216,13 +273,14 @@ def remove_everything_plan(ctx: report.Context, current: Optional[Dict] = None) 
             if step["options_reset"] is None and options and launchopts.has_wrapper(options):
                 raise WriteRefused("Remove the manually added decky-xess-run in Steam for " + step["name"])
         steps.append(step)
-    steps.extend({"step": name} for name in ("global_off", "remove_package", "remove_tools"))
+    if only is None:
+        steps.extend({"step": name} for name in ("global_off", "remove_package", "remove_tools"))
     return {"steps": steps}
 
 
-def _unconfirmed(ctx, confirmed):
+def _unconfirmed(ctx, confirmed, only: Optional[int] = None):
     left = []
-    for st in _steam_games(ctx):
+    for st in _steam_games(ctx, only):
         appid = st["appid"]
         read = confirmed.get(str(appid))
         if not isinstance(read, dict) or read.get("updated") != st.get("updated"):
@@ -241,8 +299,10 @@ def _unconfirmed(ctx, confirmed):
     return left
 
 
-def remove_everything_finish(ctx: report.Context, confirmed: Dict, runner=None) -> Dict:
+def remove_everything_finish(ctx: report.Context, confirmed: Dict, runner=None, only_appid: Optional[int] = None) -> Dict:
     """Keep the wrapper and all undo records until Steam is clear, including across the systemctl wait."""
+    if only_appid is not None:
+        return _remove_game_changes(ctx, confirmed, only_appid)
     f = globalmode.Files(ctx.paths)
     result = {"ok": False, "left": [], "log": [], "restart_needed": False}
 
@@ -285,3 +345,33 @@ def remove_everything_finish(ctx: report.Context, confirmed: Dict, runner=None) 
                 os.unlink(path)
                 log.append("removed " + path)
         return dict(result, ok=True, log=log)
+
+
+@locked
+def _remove_game_changes(ctx: report.Context, confirmed: Dict, only_appid: int) -> Dict:
+    """Remove changes for this game: once Steam's launch options and Proton read back as restored, the game folder's
+    files, its prefix's and its Proton's (when no one else uses them) and the plugin's settings for it. Shared
+    downloads, the session and the run history stay; a file changed since stays, with its backup."""
+    result = {"ok": False, "left": [], "log": [], "kept": [], "restart_needed": False}
+    require_writes(ctx)
+    appid = _only(only_appid, confirmed)
+    left = _unconfirmed(ctx, confirmed, appid)
+    if left:
+        return dict(result, left=left, error="Steam restore unconfirmed: " + ", ".join(map(str, left)))
+    m = installer.Manifest(ctx.paths.manifest)
+    st = state.load_game(ctx.paths, appid)
+    own, kept = game_actions(ctx, m, appid, st)
+    if not own and appid not in state.game_ids(ctx.paths):
+        raise WriteRefused("No changes to remove for this game")
+    _check_libraries(ctx, own)
+    ids = {id(a) for a in own}
+    # an added file changed since (another tool, the player) stays where it is
+    kept += ["kept %s (changed since)" % a["path"] for a in own if a["kind"] == "create" and not a.get("owned")
+             and a.get("sha256") and os.path.isfile(a["path"]) and not installer._same(a["path"], a["sha256"])]
+    log = installer.undo(m, match=lambda a: id(a) in ids)
+    kept += [line for line in log if line.startswith(("kept ", "library offline"))]
+    for p in (state.game_path(ctx.paths, appid), state.conf_path(ctx.paths, appid), overlay.config_path(ctx.paths, appid)):
+        if os.path.exists(p):
+            os.unlink(p)
+            log.append("removed " + p)
+    return dict(result, ok=True, log=log, kept=kept)

@@ -99,36 +99,46 @@ def download(spec: Dict, dest_dir: str, fetch: Optional[Fetcher] = None, progres
     return final
 
 
+def extract(archive: str, spec: Dict, staging: str, want: Optional[Callable[[str], bool]] = None) -> str:
+    """The archive's files (want: only those whose path below the release folder it accepts) in a fresh staging
+    folder; returns the release folder there. Links and paths out of the release folder are refused."""
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    prefix = spec["top"] + "/"
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            name = info.filename
+            if not name.startswith(prefix) or name.startswith("/") or "\\" in name:
+                raise SetupError("unexpected path in the archive: %r" % name)
+            parts = name.split("/")
+            if any(p in ("..", ".") for p in parts):
+                raise SetupError("unexpected path in the archive: %r" % name)
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                raise SetupError("link in the archive: %r" % name)
+            if want and not want(name[len(prefix):]):
+                continue
+            dest = os.path.join(staging, *[p for p in parts if p])
+            if name.endswith("/"):
+                os.makedirs(dest, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with z.open(info) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+            os.chmod(dest, 0o755 if mode & 0o111 else 0o644)
+    top = os.path.join(staging, spec["top"])
+    os.makedirs(top, exist_ok=True)
+    return top
+
+
 def unpack(archive: str, spec: Dict, pkg_root: str) -> str:
     """Keep a complete copy; repair missing files without losing separately fetched components."""
     target = os.path.join(pkg_root, spec["top"])
     if not package_state(target)["missing"]:
         return target
     staging = os.path.join(pkg_root, ".staging-" + spec["top"])
-    shutil.rmtree(staging, ignore_errors=True)
-    os.makedirs(staging)
-    prefix = spec["top"] + "/"
     try:
-        with zipfile.ZipFile(archive) as z:
-            for info in z.infolist():
-                name = info.filename
-                if not name.startswith(prefix) or name.startswith("/") or "\\" in name:
-                    raise SetupError("unexpected path in the archive: %r" % name)
-                parts = name.split("/")
-                if any(p in ("..", ".") for p in parts):
-                    raise SetupError("unexpected path in the archive: %r" % name)
-                mode = info.external_attr >> 16
-                if stat.S_ISLNK(mode):
-                    raise SetupError("link in the archive: %r" % name)
-                dest = os.path.join(staging, *[p for p in parts if p])
-                if name.endswith("/"):
-                    os.makedirs(dest, exist_ok=True)
-                    continue
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                with z.open(info) as src, open(dest, "wb") as out:
-                    shutil.copyfileobj(src, out)
-                os.chmod(dest, 0o755 if mode & 0o111 else 0o644)
-        top = os.path.join(staging, spec["top"])
+        top = extract(archive, spec, staging)
         missing = package_state(top)["missing"]
         if missing:
             raise SetupError("%s missing in the archive" % ", ".join(missing))
@@ -276,6 +286,116 @@ def setup_package(paths: Paths, wrapper_src: str, spec: Dict = PACKAGE, fetch: O
     if not st["ready"]:
         raise SetupError("package incomplete: missing %s" % ", ".join(st["missing"] or ["compiler or SDK"]))
     return {"dir": pkg, "fetched": fetched, "reused": reused, "prepared": prepared, "state": st}
+
+
+# --- one part of the package again (Installed's Repair): staged, checked, then put in place ------------------------
+
+SCRIPTS = {"igc": "tools/get-igc.sh", "sdk": "tools/get-xess.sh", "ffx": "tools/get-ffx.sh"}
+STAGES = {"igc": "Intel's graphics compiler", "sdk": "XeSS SDK", "ffx": "AMD FidelityFX loader"}
+
+
+def swap_dir(new: str, dest: str) -> None:
+    """dest becomes the folder new: two renames, the old folder deleted only once the new one is in place."""
+    old = dest + ".decky-xess-old"
+    shutil.rmtree(old, ignore_errors=True)
+    if os.path.lexists(dest):
+        os.replace(dest, old)
+    try:
+        os.replace(new, dest)
+    except OSError:
+        if os.path.lexists(old):
+            os.replace(old, dest)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _inside(path: str, root: str) -> bool:
+    real = os.path.realpath(root)
+    return os.path.commonpath([os.path.realpath(path), real]) == real
+
+
+def _download_stage(progress):
+    return lambda done, total: progress and progress("Downloading xess-xmx-linux", done, total)
+
+
+def repair_core(paths: Paths, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None, progress=None,
+                lib_dirs=None) -> List[str]:
+    """The installed release's own files again from its verified archive: each one that is missing or differs (the
+    bridge is a part of its own; the fetched parts and the plugin's lib/deps stay). Returns what was put back."""
+    pkg = paths.pkg_dir(spec)
+    if not os.path.isfile(os.path.join(pkg, "xmx-stock.sh")):
+        raise SetupError("xess-xmx-linux %s is not installed" % spec["version"])
+    archive = download(spec, paths.downloads, fetch, _download_stage(progress))
+    staging = os.path.join(paths.pkg_root, ".repair-" + spec["top"])
+    restored = []
+    try:
+        top = extract(archive, spec, staging, want=lambda rel: not rel.startswith(package.BRIDGE_DIR + "/"))
+        if package_state(top)["missing"]:
+            raise SetupError("%s missing in the archive" % ", ".join(package_state(top)["missing"]))
+        for root, _dirs, files in os.walk(top):
+            for name in sorted(files):
+                src = os.path.join(root, name)
+                rel = os.path.relpath(src, top)
+                dest = os.path.join(pkg, rel)
+                parent = os.path.dirname(dest)
+                if os.path.islink(dest) or (os.path.exists(parent) and not _inside(parent, pkg)):
+                    raise SetupError("unexpected link in the package: %s" % dest)
+                mode = os.stat(src).st_mode & 0o777
+                if os.path.isfile(dest) and sha256_file(dest) == sha256_file(src):
+                    if os.stat(dest).st_mode & 0o777 != mode:
+                        os.chmod(dest, mode)
+                        restored.append(rel)
+                    continue
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                os.replace(src, dest)
+                restored.append(rel)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    restored = sorted(restored) + prepare_drivers(pkg, **({"lib_dirs": lib_dirs} if lib_dirs is not None else {}))
+    missing = package_state(pkg)["missing"]
+    if missing:
+        raise SetupError("xess-xmx-linux still incomplete: missing %s" % ", ".join(missing))
+    return restored
+
+
+def repair_fetched(pkg: str, part: str, runner: Runner = run, progress=None) -> List[str]:
+    """The compiler, the XeSS SDK or AMD's loader again with the package's own script (it checks its downloads'
+    sha256), into a staging folder first: the installed copy is replaced only by a complete one."""
+    folder, script = package.FETCHED_DIRS[part], SCRIPTS[part]
+    if not os.path.isfile(os.path.join(pkg, script)):
+        raise SetupError("this xess-xmx-linux has no %s" % script)
+    staging = os.path.join(pkg, ".repair-" + folder)
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    try:
+        if progress:
+            progress(STAGES[part])
+        rc, out = runner(["bash", os.path.join(pkg, script), staging], timeout=1800)
+        missing = package.fetched_missing(staging, part)
+        if rc != 0 or missing:
+            raise SetupError("%s failed (exit %d)%s: %s; nothing changed" % (
+                script, rc, "; missing " + ", ".join(missing) if rc == 0 else "", out.strip()[-400:]))
+        swap_dir(os.path.join(staging, folder), os.path.join(pkg, folder))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return [folder + "/"]
+
+
+def repair_bridge(paths: Paths, spec: Dict = PACKAGE, fetch: Optional[Fetcher] = None, progress=None) -> List[str]:
+    """The package's DirectX 11 bridge (dx11bridge/) again from its verified archive. Games keep their own copies."""
+    pkg = paths.pkg_dir(spec)
+    if not os.path.isfile(os.path.join(pkg, "xmx-stock.sh")):
+        raise SetupError("xess-xmx-linux %s is not installed" % spec["version"])
+    archive = download(spec, paths.downloads, fetch, _download_stage(progress))
+    staging = os.path.join(paths.pkg_root, ".repair-bridge")
+    try:
+        top = extract(archive, spec, staging, want=lambda rel: rel.startswith(package.BRIDGE_DIR + "/"))
+        if not os.path.isfile(os.path.join(top, package.BRIDGE_DIR, "libxess_dx11.dll")):
+            raise SetupError("xess-xmx-linux %s has no DirectX 11 bridge; nothing changed" % spec["version"])
+        swap_dir(os.path.join(top, package.BRIDGE_DIR), os.path.join(pkg, package.BRIDGE_DIR))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return [package.BRIDGE_DIR + "/libxess_dx11.dll"]
 
 
 # --- the manifest of changes in Steam's folders ----------------------------------------------------------------
