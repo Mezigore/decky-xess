@@ -3,14 +3,16 @@
 //
 // Renders the exact release module (dist/index.js) in Chromium with stand-ins for Steam and Decky, for every
 // scenario in scenarios.ts: out/preview/qam-<scenario>.png (300 CSS px wide, full panel height) and the XeSS page
-// at 923x519 and 923x577 (Steam's picture at 1920x1080 and 1920x1200, UI scale 2.0812). Checks: no horizontal
+// at 923x519 and 923x577 (Steam's picture at 1920x1080 and 1920x1200, UI scale 2.0812): page-games, page-settings
+// (through the checks card's View checks), page-installed, page-diagnostics (its tab) for God of War, and
+// page-alone (Alone in the Dark's Game settings: the GPU hang and the missing bridge). Checks: no horizontal
 // overflow, no clipped controls, no console or page errors, every backend method answered, everything unregistered
 // on dismount, and the subject following a game start after a manual choice (S10). The Games tab is also shot while
 // its cards fill in (page-games-filling-*.png: three game_card answers, the rest held).
 //   PREVIEW_DEPS=<folder with react@19.1.1 react-dom@19.1.1 esbuild playwright-core> [CHROME=<binary>] \
 //     [PREVIEW_ONLY=s2,s10] node tools/preview/render.mjs
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
@@ -44,6 +46,8 @@ const host = await need('esbuild').build({
 });
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+/** The Quick Access checks card: five marks, the leading reason and "View checks ›". */
+const checks = scope => scope.getByRole('button', { name: /View checks/ });
 
 /** Until the panel stops asking the backend (no call for 300 ms). */
 async function settle(page) {
@@ -151,6 +155,8 @@ const reports = page => page.evaluate(() => window.preview.calls.filter(c => c[0
 
 export async function preview() {
   mkdirSync(out, { recursive: true });
+  // A full run writes every shot again: no picture of an earlier layout stays behind.
+  if (!only) for (const f of readdirSync(out)) if (f.endsWith('.png')) rmSync(join(out, f));
   const errors = [];
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   async function open(scenario, path, width, height, query = '') {
@@ -234,7 +240,7 @@ export async function preview() {
         s10: async page => {
           await page.getByText('A Plague Tale: Requiem', { exact: true }).first().waitFor();
           await page.getByText(/last played/i).first().waitFor();
-          await button(page, 'Choose another game').click();
+          await button(page, 'Games').click();
           assert.equal(await page.evaluate(() => window.preview.page), DETAILS);
           await settle(page);
           await page.getByRole('button', { name: 'God of War' }).first().click();
@@ -264,13 +270,18 @@ export async function preview() {
     }
 
     if (!only || only.includes('page')) {
+      // How each page is reached from Quick Access: the checks card opens Game settings, Diagnostics is its tab.
+      const views = [['games', 's4', ['Games']], ['settings', 's4', [checks]], ['installed', 's4', ['Installed']],
+        ['diagnostics', 's4', [checks, 'Diagnostics']], ['alone', 's12', [checks]]];
       for (const height of [519, 577]) {
-        for (const [view, label] of [['settings', 'Game settings'], ['diagnostics', 'Diagnostics'], ['games', 'Choose another game']]) {
+        for (const [view, scenario, steps] of views) {
           // Games: three cards answer, the rest wait (the fill in progress), then all of them.
-          const page = await open('s4', 'qam', 923, height, view === 'games' ? '&hold=3' : '');
-          await button(page, label).click();
+          const page = await open(scenario, 'qam', 923, height, view === 'games' ? '&hold=3' : '');
+          for (const step of steps) {
+            await (typeof step === 'string' ? button(page, step) : step(page)).click();
+            await settle(page);
+          }
           assert.equal(await page.evaluate(() => window.preview.page), DETAILS);
-          await settle(page);
           if (view === 'games') {
             const filling = `page-games-filling-923x${height}.png`;
             await page.screenshot({ path: join(out, filling) });
