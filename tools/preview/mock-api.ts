@@ -8,7 +8,7 @@ import { fixtures, reportFor, Scenario } from './scenarios';
 export const routes = new Map<string, unknown>();
 export const listeners = new Map<string, Set<(event: unknown) => void>>();
 
-const PACKAGE_SIZE = 33885355;
+const PACKAGE_SIZE = 25856941;
 const enabled = { options: '', changed: false, notes: [] as string[] };
 
 export function emit(name: string, event: unknown) {
@@ -96,6 +96,10 @@ export function handlers(s: Scenario) {
     global_enable: () => ({ ok: true, restart_needed: true, steps: [] }),
     global_disable: () => ({ ok: true, restart_needed: true, steps: [] }),
     restart_game_mode: () => ({ ok: true }),
+    driver_choices: (appid: number | null) => clone(appid === null || appid === undefined ? fixtures.drivers.all
+      : { ...fixtures.drivers['alone-system'], game: { ...fixtures.drivers['alone-system'].game, appid } }),
+    set_game_driver: (_appid: number, _choice: string, launchOptions: string) => ({ options: launchOptions, changed: false }),
+    set_default_driver: () => ({ ok: true, restart_needed: true, steps: [] }),
     launch_check: (appid: number) => ({ appid, expects: false, problems: [] }),
     run_result: (appid: number) => ({ appid, expects: false, first_after_change: false }),
     uninstalled_games: () => [],

@@ -715,6 +715,93 @@
    }
   }
  },
+ "drivers": {
+  "all": {
+   "choices": [
+    {
+     "available": true,
+     "id": "system",
+     "mesa": "26.3.2",
+     "reason": null,
+     "source": "Bazzite",
+     "xmx": true
+    },
+    {
+     "available": true,
+     "id": "stable",
+     "mesa": "26.3.3",
+     "reason": null,
+     "source": "xess-xmx-linux",
+     "xmx": true
+    },
+    {
+     "available": true,
+     "id": "main",
+     "mesa": "27.0.0-devel",
+     "reason": null,
+     "source": "~/mesa-main-c3d4571",
+     "xmx": true
+    }
+   ],
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "game": null
+  },
+  "alone-system": {
+   "choices": [
+    {
+     "available": true,
+     "id": "system",
+     "mesa": "26.3.2",
+     "reason": null,
+     "source": "Bazzite",
+     "xmx": true
+    },
+    {
+     "available": true,
+     "id": "stable",
+     "mesa": "26.3.3",
+     "reason": null,
+     "source": "xess-xmx-linux",
+     "xmx": true
+    },
+    {
+     "available": true,
+     "id": "main",
+     "mesa": "27.0.0-devel",
+     "reason": null,
+     "source": "~/mesa-main-c3d4571",
+     "xmx": true
+    }
+   ],
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "game": {
+    "appid": 1310410,
+    "blocked": null,
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "steam",
+    "selected": "system"
+   }
+  }
+ },
  "games": [
   {
    "appid": 1182900,
@@ -811,6 +898,22 @@
      "mesa": "26.3.2",
      "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
      "supported": true
+    },
+    {
+     "icd": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "icd",
+     "label": "mesa-main-c3d4571",
+     "mesa": "27.0.0-devel",
+     "path": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    },
+    {
+     "icd": "stock-26.3.3",
+     "kind": "package",
+     "label": "xess-xmx-linux Mesa stock-26.3.3",
+     "mesa": "26.3.3",
+     "path": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226/lib/mesa-stock-26.3.3/libvulkan_intel.so",
+     "supported": true
     }
    ],
    "config": {
@@ -818,18 +921,32 @@
      "icd": null,
      "kind": "system"
     },
+    "driver_saved": false,
     "enabled": true,
-    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "xess_latest": true
    },
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "driver_only": false,
+   "driver_restart_needed": false,
    "installed": true,
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
+    "outdated": false,
+    "pinned": "20261226",
     "present": true,
     "ready": true,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "restart_needed": false,
@@ -852,6 +969,14 @@
      "mesa": "26.3.2",
      "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
      "supported": true
+    },
+    {
+     "icd": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "icd",
+     "label": "mesa-main-c3d4571",
+     "mesa": "27.0.0-devel",
+     "path": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
     }
    ],
    "config": {
@@ -859,14 +984,26 @@
      "icd": null,
      "kind": "system"
     },
+    "driver_saved": false,
     "enabled": false,
     "pkg": null,
     "xess_latest": true
    },
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "driver_only": false,
+   "driver_restart_needed": false,
    "installed": false,
    "package": {
     "compiler": false,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [
      "xmx-stock.sh",
      "layer/libVkLayer_xess_xmx.so",
@@ -877,9 +1014,11 @@
      "tools/proton-hook.py",
      "tools/cm-compile.sh"
     ],
+    "outdated": false,
+    "pinned": "20261226",
     "present": false,
     "ready": false,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": null
    },
    "restart_needed": false,
@@ -902,6 +1041,22 @@
      "mesa": "26.3.2",
      "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
      "supported": true
+    },
+    {
+     "icd": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "icd",
+     "label": "mesa-main-c3d4571",
+     "mesa": "27.0.0-devel",
+     "path": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    },
+    {
+     "icd": "stock-26.3.3",
+     "kind": "package",
+     "label": "xess-xmx-linux Mesa stock-26.3.3",
+     "mesa": "26.3.3",
+     "path": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226/lib/mesa-stock-26.3.3/libvulkan_intel.so",
+     "supported": true
     }
    ],
    "config": {
@@ -909,18 +1064,32 @@
      "icd": null,
      "kind": "system"
     },
+    "driver_saved": false,
     "enabled": false,
     "pkg": null,
     "xess_latest": true
    },
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "driver_only": false,
+   "driver_restart_needed": false,
    "installed": false,
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
+    "outdated": false,
+    "pinned": "20261226",
     "present": true,
     "ready": true,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "restart_needed": false,
@@ -943,6 +1112,22 @@
      "mesa": "26.3.2",
      "path": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
      "supported": true
+    },
+    {
+     "icd": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "icd",
+     "label": "mesa-main-c3d4571",
+     "mesa": "27.0.0-devel",
+     "path": "/home/deck/mesa-main-c3d4571/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "supported": true
+    },
+    {
+     "icd": "stock-26.3.3",
+     "kind": "package",
+     "label": "xess-xmx-linux Mesa stock-26.3.3",
+     "mesa": "26.3.3",
+     "path": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226/lib/mesa-stock-26.3.3/libvulkan_intel.so",
+     "supported": true
     }
    ],
    "config": {
@@ -950,18 +1135,32 @@
      "icd": null,
      "kind": "system"
     },
+    "driver_saved": false,
     "enabled": true,
-    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "xess_latest": true
    },
+   "defaults": {
+    "active": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "restart_needed": false,
+    "saved": false,
+    "selected": "main"
+   },
+   "driver_only": false,
+   "driver_restart_needed": false,
    "installed": true,
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
+    "outdated": false,
+    "pinned": "20261226",
     "present": true,
     "ready": true,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "restart_needed": true,
@@ -1921,10 +2120,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -2043,14 +2245,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -2222,10 +2424,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": false,
      "pkg": null,
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": false,
     "restart_needed": false
    },
@@ -2318,7 +2523,7 @@
      "tools/proton-hook.py",
      "tools/cm-compile.sh"
     ],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": false,
     "ready": false,
     "source": null,
@@ -2479,10 +2684,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": true
    },
@@ -2563,14 +2771,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -2732,10 +2940,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -2830,14 +3041,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -3001,10 +3212,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -3115,14 +3329,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -3272,10 +3486,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -3331,14 +3548,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -3482,10 +3699,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -3566,14 +3786,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -3730,10 +3950,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -3817,14 +4040,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -3989,10 +4212,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": false,
      "pkg": null,
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": false,
     "restart_needed": false
    },
@@ -4079,14 +4305,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -4262,10 +4488,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -4360,14 +4589,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,
@@ -4544,10 +4773,13 @@
       "icd": null,
       "kind": "system"
      },
+     "driver_saved": false,
      "enabled": true,
-     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
      "xess_latest": true
     },
+    "driver_only": false,
+    "driver_restart_needed": false,
     "installed": true,
     "restart_needed": false
    },
@@ -4642,14 +4874,14 @@
    "options_problems": [],
    "package": {
     "compiler": true,
-    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
-    "pinned": "20261219",
+    "pinned": "20261226",
     "present": true,
     "ready": true,
     "source": null,
-    "version": "20261219",
+    "version": "20261226",
     "xess_sdk": "v3.0.2"
    },
    "pending_options": null,

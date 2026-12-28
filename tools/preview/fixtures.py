@@ -205,12 +205,20 @@ def build(tmp):
     compat_mapping(tree, 1593500, "proton_experimental")
     sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2",
                       where="usr/share/vulkan/icd.d")
+    # David's Mesa main build in the home folder, as on the Atlas
+    tree.icd("intel_icd.x86_64.json", "home/mesa-main-c3d4571/lib64/libvulkan_intel.so",
+             "Mesa 27.0.0-devel (git-c3d4571baa)", where="home/mesa-main-c3d4571/share/vulkan/icd.d")
+    os_release = os.path.join(tree.root, "etc", "os-release")
+    os.makedirs(os.path.dirname(os_release))
+    with open(os_release, "w") as fh:
+        fh.write('NAME="Bazzite"\n')
     steam_process(tree, {"HOME": tree.home})
     ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0x64a0"), system_icd=sysicd,
-                         lib_dirs=(os.path.join(tree.root, "usr", "lib64"),), proc=os.path.join(tree.root, "proc"))
+                         lib_dirs=(os.path.join(tree.root, "usr", "lib64"),), proc=os.path.join(tree.root, "proc"),
+                         os_release=os_release)
     f = globalmode.Files(ctx.paths)
     wrapper = ctx.paths.wrapper + " %command%"
-    out = {"games": report.list_games(ctx), "global": {}, "reports": {}, "overview": {}, "cards": {}}
+    out = {"games": report.list_games(ctx), "global": {}, "reports": {}, "overview": {}, "cards": {}, "drivers": {}}
 
     def rep(key, appid, options=wrapper, tool="proton_experimental"):
         """running: the preview answers with the value the panel asks with."""
@@ -233,7 +241,7 @@ def build(tmp):
     rep("cyberpunk-first", 1091500, options="", tool="")
 
     # The package and the OptiScaler tools are downloaded; XMX for every game is still off.
-    tree.package(ctx.paths.pkg_root)
+    tree.package(ctx.paths.pkg_root, stable="Mesa 26.3.3")
     tools(ctx.paths)
     os.makedirs(ctx.paths.bin, exist_ok=True)
     with open(ctx.paths.wrapper, "w") as fh:
@@ -299,6 +307,9 @@ def build(tmp):
     rep("alone-fallback", 1310410)
     status("active")
     out["games"] = report.list_games(ctx)
+    # driverChoices: for all games, and for Alone in the Dark with the system's driver typed into Steam by hand
+    out["drivers"]["all"] = games.driver_choices(ctx)
+    out["drivers"]["alone-system"] = games.driver_choices(ctx, 1310410, "VK_DRIVER_FILES=%s %s" % (sysicd, wrapper))
 
     text = json.dumps(out)
     for real, shown in ((tree.home, "/home/deck"), (tree.sdcard, "/run/media/deck/sdcard"), (tree.root, "")):
