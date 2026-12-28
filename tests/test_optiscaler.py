@@ -382,6 +382,17 @@ def test_created_upscaler_names_a_fallback():
     assert optiscaler.fallback_text(dict(c, reason=None)) == "OptiScaler used FSR 2.1, not XeSS"
 
 
+def test_observed_api_from_this_runs_log():
+    # Alone in the Dark ran DirectX 11 although injected for DX12: its created FSR 2.2 says so
+    assert optiscaler.observed_api(ALONE_IN_THE_DARK, optiscaler.created_upscaler(ALONE_IN_THE_DARK)) == "dx11"
+    # no feature created: OptiScaler's D3D11 calls and the DX11 swap chain alone
+    assert optiscaler.observed_api(NO_FEATURE + "[I] NVSDK_NGX_D3D11_Init_Ext SDK: 15\n") == "dx11"
+    assert optiscaler.observed_api("[I] NVSDK_NGX_D3D12_Init_Ext SDK: 15\n") == "dx12"
+    # both, or neither: unknown, never a guess
+    assert optiscaler.observed_api("[I] NVSDK_NGX_D3D12_Init\n[I] NVSDK_NGX_D3D11_Init\n") is None
+    assert optiscaler.observed_api("[I] Upscalers.Dx12Upscaler: xess\n") is None
+
+
 def test_proton_dxvk_that_hides_intel(tmp_path):
     from decky_xess import shims
     for name, data, hides in (("old", b"Detected XeSS usage, hiding Intel GPU Vendor", True),

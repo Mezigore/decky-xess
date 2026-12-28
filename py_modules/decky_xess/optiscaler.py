@@ -519,6 +519,20 @@ def created_upscaler(text: str, game_dir: Optional[str] = None) -> Optional[Dict
     return out
 
 
+_API_MARKS = (("dx11", re.compile(r"NVSDK_NGX_D3D11_|InitXeSSDx11|CreateSwapChainForHwnd.*\bDx11\b", re.I)),
+              ("dx12", re.compile(r"NVSDK_NGX_D3D12_|CreateSwapChainForHwnd.*\bDx12\b", re.I)))
+
+
+def observed_api(text: str, created: Optional[Dict] = None) -> Optional[str]:
+    """The DirectX version the game ran, from OptiScaler's log: the API of the upscaler it created, else its
+    D3D11 or D3D12 calls when the log names only one (Alone in the Dark: creating Dx11 swapchain,
+    NVSDK_NGX_D3D11_Init_Ext)."""
+    if created and created.get("api"):
+        return created["api"]
+    seen = {api for ln in text.splitlines() for api, mark in _API_MARKS if mark.search(ln)}
+    return seen.pop() if len(seen) == 1 else None
+
+
 def fallback_text(created: Dict) -> str:
     reason = FALLBACK_REASONS.get(created.get("reason") or "")
     return "OptiScaler used %s, not XeSS%s" % (created["label"], " (%s)" % reason if reason else "")
@@ -543,5 +557,5 @@ def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
                                                                 r"optipatcher|render resolution", ln, re.I)]
     created = created_upscaler(text, game_dir)
     return {"log": p, "lines": pick[-limit:], "xess": any(re.search(r"xess", ln, re.I) for ln in pick),
-            "created": created, "upscaler": bool(created and created["xess"]),
+            "created": created, "upscaler": bool(created and created["xess"]), "api": observed_api(text, created),
             "ngx_init": bool(re.search(r"NVSDK_NGX_(D3D1[12]|VULKAN)_Init", text)), "mtime": os.path.getmtime(p)}
