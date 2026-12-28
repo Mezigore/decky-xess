@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from decky_xess import cleanup, games, globalmode, installer, inventory, optiscaler, pe, state, verify
+from decky_xess import cleanup, games, globalmode, installer, inventory, optiscaler, package, pe, state, verify
 from decky_xess.package import PACKAGE
 from pe_builder import write_pe
 from test_games import ctx  # noqa: F401
@@ -23,9 +23,8 @@ def by_id(inv):
 
 
 def complete(pkg):
-    """The parts tree.package leaves out: IGC's library, the SDK's DLLs, the bridge, AMD's loader."""
-    for rel, data in (("igc/igc/local/lib/libigc.so.2.10.10", b"igc"),
-                      ("xess/libxess.dll", None), ("xess/libxess_dx11.dll", b"dx11"), ("xess/libxess_fg.dll", b"fg"),
+    """The parts tree.package leaves out (the bridge, AMD's loader), and the SDK's DLLs with known sizes."""
+    for rel, data in (("xess/libxess.dll", None), ("xess/libxess_dx11.dll", b"dx11"), ("xess/libxess_fg.dll", b"fg"),
                       ("xess/libxell.dll", b"xell"), ("dx11bridge/libxess_dx11.dll", b"bridge"),
                       ("ffx/amd_fidelityfx_loader_dx12.dll", b"loader"), ("ffx/amd_fidelityfx_upscaler_dx12.dll", b"up"),
                       ("ffx/amd_fidelityfx_framegeneration_dx12.dll", b"fg"), ("ffx/VERSION", b"FSR SDK v2.4.0\n")):
@@ -89,7 +88,8 @@ def test_component_states_and_versions(ctx, tree):
     # incomplete: the missing items named
     os.unlink(os.path.join(pkg, "layer", "gpu-ids.txt"))
     os.unlink(os.path.join(pkg, "xess", "libxell.dll"))
-    os.unlink(os.path.join(pkg, "igc", "igc", "local", "lib", "libigc.so.2.10.10"))
+    for name in ("libigc.so.2", "libigc.so.2.10.10+18926"):
+        os.unlink(os.path.join(pkg, "igc", "igc", "local", "lib", name))
     os.unlink(os.path.join(pkg, "ffx", "amd_fidelityfx_upscaler_dx12.dll"))
     os.unlink(os.path.join(pkg, "dx11bridge", "libxess_dx11.dll"))
     c = by_id(inventory.overview(ctx))
@@ -102,6 +102,41 @@ def test_component_states_and_versions(ctx, tree):
     assert c["bridge"]["state"] == "missing" and c["bridge"]["repair"] and c["bridge"]["removal"] is None
     shutil.rmtree(os.path.join(pkg, "xess"))
     assert by_id(inventory.overview(ctx))["sdk"]["state"] == "missing"
+
+
+def test_igc_version_from_the_atlas_file_names(tmp_path):
+    """The names of the 20261219 install on the Atlas (2026-12-28): IGC's library with its build number, the
+    soname link, ocloc with its version."""
+    igc = tmp_path / "igc"
+    write(str(igc / "igc" / "local" / "lib" / "libigc.so.2.10.10+18926"), b"\x7fELF")
+    os.symlink("libigc.so.2.10.10+18926", str(igc / "igc" / "local" / "lib" / "libigc.so.2"))
+    write(str(igc / "neo" / "bin" / "ocloc-25.18.1"), b"#!/bin/sh\n")
+    assert inventory._igc_version(str(igc)) == "IGC 2.10.10 · ocloc 25.18.1"
+    os.chmod(str(igc / "neo" / "bin" / "ocloc-25.18.1"), 0o755)
+    assert package.fetched_missing(str(tmp_path), "igc") == []
+    assert inventory._igc_version(str(tmp_path / "none")) == "Unknown"
+
+
+def test_xmx_check_and_installed_agree_on_the_sdk(ctx, tree):
+    """An SDK without libxell.dll: Installed says Incomplete, the XMX check names the SDK with its repair."""
+    from decky_xess import report
+    globalmode.save_config(globalmode.Files(ctx.paths), {"enabled": True, "pkg": ctx.paths.pkg_dir(),
+                                                         "driver": {"kind": "system", "icd": None}})
+    xmx = lambda: report.game_report(ctx, 1091500, "")["checklist"][1]  # noqa: E731
+    assert xmx()["text"] != "XeSS SDK is missing."
+    os.unlink(os.path.join(ctx.paths.pkg_dir(), "xess", "libxell.dll"))
+    ctx.invalidate()
+    c = by_id(inventory.overview(ctx))
+    assert c["sdk"]["state"] == "incomplete" and c["sdk"]["detail"].startswith("Missing: xess/libxell.dll")
+    row = xmx()
+    assert row["id"] == "xmx" and row["state"] == "fail"
+    assert row["text"] == "XeSS SDK is missing." and row["action"] == "repair:sdk"
+    # the compiler the same way: its library gone
+    lib = os.path.join(ctx.paths.pkg_dir(), "igc", "igc", "local", "lib")
+    shutil.rmtree(lib)
+    ctx.invalidate()
+    assert by_id(inventory.overview(ctx))["igc"]["state"] == "incomplete"
+    assert xmx()["action"] == "repair:igc"
 
 
 def test_ffx_not_needed_until_a_game_needs_it(ctx, tree):
@@ -174,7 +209,7 @@ def test_component_bytes_with_shared_files(ctx):
     pkg = ctx.paths.pkg_dir()
     complete(pkg)
     # the compiler's library is the same file as the package's ControlLib.dll (a hard link)
-    lib = os.path.join(pkg, "igc", "igc", "local", "lib", "libigc.so.2.10.10")
+    lib = os.path.join(pkg, "igc", "igc", "local", "lib", "libigc.so.2.10.10+18926")
     os.unlink(lib)
     os.link(os.path.join(pkg, "ControlLib.dll"), lib)
     cache = os.path.join(ctx.paths.downloads, "xess-xmx-linux-20261226.zip")
@@ -194,7 +229,8 @@ def test_component_bytes_with_shared_files(ctx):
     for root, _d, files in os.walk(pkg):
         for n in files:
             st = os.lstat(os.path.join(root, n))
-            if (st.st_dev, st.st_ino) not in unique:
+            # links (libigc.so.2) are not files of their own
+            if not os.path.islink(os.path.join(root, n)) and (st.st_dev, st.st_ino) not in unique:
                 unique.add((st.st_dev, st.st_ino))
                 total += st.st_size
     assert sum(c[k]["bytes"] for k in ("package", "igc", "sdk", "bridge", "ffx")) == total

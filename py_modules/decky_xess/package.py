@@ -78,9 +78,11 @@ def read_gpu_ids(path: str) -> Optional[Dict[int, str]]:
 
 
 def state(pkg_dir: Optional[str]) -> Dict:
+    """parts: the missing files of the compiler and the XeSS SDK (fetched_missing, the same sets as the Installed
+    tab's), so that the XMX check and Installed never disagree."""
     if not pkg_dir:
         return {"dir": None, "present": False, "ready": False, "missing": list(REQUIRED), "compiler": False,
-                "xess_sdk": None, "version": None}
+                "xess_sdk": None, "version": None, "parts": {p: list(FETCHED[p]) for p in ("igc", "sdk")}}
     present = os.path.isfile(os.path.join(pkg_dir, "xmx-stock.sh"))
     missing = [r for r in REQUIRED if not os.path.isfile(os.path.join(pkg_dir, r))]
     compiler = any(os.access(p, os.X_OK) for p in glob.glob(os.path.join(pkg_dir, "igc", "neo", "bin", "ocloc*")))
@@ -92,7 +94,8 @@ def state(pkg_dir: Optional[str]) -> Dict:
         pass
     m = re.search(r"xess-xmx-linux-(\d+)", os.path.basename(os.path.normpath(pkg_dir)))
     return {"dir": pkg_dir, "present": present, "ready": present and not missing and compiler and bool(sdk),
-            "missing": missing, "compiler": compiler, "xess_sdk": sdk, "version": m.group(1) if m else None}
+            "missing": missing, "compiler": compiler, "xess_sdk": sdk, "version": m.group(1) if m else None,
+            "parts": {p: fetched_missing(pkg_dir, p) for p in ("igc", "sdk")}}
 
 
 # The parts the package's own scripts fetch into it (tools/get-igc.sh, get-xess.sh, get-ffx.sh, 20261226): the files

@@ -867,6 +867,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
     "outdated": false,
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -939,6 +943,19 @@
      "tools/cm-compile.sh"
     ],
     "outdated": false,
+    "parts": {
+     "igc": [
+      "igc/neo/bin/ocloc",
+      "igc/igc/libigc.so"
+     ],
+     "sdk": [
+      "xess/VERSION",
+      "xess/libxess.dll",
+      "xess/libxess_dx11.dll",
+      "xess/libxess_fg.dll",
+      "xess/libxell.dll"
+     ]
+    },
     "pinned": "20261226",
     "present": false,
     "ready": false,
@@ -1010,6 +1027,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
     "outdated": false,
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -1081,6 +1102,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "missing": [],
     "outdated": false,
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -1117,7 +1142,7 @@
      "version": "20261219"
     },
     {
-     "bytes": 19,
+     "bytes": 18,
      "detail": null,
      "id": "igc",
      "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/igc",
@@ -1128,7 +1153,7 @@
      "version": "IGC 2.10.10 \u00b7 ocloc 25.18.1"
     },
     {
-     "bytes": 1561,
+     "bytes": 1560,
      "detail": "Missing: xess/libxell.dll\nXeSS runtime 2.0.2.68",
      "id": "sdk",
      "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/xess",
@@ -1263,7 +1288,7 @@
      "version": "20261219"
     },
     {
-     "bytes": 19,
+     "bytes": 18,
      "detail": null,
      "id": "igc",
      "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/igc",
@@ -1274,7 +1299,7 @@
      "version": "IGC 2.10.10 \u00b7 ocloc 25.18.1"
     },
     {
-     "bytes": 1561,
+     "bytes": 1560,
      "detail": "Missing: xess/libxell.dll\nXeSS runtime 2.0.2.68",
      "id": "sdk",
      "path": "~/.local/share/decky-xess/pkg/xess-xmx-linux-20261219/xess",
@@ -2652,6 +2677,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -3038,6 +3067,19 @@
      "tools/proton-hook.py",
      "tools/cm-compile.sh"
     ],
+    "parts": {
+     "igc": [
+      "igc/neo/bin/ocloc*",
+      "igc/igc/**/libigc.so*"
+     ],
+     "sdk": [
+      "xess/VERSION",
+      "xess/libxess.dll",
+      "xess/libxess_dx11.dll",
+      "xess/libxess_fg.dll",
+      "xess/libxell.dll"
+     ]
+    },
     "pinned": "20261226",
     "present": false,
     "ready": false,
@@ -3400,6 +3442,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -3798,6 +3844,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -4233,6 +4283,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -4563,6 +4617,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -4910,6 +4968,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -5272,6 +5334,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -5646,6 +5712,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -6056,6 +6126,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,
@@ -6467,6 +6541,10 @@
     "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261226",
     "managed": true,
     "missing": [],
+    "parts": {
+     "igc": [],
+     "sdk": []
+    },
     "pinned": "20261226",
     "present": true,
     "ready": true,

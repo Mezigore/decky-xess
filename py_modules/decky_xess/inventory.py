@@ -156,12 +156,13 @@ def uses(ctx, m: Optional[installer.Manifest] = None) -> Dict[str, List[str]]:
 # --- the seven components --------------------------------------------------------------------------------------------
 
 def _igc_version(folder: str) -> str:
-    """IGC's and ocloc's versions from their file names (libigc.so.2.10.10, ocloc-25.18.1); "Unknown" without."""
+    """IGC's and ocloc's versions from their file names (libigc.so.2.10.10+18926, ocloc-25.18.1); "Unknown"
+    without."""
     parts = []
-    for label, pattern, rx in (("IGC", "igc/**/libigc.so.*", r"libigc\.so\.(\d+\.\d+\.\d+)$"),
+    for label, pattern, rx in (("IGC", "igc/**/libigc.so.*", r"libigc\.so\.(\d+\.\d+\.\d+)(?:\+\d+)?$"),
                                ("ocloc", "neo/bin/ocloc-*", r"ocloc-(\d+(?:\.\d+)+)$")):
         found = sorted({m.group(1) for p in glob.glob(os.path.join(folder, pattern), recursive=True)
-                        for m in [re.search(rx, p)] if m})
+                        for m in [re.search(rx, p)] if m}, key=lambda v: tuple(int(x) for x in v.split(".")))
         if found:
             parts.append("%s %s" % (label, found[-1]))
     return " · ".join(parts) or "Unknown"

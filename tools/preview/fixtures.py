@@ -221,12 +221,12 @@ def installed(ctx, tree, pkg, alone_options):
     """Installed: Game Mode still on the older release 20261219 (an update to the pinned one), its XeSS SDK without
     libxell.dll (Repair), AMD's loader not fetched (not needed), Alone in the Dark's files without the bridge its
     DirectX 11 run needs and Proton Experimental in place of Steam's default."""
-    for rel in ("igc/igc/local/lib/libigc.so.2.10.10", "xess/libxess_dx11.dll", "xess/libxess_fg.dll",
-                "tools/get-igc.sh", "tools/get-xess.sh", "tools/get-ffx.sh"):
+    for rel in ("tools/get-igc.sh", "tools/get-xess.sh", "tools/get-ffx.sh"):
         os.makedirs(os.path.dirname(os.path.join(pkg, rel)), exist_ok=True)
         with open(os.path.join(pkg, rel), "w") as fh:
             fh.write("stand-in\n")
     write_pe(os.path.join(pkg, "xess", "libxess.dll"), "2.0.2.68")
+    os.unlink(os.path.join(pkg, "xess", "libxell.dll"))
     shutil.rmtree(os.path.join(pkg, "ffx"))
     os.rename(pkg, os.path.join(os.path.dirname(pkg), "xess-xmx-linux-20261219"))
     os.makedirs(ctx.paths.downloads, exist_ok=True)

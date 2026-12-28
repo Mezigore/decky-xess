@@ -182,6 +182,8 @@ export interface Report {
     managed: boolean;
     source?: string | null;
     pinned: string;
+    /** the missing files of the compiler and the XeSS SDK: the same sets as Installed's igc and sdk */
+    parts?: { igc: string[]; sdk: string[] };
   };
   gpu?: { card: string; device: string; generation: string | null } | null;
   driver?: {

@@ -83,6 +83,9 @@ class Tree:
             "tools/proton-hook.py": "# hook\n",
             "tools/cm-compile.sh": "#!/bin/bash\n",
             "xess/VERSION": "v3.0.2\n",
+            # the SDK's four runtime libraries (tools/get-xess.sh)
+            "xess/libxess.dll": "MZ xess", "xess/libxess_dx11.dll": "MZ xess dx11", "xess/libxess_fg.dll": "MZ fg",
+            "xess/libxell.dll": "MZ xell",
         }
         for rel, text in files.items():
             p = os.path.join(pkg, rel)
@@ -91,11 +94,17 @@ class Tree:
                 f.write(text)
         os.chmod(os.path.join(pkg, "xmx-stock.sh"), 0o755)
         if compiler:
+            # the names on the Atlas's 20261219 install (2026-12-28)
             p = os.path.join(pkg, "igc", "neo", "bin", "ocloc-25.18.1")
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "w") as f:
                 f.write("#!/bin/sh\n")
             os.chmod(p, 0o755)
+            lib = os.path.join(pkg, "igc", "igc", "local", "lib")
+            os.makedirs(lib, exist_ok=True)
+            with open(os.path.join(lib, "libigc.so.2.10.10+18926"), "wb") as f:
+                f.write(b"\x7fELF igc")
+            os.symlink("libigc.so.2.10.10+18926", os.path.join(lib, "libigc.so.2"))
         return pkg
 
 

@@ -131,11 +131,13 @@ def driver_row(rep: Dict) -> Dict:
 # --- XMX -------------------------------------------------------------------------------------------------------------
 
 def missing_component(pkg: Dict) -> Optional[str]:
+    """The first part of package.state that is missing or incomplete: the same file sets as the Installed tab."""
     if not pkg.get("present") or any(m.startswith(("layer/", "xmx-stock")) for m in pkg.get("missing") or []):
         return "package"
-    if not pkg.get("compiler"):
+    parts = pkg.get("parts") or {}
+    if not pkg.get("compiler") or parts.get("igc"):
         return "igc"
-    if not pkg.get("xess_sdk"):
+    if not pkg.get("xess_sdk") or parts.get("sdk"):
         return "sdk"
     if pkg.get("missing"):
         return "package"
