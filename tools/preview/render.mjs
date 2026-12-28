@@ -205,7 +205,7 @@ export async function preview() {
         first: first.state, second: second.state };
     });
     assert.deepEqual(data, { order: [1182900, 1310410, 1091500, 1593500, 990080, 750920, 2124490, 1086940, 9000001, 2144740,
-      367520, 594650, 264710], cards: [1182900], held: true, first: 'verified', second: 'none' });
+      367520, 594650, 264710], cards: [1182900], held: true, first: 'pass', second: 'neutral' });
     await games.close();
 
     for (const s of SCENARIOS) {

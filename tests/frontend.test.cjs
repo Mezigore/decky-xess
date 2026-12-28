@@ -12,7 +12,8 @@ const { createRequest, sharePending } = require(join(out, "request.js"));
 const { readFields } = require(join(out, "appDetails.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
-const { nextStep, injectionBlock, newerXeSS, headline } = require(join(out, "panel.js"));
+const { nextStep, injectionBlock, newerXeSS, headline, clock, formatTimes, legacyCard, legacyOverview, legacyReport } =
+  require(join(out, "panel.js"));
 const { launchNotice, runNotice } = require(join(out, "notices.js"));
 // subject.js reads Steam and the backend through Decky. Stand-ins for the three host modules only.
 const steamHost = { router: { MainRunningApp: null }, store: { MainRunningApp: null }, calls: [], settings: { read_only: false } };
@@ -208,76 +209,115 @@ const playable = {
   injection: { selected: { exe: "game.exe" }, candidates: [{}], other: [] },
 };
 
-test("a single next step takes precedence over a Proton change or an unavailable download", () => {
+test("injection blocks name the first reason the replacement can't be switched on", () => {
   const r = { ...playable, proton_hides_intel: true };
-  const restart = { ...active, restart_needed: true, active: false };
-  assert.match(nextStep(r, off, null, false).text, /Switch on XMX for every game/);
   assert.match(injectionBlock(r, off), /Switch on XMX/);
-  assert.equal(nextStep(r, restart, null, false).action, "restart");
-  assert.deepEqual(nextStep(r, restart, "Other", false), { text: "Close Other first." });
-  assert.equal(nextStep({ ...r, pending_options: { kind: "on" } }, restart, null, false).action, "pending");
-  assert.equal(nextStep(r, active, null, false).action, "experimental");
-  assert.equal(nextStep({ ...r, running: true }, active, "Game", false).text, "Close Game first.");
-  assert.match(nextStep(r, active, null, true).text, /Read-only/);
-  assert.match(nextStep({ ...r, files: { anticheat: [{}] } }, active, null, false).text, /protected/);
   assert.match(injectionBlock({ ...r, settings: { fg: 3 } }, active), /Turn off frame generation/);
   assert.match(injectionBlock({ ...r, route: "manual" }, active), /launch options/);
   assert.match(injectionBlock({ ...r, injection: { ...r.injection, other: ["dxgi.dll"] } }, active), /Another tool/);
-});
-
-test("the game determines the menu hint and a previous XMX self-test alone cannot prove injection", () => {
-  const native = { ...playable, has_xess: true };
-  assert.match(nextStep(native, active, null, false).text, /not verified yet.*start the game once/i);
-  assert.match(nextStep({ ...native, xess_needs_dx12: true }, active, null, false).text, /DirectX 12/);
-  assert.match(nextStep(playable, active, null, false).text, /Switch on XeSS in place/);
-  const injected = { ...playable, settings: { inject: true }, route: "plugin", last_run: { status: "xmx" } };
-  assert.match(nextStep(injected, active, null, false).text, /Choose DLSS or FSR/);
-  const summary = { state: "active", text: "XeSS ran on Intel's XMX units in the last run." };
-  assert.deepEqual(nextStep({ ...injected, summary }, active, null, false), summary);
-  assert.match(nextStep({ ...injected, summary, last_run: { status: "not_used" } }, active, null, false).text, /Choose DLSS or FSR/);
-  assert.match(nextStep({ ...injected, summary, last_run: { status: "dlss_hidden" } }, active, null, false).text, /spoofing/);
-  assert.deepEqual(nextStep({ ...native, summary, xess_needs_dx12: true }, active, null, false), summary);
-});
-
-test("a run on OptiScaler's FSR in place of XeSS heads Quick Access with the failure and the step", () => {
-  const summary = { state: "failed", text: "Switch XeSS in place of DLSS/FSR off and on to reinstall." };
-  const r = { ...playable, settings: { inject: true }, route: "plugin", summary, card: { state: "failed", chip: "FAILED" },
-    last_run: { status: "fallback", fallback: { name: "fsr22", label: "FSR 2.2", reason: "bridge" } } };
-  const step = nextStep(r, active, null, false);
-  assert.deepEqual(step, summary);
-  assert.deepEqual(headline(r, active, step), { title: "FSR 2.2 ran, not XeSS", state: "failed", chip: "FAILED",
-    hint: summary.text });
-  assert.equal(headline(r, active, nextStep(r, active, null, true)).title, "FSR 2.2 ran, not XeSS");
   assert.match(injectionBlock({ ...playable, injection: { ...playable.injection, other: ["libxess_dx11.dll"] } }, active),
     /its own libxess_dx11\.dll/);
 });
 
-test("an enforced refusal stays visible even in read-only mode; keep a usable recovery button", () => {
-  const summary = { state: "blocked", text: "Won't start: XMX is off. Switch on XMX for every game." };
-  const r = { ...playable, summary, launch_block: { action: "restart" } };
-  assert.equal(nextStep(r, off, null, true).text, summary.text);
-  assert.equal(nextStep(r, off, null, true).action, undefined);
-  assert.equal(nextStep(r, off, null, false).action, "restart");
+// Alone in the Dark, 2026-12-28: the run 17:19-17:23, the GPU hang at 17:22:13, FSR 2.2 in DirectX 11
+const at = (h, m, s = 0) => new Date(2026, 11, 28, h, m, s).getTime() / 1000;
+const today = new Date(2026, 11, 28, 18, 0);
+const hangRun = { status: "fallback", text: "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)",
+  start: at(17, 19), end: at(17, 23), time: at(17, 23, 5), driver: { id: "system", mesa: "26.3.2" },
+  planned_api: "dx12", api: "dx11", gpu_check: "matched", gpu_hang: { time: at(17, 22, 13), lines: [] },
+  fallback: { name: "fsr22", label: "FSR 2.2", reason: "bridge" }, used: false, start_text: "2026-12-28 17:19:00",
+  canary_text: null, hook_log: null, hook_last: null, journal: [] };
+const aitdRows = [
+  { id: "driver", state: "pass", text: "System 26.3.2 · Set in Steam · XMX supported.", detail: null, action: null },
+  { id: "xmx", state: "pass", text: "Active in Game Mode.", detail: null, action: null },
+  { id: "proton", state: "pass", text: "Proton Experimental is ready for XMX.", detail: null, action: null },
+  { id: "upscaler", state: "fail", text: "The DirectX 11 bridge is missing from this game.", detail: null,
+    action: "repair_replacement" },
+  { id: "run", state: "fail", text: "The driver hung the GPU at {hangTime} (Mesa 26.3.2).",
+    detail: "OptiScaler used FSR 2.2, not XeSS.\nGame ran in DX11; setup was DX12 only.", action: "use_main" },
+];
+const aitd = { ...playable, appid: 1310410, name: "Alone in the Dark", launch_options: null, checked_at: at(17, 28),
+  running_since: null, checklist: aitdRows, last_run: hangRun, pending_options: null,
+  card: { appid: 1310410, primary: "run", state: "fail", compact: "GPU hang {hangTime} · Mesa 26.3.2",
+    inputs: { xess: null, dlss: true, fsr: "2.2", fg: null } } };
+
+test("times: today's clock, an earlier day with its date, a missing time with its separator", () => {
+  assert.equal(clock(at(17, 22, 13), today), "17:22");
+  assert.equal(clock(at(17, 22) - 86400, today), "27 Dec 17:22");
+  assert.equal(clock(new Date(2025, 11, 27, 17, 22).getTime() / 1000, today), "27 Dec 2025 17:22");
+  assert.equal(formatTimes("GPU hang {hangTime} · Mesa 26.3.2", hangRun, today), "GPU hang 17:22 · Mesa 26.3.2");
+  assert.equal(formatTimes("XeSS ran on XMX · {endTime}", { end: null }, today), "XeSS ran on XMX");
+  assert.equal(formatTimes("The GPU hung at {hangTime}.", null, today), "The GPU hung.");
 });
 
-test("Steam notices fit a line, distinguish use from availability and suppress repeat successes", () => {
-  const r = { expects: true, name: "God of War", status: "xmx", first_after_change: true, used: true };
-  assert.equal(runNotice(r).body, "God of War: verified");
-  assert.equal(runNotice({ ...r, used: false }).body, "God of War: XMX available");
-  assert.equal(runNotice({ ...r, first_after_change: false }), null);
-  assert.equal(runNotice({ ...r, expects: false }), null);
-  const fsr22 = { name: "fsr22", label: "FSR 2.2", reason: "bridge" };
-  for (const status of ["xmx", "refused", "unchanged", "not_used", "dlss_hidden", "compile_failed", "no_canary", "fallback"]) {
-    const notice = runNotice({ ...r, status, name: "A very long game name ".repeat(4), fallback: fsr22 });
-    assert.ok(notice.body.length <= 44 && notice.title.length <= 44, status);
+test("the views' report comes from the checklist: the leading check, its compact line and its action", () => {
+  const r = legacyReport(aitd);
+  assert.equal(r.launch_options, "");                              // Steam didn't answer: never parsed as ""
+  assert.equal(r.card.state, "failed");
+  assert.match(r.card.path, /^GPU hang \d\d:\d\d · Mesa 26\.3\.2$/);
+  assert.deepEqual(r.card.facts, []);
+  assert.equal(r.summary.state, "failed");
+  assert.match(r.summary.text, /^The driver hung the GPU at \d\d:\d\d \(Mesa 26\.3\.2\)\.$/);
+  assert.equal(r.last_run.used, false);
+  const step = nextStep(r, active, null, false);
+  assert.equal(step.text, r.summary.text);
+  assert.equal(step.action, undefined);                            // Use Mesa main has no button in these views
+  const h = headline(r, active, step);
+  assert.deepEqual([h.title, h.state, h.chip, h.hint], [r.summary.text, "failed", "FAILED", undefined]);
+  // the three fixes the current panel has buttons for, locked while the game runs or in read-only mode
+  const lead = (id, state, action) => legacyReport({ ...aitd, card: { ...aitd.card, primary: id, state },
+    checklist: aitdRows.map((row) => row.id === id ? { ...row, state, action } : row) });
+  assert.equal(nextStep(lead("upscaler", "fail", "retry_options"), active, null, false).action, "pending");
+  assert.equal(nextStep(lead("xmx", "pending", "restart"), active, null, false).action, "restart");
+  assert.equal(nextStep(lead("xmx", "pending", "restart"), active, "Other", false).action, undefined);
+  assert.equal(nextStep(lead("proton", "fail", "experimental"), active, null, false).action, "experimental");
+  assert.equal(nextStep(lead("proton", "fail", "experimental"), active, null, true).action, undefined);
+  assert.equal(nextStep({ ...lead("proton", "fail", "experimental"), running: true }, active, null, false).action,
+    undefined);
+  const pass = lead("run", "pass", null);
+  assert.equal(nextStep(pass, active, null, false).state, "active");
+  assert.equal(pass.card.state, "verified");
+  assert.equal(lead("upscaler", "neutral", null).card.state, "off");
+  // no game, or a game Steam can't find
+  assert.match(nextStep(null, { ...active, restart_needed: true }, null, false).text, /Restart Game Mode/);
+  assert.equal(nextStep(null, { ...active, restart_needed: true }, null, false).action, "restart");
+  assert.equal(nextStep(legacyReport({ appid: 2, found: false, error: "library offline" }), active, null, false).text,
+    "library offline");
+});
+
+test("library cards: Tiles mapped for the current Games view, errors passed through", () => {
+  const tile = { appid: 7, primary: "upscaler", state: "neutral", compact: "No XeSS, DLSS or FSR",
+    inputs: { xess: null, dlss: false, fsr: false, fg: null } };
+  assert.deepEqual(legacyCard(tile), { appid: 7, state: "none", chip: "NO XESS PATH", path: "No XeSS, DLSS or FSR",
+    facts: [], inputs: tile.inputs });
+  assert.deepEqual(legacyCard({ appid: 7, error: "not installed" }), { appid: 7, error: "not installed" });
+  const hang = { ...tile, primary: "run", state: "fail", compact: "GPU hang {hangTime} · Mesa 26.3.2",
+    times: { hangTime: at(17, 22, 13) } };
+  assert.match(legacyCard(hang).path, /^GPU hang \d\d:\d\d · Mesa 26\.3\.2$/);
+  assert.equal(formatTimes(hang.compact, hang.times, today), "GPU hang 17:22 · Mesa 26.3.2");
+  const [entry] = legacyOverview([{ appid: 7, card: tile }]);
+  assert.equal(entry.card.chip, "NO XESS PATH");
+  assert.deepEqual(legacyOverview({ error: "x" }), { error: "x" });
+});
+
+test("Steam notices: the backend's text, times local, one per run", () => {
+  const reply = { ...hangRun, appid: 1310410, name: "Alone in the Dark", expects: true, first_after_change: false,
+    offer_main: true, notice: { title: "GPU hang at {hangTime} · Mesa 26.3.2", body: "Try Mesa main for this game.",
+      critical: true } };
+  assert.deepEqual(runNotice(reply, today), { title: "GPU hang at 17:22 · Mesa 26.3.2",
+    body: "Try Mesa main for this game.", critical: true, duration: 10000 });
+  const fsr = { ...reply, gpu_hang: null, gpu_check: "clear",
+    notice: { title: "FSR 2.2 ran, not XeSS", body: "DX11 bridge missing. Repair replacement.", critical: true } };
+  assert.equal(runNotice(fsr, today).title, "FSR 2.2 ran, not XeSS");
+  const ok = { ...reply, notice: { title: "XMX available", body: "XeSS use wasn't confirmed.", critical: false } };
+  assert.deepEqual(runNotice(ok, today), { title: "XMX available", body: "XeSS use wasn't confirmed.", critical: false });
+  assert.equal(runNotice({ ...reply, notice: null }), null);
+  assert.equal(runNotice({ ...reply, stale: true }), null);
+  assert.equal(runNotice({ error: "Steam folder not found" }), null);
+  for (const n of [reply, fsr, ok]) {
+    const shown = runNotice(n, today);
+    assert.ok(shown.title.length <= 45 && shown.body.length <= 45);
   }
-  assert.match(runNotice({ ...r, status: "not_used" }).body, /DLSS or FSR/);
-  // OptiScaler's FSR 2.2 in place of XeSS: a failure, shown on every run
-  const fallback = runNotice({ ...r, status: "fallback", used: false, first_after_change: false, fallback: fsr22 });
-  assert.deepEqual(fallback, { title: "FSR 2.2 ran, not XeSS", body: "Switch XeSS in place of DLSS/FSR off and on.",
-    critical: true, duration: 10000 });
-  assert.equal(runNotice({ ...r, status: "fallback", fallback: { ...fsr22, reason: "init" } }).body,
-    "XeSS didn't start. See the XeSS panel.");
   const check = { expects: true, problems: ["XMX is off.", "Secondary reason."] };
   assert.equal(launchNotice(check).title, "XMX unavailable");
   assert.equal(launchNotice({ ...check, refused: true }).body, "XMX is off.");

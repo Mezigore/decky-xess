@@ -14,6 +14,8 @@ export interface Operation {
   progress?: Progress;
   status: string | null;
   revision: number;
+  /** games whose exit result is still being collected (the run check shows "Checking the run…") */
+  checking?: number[];
 }
 
 /** Outlives the Quick Access panel. A second press must not queue a stale switch. */
@@ -57,6 +59,11 @@ export function createOperations() {
       const op = source === "global" || source === "package" ? "setup_package"
         : source === "inject" || source === "tools" ? "setup_tools" : source === "fg" ? "set_frame_generation" : null;
       if (busy && event.op === op) publish({ progress: event.stage ? event : undefined });
+    },
+    /** A run's exit was seen (on) or its result arrived (off): views re-read once it has. */
+    checking(appid: number, on: boolean) {
+      const others = (state.checking ?? []).filter((id) => id !== appid);
+      publish(on ? { checking: [...others, appid] } : { checking: others, revision: state.revision + 1 });
     },
     snapshot: () => state,
     subscribe(notify: () => void) {

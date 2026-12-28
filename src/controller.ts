@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as backend from "./backend";
 import type { DriverChoice, ExeChoice } from "./backend";
 import { operations } from "./ops";
+import { legacyReport } from "./panel";
 import { createRequest, sharePending } from "./request";
 import * as steam from "./steam";
 
@@ -46,9 +47,12 @@ export function useRefresh<T>(key: string, read: () => Promise<T>) {
   return result?.task === task ? result : null;
 }
 
+/** reply: the wire's GameReply (checklist, Tile); report: the same for the current views (panel.legacyReport). */
 export async function readGame(appId: number, preview?: ExeChoice | { details: true }) {
   const { options: opts, tool } = await steam.readAppDetails(appId);
-  const report = await backend.gameReport(appId, opts ?? "", !!steam.runningTitle(appId), tool, preview);
-  if (report.appid !== appId) throw new Error(report.error ?? "Steam returned a different game. Refresh and try again.");
-  return { report, optionsUnread: opts === null };
+  const reply = await backend.gameReport(appId, opts, !!steam.runningTitle(appId), tool, preview);
+  if (reply.appid !== appId) {
+    throw new Error(("error" in reply && reply.error) || "Steam returned a different game. Refresh and try again.");
+  }
+  return { report: legacyReport(reply), reply, optionsUnread: opts === null };
 }

@@ -1,5 +1,7 @@
 import { callable } from "@decky/api";
 
+import { legacyCard, legacyOverview } from "./panel";
+
 export interface GameEntry {
   appid: number;
   name: string;
@@ -42,13 +44,101 @@ export interface LastRun {
   status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused" | "not_used" | "dlss_hidden"
     | "fallback";
   fallback?: Fallback | null;
+  /** raw diagnostic detail only, never player copy */
   text: string;
   start_text: string | null;
   canary_text: string | null;
   hook_log: string | null;
   hook_last: string | null;
   journal: string[];
+  /** the launch helper's record ("refused: <reason>") */
+  result?: string | null;
 }
+
+// --- the five checks (design spec §6) -------------------------------------------------------------------------------
+
+export type Seconds = number;
+export type CheckId = "driver" | "xmx" | "proton" | "upscaler" | "run";
+export type Mark = "pass" | "fail" | "neutral" | "pending";
+export type Applies = "now" | "next_launch" | "restart";
+export type ComponentId = "package" | "igc" | "sdk" | "optiscaler" | "optipatcher" | "bridge" | "ffx";
+export type Fix = "refresh" | "drivers" | "default_driver" | "use_main" | "restart" | "enable_xmx"
+  | "experimental" | "repair_proton" | "retry_options" | "review_options" | "choose_exe"
+  | "enable_replacement" | "disable_replacement" | "repair_replacement" | "disable_fg"
+  | "review_spoof" | "diagnostics" | `repair:${ComponentId}`;
+export interface ChecklistRow {
+  id: CheckId;
+  state: Mark;
+  /** player copy from §2, no raw logs or paths; "{hangTime}" and "{endTime}" are formatted by formatTimes */
+  text: string;
+  /** second evidence / changed-since-run line(s), "\n" between lines; never another CTA */
+  detail: string | null;
+  /** finite IDs the frontend maps to §2 labels and existing flows */
+  action: Fix | null;
+}
+export interface Tile {
+  appid: number;
+  primary: CheckId;
+  /** exactly checklist[primary].state, looked up by id */
+  state: Mark;
+  /** single short projection, reused by Quick Access */
+  compact: string;
+  /** Not in the design spec: the times "{hangTime}" and "{endTime}" in compact stand for (a card has no run record);
+   *  only when compact names them. */
+  times?: TokenTimes;
+}
+export type TokenTimes = { hangTime?: Seconds | null; endTime?: Seconds | null };
+export type Api = "dx11" | "dx12";
+/** bounded timeout + reset; lines=[] outside details */
+export type GpuHang = { time: Seconds; lines: string[] };
+export interface RunEvidence {
+  start: Seconds | null;
+  /** exit, NOT result collection */
+  end: Seconds | null;
+  /** existing saved result/check time */
+  time: Seconds | null;
+  /** frozen at start */
+  driver: ObservedDriver | null;
+  planned_api: Api | "dx11+dx12" | null;
+  /** observed, from this run only */
+  api: Api | null;
+  gpu_check: "matched" | "clear" | "unavailable" | "ambiguous" | "not_checked";
+  /** non-null iff matched; does not replace status */
+  gpu_hang: GpuHang | null;
+  /** {name:"fsr22",label:"FSR 2.2",reason:"bridge"} */
+  fallback: Fallback | null;
+  /** true = positive feature evidence, null = not observable */
+  used: boolean | null;
+}
+export type CompletedRun = Omit<LastRun, "fallback" | "used"> & RunEvidence;
+/** The toast for one run: "{hangTime}" in the title is formatted by formatTimes. Not in the design spec: the
+ *  backend writes it from the same facts as the Last run check. */
+export interface RunNotice { title: string; body: string; critical: boolean }
+export type RunReply = Omit<RunResult, "status" | "used" | "fallback" | "error"> & RunEvidence & {
+  /** includes "fallback"; no mutually exclusive "hang" status */
+  status: LastRun["status"];
+  /** exact same eligibility rule as action=use_main at exit */
+  offer_main: boolean;
+  notice: RunNotice | null;
+  /** the start record of this run was found (false: Steam's start was missed, nothing invented) */
+  bound?: boolean;
+  /** a late answer for an older run: not saved, a newer run's record stays */
+  stale?: boolean;
+};
+export type FoundReport = Omit<Report, "summary" | "last_run" | "card" | "launch_options" | "pending_options"> & {
+  found: true;
+  launch_options: string | null;
+  checked_at: Seconds;
+  /** this Steam lifetime only; never last_run.start */
+  running_since: Seconds | null;
+  /** driver, xmx, proton, upscaler, run */
+  checklist: ChecklistRow[];
+  card: Tile & Pick<GameCard, "inputs">;
+  /** never overwritten by provisional live checks */
+  last_run: CompletedRun;
+  pending_options: { kind: "on" | "off"; expected: string; owner: "driver" | "wrapper" } | null;
+};
+export type GameReply = FoundReport | { appid: number; found: false; error: string };
 
 export interface GameSettings {
   xmx: boolean;
@@ -122,24 +212,31 @@ export interface Report {
   has_fsr?: boolean;
   proton_hides_intel?: boolean;
   has_xess?: boolean;
+  /** The views' compatibility summary from the leading check (panel.legacyReport); not on the wire. */
   summary?: { state: "ready" | "active" | "blocked" | "failed" | "none" | "unverified"; text: string; hint?: string };
-  launch_block?: { reason: string; tip: string; action?: "restart" | "experimental" } | null;
+  launch_block?: { reason: string; tip: string; action?: "restart" | "experimental"; owner?: CheckId } | null;
+  /** On the wire (FoundReport); kept here for the views until they read GameReply. */
+  checklist?: ChecklistRow[];
+  tile?: Tile;
+  running_since?: Seconds | null;
+  checked_at?: Seconds;
   fg?: { route: "xess" | "fsr" | null; single?: boolean; text: string };
-  /** The game at a glance: the Quick Access header's chip and value line, and the Games tab's card. */
+  /** The views' compatibility card from the Tile (panel.legacyCard): the Quick Access header's chip and value line. */
   card?: GameCard;
 }
 
+/** The views' compatibility card states (panel.legacyCard maps a Tile's mark to them). */
 export type CardState = "verified" | "ready" | "unverified" | "failed" | "wont_start" | "off" | "none";
 
+/** The views' compatibility card (panel.legacyCard); the wire has Tile & {inputs}. */
 export interface GameCard {
   appid: number;
   state: CardState;
   /** VERIFIED, READY, NOT VERIFIED, FAILED, WON'T START, OFF, NO XESS PATH */
   chip: string;
-  /** The upscaler path in effect: "Own XeSS 2.0.1 → 2.0.2 · Automatic", "DLSS → XeSS 2.0.2", "FSR 3.1 → XeSS-FG 2×" */
+  /** the Tile's compact line, times formatted */
   path: string;
-  /** Short facts: "FSR 2.2 ran, not XeSS", "Anti-cheat", "Scan incomplete", "DX12 only", "Proton Experimental", "Frame generation 2×",
-   *  "Overlay on", "XMX for this game", "Restart needed", "Launch options pending" */
+  /** always empty: the checklist has the facts */
   facts: string[];
   inputs: {
     /** the game's own XeSS ("2.0.1"; "unknown" when unread), null without */
@@ -151,7 +248,7 @@ export interface GameCard {
   };
 }
 
-export interface GameOverview {
+export interface OverviewEntry<C> {
   appid: number;
   name: string;
   library: "internal" | "external";
@@ -162,9 +259,14 @@ export interface GameOverview {
   last: { status: LastRun["status"]; time: number } | null;
   last_played: boolean;
   /** the card from a report that is still valid, else null: ask gameCard */
-  card: GameCard | null;
+  card: C | null;
 }
-
+/** The wire's entry: a Tile with the game's inputs. */
+export type TileCard = Tile & Pick<GameCard, "inputs">;
+export type TileOverview = OverviewEntry<TileCard>;
+export type TileResult = TileCard | { appid?: number; error: string };
+/** The views' compatibility entry (panel.legacyOverview). */
+export type GameOverview = OverviewEntry<GameCard>;
 export type CardResult = GameCard | { appid?: number; error: string };
 
 export interface PluginSettings {
@@ -175,16 +277,22 @@ export interface PluginSettings {
 
 export const listGames = callable<[], GameEntry[] | { error: string }>("list_games");
 /** Fast: Steam's manifests and the plugin's own files only, no game folder. Last played first, then games the
- *  plugin knows, then by name. */
-export const gamesOverview = callable<[], GameOverview[] | { error: string }>("games_overview");
-/** One game's card; one folder scan when no valid report is cached. Without launch options the backend uses the
- *  ones the plugin last confirmed (pass Steam's to be exact). */
-export const gameCard = callable<[appid: number, launchOptions?: string | null, compatTool?: string | null], CardResult>(
+ *  plugin knows, then by name. Cards are Tiles. */
+export const gamesOverviewTiles = callable<[], TileOverview[] | { error: string }>("games_overview");
+/** One game's Tile; one folder scan when no valid report is cached. Without launch options the backend uses the
+ *  ones the plugin last confirmed (pass Steam's to be exact); then a driver set in Steam by hand isn't named. */
+export const gameTile = callable<[appid: number, launchOptions?: string | null, compatTool?: string | null], TileResult>(
   "game_card",
 );
+/** Compatibility for the current views: gamesOverviewTiles and gameTile with the old GameCard. */
+export const gamesOverview = async () => legacyOverview(await gamesOverviewTiles());
+export const gameCard = async (appid: number, launchOptions?: string | null, compatTool?: string | null) =>
+  legacyCard(await gameTile(appid, launchOptions, compatTool));
+/** launchOptions: Steam's, null when Steam did not answer (never "" for that). */
 export const gameReport = callable<
-  [appid: number, launchOptions: string, running: boolean, compatTool: string | null, choice?: ExeChoice | { details: true }],
-  Report
+  [appid: number, launchOptions: string | null, running: boolean, compatTool: string | null,
+    choice?: ExeChoice | { details: true }],
+  GameReply
 >("game_report");
 export const rememberCompatTool = callable<[appid: number, previous: string, current: string], Result>(
   "remember_compat_tool",
@@ -397,8 +505,12 @@ export const globalEnable = callable<[choice: DriverId | { kind?: string; icd?: 
 export const setDefaultDriver = callable<[choice: DriverId], GlobalChange>("set_default_driver");
 export const globalDisable = callable<[], GlobalChange>("global_disable");
 export const restartGameMode = callable<[], Result & { ok?: boolean }>("restart_game_mode");
-export const launchCheck = callable<[appid: number, launchOptions: string], LaunchCheck>("launch_check");
-export const runResult = callable<[appid: number, since: number], RunResult>("run_result");
+/** At Steam's start: the early warning, and the run's start record keyed by appid + since. */
+export const launchCheck = callable<[appid: number, launchOptions: string | null, since: Seconds], LaunchCheck>(
+  "launch_check",
+);
+/** At Steam's exit: the result of the run that started at since (end: the exit, taken before this call). */
+export const runResult = callable<[appid: number, since: Seconds, end: Seconds], ReadResult<RunReply>>("run_result");
 
 export interface UninstalledGame {
   appid: number;

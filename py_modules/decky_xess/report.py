@@ -1,12 +1,13 @@
 """Everything the panel shows about one game, as plain data."""
 
 import copy
+import json
 import os
 import time
 from typing import Callable, Dict, List, Optional
 
-from . import driver, gamefiles, globalmode, gpu, installer, launchopts, optiscaler, package, pe, session, shims, state, \
-    steam, verify
+from . import checks, driver, drivers, gamefiles, globalmode, gpu, installer, kernel, launchopts, optiscaler, package, \
+    pe, session, shims, state, steam, verify
 
 XESS_LATEST_BELOW = "2.0.2.68"
 PROTON_HIDES = "This Proton hides the Intel GPU from XeSS. Use Proton Experimental."
@@ -17,8 +18,14 @@ class Context:
     def __init__(self, home: str, paths: Optional[package.Paths] = None, steam_root: Optional[str] = None,
                  sys_drm: str = gpu.SYS_DRM, system_icd: str = driver.SYSTEM_ICD, lib_dirs=driver.LIB_DIRS,
                  proc: str = "/proc", journal: Optional[Callable[[float], List[str]]] = None,
-                 os_release: str = "/etc/os-release"):
+                 os_release: str = "/etc/os-release",
+                 kernel_log: Callable[[float, float], Optional[List[str]]] = kernel.read_journal, watch: bool = False):
         self.home = home
+        self.kernel_log = kernel_log
+        # follow a running game's processes in a thread (the plugin); tests scan them by hand
+        self.watch = watch
+        self.starts: Dict = {}
+        self.watches: Dict = {}
         self.os_release = os_release
         self.paths = paths or package.Paths(home)
         self._steam_root = steam_root
@@ -111,12 +118,18 @@ def install_key(g):
     return root, _stamp(root), _stamp(g["manifest"])
 
 
-def game_report(ctx: Context, appid: int, launch_options: str, running: bool = False,
-                compat_tool: Optional[str] = None, choice: Optional[Dict] = None, *, fresh=False) -> Dict:
-    """Only the panel may reuse a snapshot. Writes and explicit diagnostics always inspect the files again."""
+def game_report(ctx: Context, appid: int, launch_options: Optional[str], running: bool = False,
+                compat_tool: Optional[str] = None, choice: Optional[Dict] = None, *, fresh=False,
+                recorded_options=False) -> Dict:
+    """Only the panel may reuse a snapshot. Writes and explicit diagnostics always inspect the files again.
+    launch_options: Steam's, None when Steam did not answer (the driver check says so; nothing else guesses);
+    recorded_options: the ones the plugin last confirmed stand in for Steam's (a library card): a driver set in Steam
+    by hand may have changed since, so it is not named."""
     appid = int(appid)
-    launch_options = launch_options or ""
-    rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home}
+    if launch_options is not None and not isinstance(launch_options, str):
+        raise ValueError("launch options must be a string")
+    rep: Dict = {"appid": appid, "launch_options": launch_options, "running": running, "home": ctx.home,
+                 "recorded_options": bool(recorded_options)}
     reports, native, cards = ctx.reports, ctx.native, ctx.cards
     g = installed(ctx, appid)
     if not g["found"]:
@@ -125,10 +138,11 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
     details = (choice or {}).get("details")
     if not fresh and not details:
         f = globalmode.Files(ctx.paths)
-        key = (appid, launch_options, running, compat_tool, choice, root_key, _stamp(f.status), _stamp(f.config),
+        key = (appid, launch_options, bool(recorded_options), running, compat_tool, choice, root_key,
+               _stamp(f.status), _stamp(f.config),
                _stamp(verify.run_path(ctx.paths, appid)), _stamp(verify.result_path(ctx.paths, appid)),
                _stamp(state.game_path(ctx.paths, appid)), _stamp(state.conf_path(ctx.paths, appid)),
-               _stamp(ctx.paths.manifest))
+               _stamp(ctx.paths.manifest), _start_key(ctx, appid))
         cached = reports.get(appid)
         if cached:
             old, expires, exe, stamp, snapshot = cached
@@ -149,7 +163,7 @@ def game_report(ctx: Context, appid: int, launch_options: str, running: bool = F
 
 
 def _populate(ctx, rep, g, compat_tool, choice):
-    appid, launch_options = rep["appid"], rep["launch_options"]
+    appid, launch_options = rep["appid"], rep["launch_options"] or ""
     rep.update(found=True, name=g["name"], install_path=g["install_path"], compatdata=g["compatdata"])
     mapping = steam.compat_tool_mapping(ctx.steam_root)
     rep["proton"] = dict(g["proton"] or {}, configured=mapping.get(str(appid)) or mapping.get("0"))
@@ -214,8 +228,27 @@ def _populate(ctx, rep, g, compat_tool, choice):
     rep["xess_needs_dx12"] = appid == 750920 and "libxess.dll" in names and "libxess_dx11.dll" not in names
     rep["launch_block"] = (launch_block(rep, state.read_conf(state.conf_path(ctx.paths, appid)))
                            if rep["route"] == "plugin" else None)
-    rep["summary"] = summary(rep)
-    rep["card"] = card(rep)
+    folder_now = injected or (st["settings"]["inject_dir"] if st["settings"]["inject"] else None)
+    rep["injection"].update(injected_facts(folder_now or None, package.installed_dir(ctx.paths)))
+    rep["proton_name"] = proton_display(ctx, rep, compat_tool)
+    pkg_dir, cands = driver_setup(ctx)
+    defaults = driver_defaults(ctx, cands)
+    game = with_detected(ctx, game_driver(ctx, rep["launch_options"], st, cands, defaults), rep, cands)
+    rep["driver_state"] = dict(game, unread=rep["launch_options"] is None, defaults=defaults,
+                               choices=drivers.options(ctx, cands, pkg_dir))
+    rep["run_setup"] = setup_values(game["effective"], rep["global"], st["settings"], rep["route"],
+                                    rep["proton_name"], rep["injection"])
+    rep["running_since"] = running_since(ctx, appid, rep["last_run"]) if rep["running"] else None
+    log = rep["injection"]["log"]
+    created = log.get("created")
+    rep["live_fallback"] = (created if rep["running_since"] and created and not created["xess"] and
+                            log.get("mtime", 0) >= rep["running_since"] else None)
+    if not choice.get("details") and rep["last_run"].get("gpu_hang"):
+        rep["last_run"]["gpu_hang"] = dict(rep["last_run"]["gpu_hang"], lines=[])
+    rep["checked_at"] = time.time()
+    inputs = card_inputs(rep)
+    rep["checklist"], tile = checks.build(rep, inputs, path_text(rep, inputs))
+    rep["card"] = dict(tile, inputs=inputs)
 
 
 def launch_setup(ctx, g, launch_options, compat_tool=None):
@@ -240,6 +273,128 @@ def launch_setup(ctx, g, launch_options, compat_tool=None):
     rep["proton_files"] = shims.proton_state(pdir, pkg["dir"]) if pdir and os.path.isdir(pdir) else None
     rep["proton_hides_intel"] = bool(pdir and os.path.isdir(pdir) and shims.dxvk_hides_intel(pdir))
     return rep
+
+
+# --- the driver a game gets (the same resolver for the panel, the driver picker and a run's start) -----------------
+
+def driver_setup(ctx):
+    pkg = package.installed_dir(ctx.paths)
+    return pkg, drivers.candidates(ctx, pkg)
+
+
+def _config_id(ctx, cfg, cands) -> str:
+    kind, icd = cfg["driver"]["kind"], cfg["driver"].get("icd")
+    if kind in ("system", "stable"):
+        return kind
+    if kind == "package":
+        return "stable" if icd == package.PACKAGE["stable"] else "custom"
+    return drivers.identify(icd, cands, ctx.lib_dirs)["id"] if icd else "custom"
+
+
+def driver_defaults(ctx, cands) -> Dict:
+    """The default for every game: the saved one (main proposed until one is saved), what Steam runs with now."""
+    f = globalmode.Files(ctx.paths)
+    cfg = globalmode.load_config(f)
+    env = session.steam_environ(ctx.proc)
+    sub = {k: env[k] for k in session.VARS if k in env} if env is not None else None
+    return {"selected": _config_id(ctx, cfg, cands) if cfg["driver_saved"] else "main",
+            "saved": cfg["driver_saved"],
+            "active": drivers.observe_env(sub, ctx, cands),
+            "restart_needed": bool(globalmode.driver_restart_needed(f, cfg, sub))}
+
+
+def game_driver(ctx, launch_options: Optional[str], st: Dict, cands, defaults: Dict) -> Dict:
+    """The game's own choice in Steam's launch options and the driver it gets: its pin, else the session's."""
+    a = drivers.analyze(launch_options, ctx, cands, st.get("driver"), (st.get("options") or {}).get("added"))
+    if a["owner"] in ("plugin", "steam"):
+        effective = a["pin"]
+    elif a["owner"] == "inherited":
+        effective = defaults["active"]
+    else:
+        effective = None
+    return {"selected": a["selected"], "owner": a["owner"], "effective": effective, "blocked": a["blocked"]}
+
+
+def with_detected(ctx, game: Dict, rep: Dict, cands) -> Dict:
+    """Without Steam's environment, a game that inherits the default gets the driver the panel detects (the
+    session's environment.d, else the system's)."""
+    icd = (rep.get("driver") or {}).get("icd")
+    if game["effective"] is None and game["owner"] == "inherited" and icd:
+        game = dict(game, effective=drivers.identify(icd["json"], cands, ctx.lib_dirs))
+    return game
+
+
+# --- what a run is compared with: the values that decide its outcome, at its start and now ----------------------------
+
+def injected_facts(folder: Optional[str], pkg_dir: Optional[str]) -> Dict:
+    """The replacement's files as they are in the game folder (not as planned), and the package's shared copies."""
+    ini = None
+    if folder:
+        try:
+            with open(os.path.join(folder, "OptiScaler.ini"), encoding="utf-8", errors="replace") as f:
+                ini = f.read()
+        except OSError:
+            ini = None
+    return {
+        "files_ok": bool(folder and ini is not None and os.path.isfile(os.path.join(folder, "dxgi.dll"))),
+        "dx11_upscaler": optiscaler.ini_value(ini, "Upscalers", "Dx11Upscaler") if ini else None,
+        "shared_bridge": bool(pkg_dir and os.path.isfile(os.path.join(pkg_dir, "dx11bridge", optiscaler.BRIDGE))),
+        "ffx_loader": bool(pkg_dir and os.path.isfile(os.path.join(pkg_dir, "ffx", "amd_fidelityfx_loader_dx12.dll"))),
+    }
+
+
+def setup_values(effective: Optional[Dict], g: Dict, s: Dict, route: Optional[str], proton: Optional[str],
+                 inj: Dict) -> Dict:
+    inject = bool(s.get("inject"))
+    return {"driver": dict(effective) if effective else None,
+            "xmx": bool(g.get("active") or (s.get("xmx") and route == "plugin")),
+            "proton": checks.proton_name(proton) if proton else None, "exe": (s.get("inject_exe") or None) if inject else None, "inject": inject,
+            "dx11": inject and (inj.get("dx11_upscaler") or "").lower() == "xess",
+            "bridge": inject and bool(inj.get("bridge")), "files": inject and bool(inj.get("files_ok")),
+            "spoof": inject and bool(s.get("spoof")), "fsr_xess": bool(s.get("fsr_xess")), "fg": int(s.get("fg") or 0)}
+
+
+def planned_api(setup: Dict) -> Optional[str]:
+    if not setup.get("inject"):
+        return None
+    return "dx11+dx12" if setup.get("dx11") else "dx12"
+
+
+def proton_display(ctx, rep, compat_tool) -> Optional[str]:
+    if compat_tool and ctx.steam_root:
+        return steam.tool_display_name(ctx.steam_root, compat_tool)
+    pf = rep.get("proton_files") or {}
+    return pf.get("name") or (rep.get("proton") or {}).get("name") or None
+
+
+def start_snapshot(ctx, appid: int) -> Optional[Dict]:
+    """The plugin's record of the game's last Steam start (runs.launch_check): in memory, else its file."""
+    snap = ctx.starts.get(appid)
+    if snap:
+        return snap
+    try:
+        with open(verify.start_path(ctx.paths, appid), encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data.get("appid") == appid and isinstance(data.get("since"), (int, float)):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _start_key(ctx, appid):
+    snap = ctx.starts.get(appid)
+    return (snap or {}).get("since"), _stamp(verify.start_path(ctx.paths, appid))
+
+
+def running_since(ctx, appid: int, last: Dict) -> Optional[float]:
+    """The start of this Steam lifetime: the plugin's start record when no completed run is as new."""
+    snap = start_snapshot(ctx, appid)
+    if not snap:
+        return None
+    if last.get("start") and last["start"] >= snap["since"] - 1 and last.get("end"):
+        return None
+    return snap["since"]
 
 
 def upscaler_inputs(names, found):
@@ -286,118 +441,44 @@ def _exe_upscalers(c: Dict, found: Dict) -> List[Dict]:
     return out
 
 
-DX12_HINT = "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its " \
-            "settings"
-FALLBACK_STEP = "Switch XeSS in place of DLSS/FSR off and on to reinstall."
-
-
 def launch_block(rep: Dict, conf: Dict) -> Optional[Dict]:
     """Predict a refusal only for settings the installed launch helper would actually enforce."""
     inject, fsr = conf.get("INJECT") == "1", conf.get("FSR") == "xess"
     fg, xmx = conf.get("XESS_FG"), conf.get("XMX") == "1"
     if (inject or fsr) and rep["files"]["anticheat"]:
-        return {"reason": "Game files may be protected.", "tip": "Switch off the replacement."}
+        return {"reason": "Game files may be protected.", "tip": "Switch off the replacement.", "owner": "upscaler"}
     if inject and (fg or fsr):
-        return {"reason": "Two XeSS overrides conflict.", "tip": "Turn off the frame generation override."}
+        return {"reason": "Two XeSS overrides conflict.", "tip": "Turn off the frame generation override.",
+                "owner": "upscaler"}
     if conf.get("REQUIRE_XMX") != "1" or not (inject or fsr or fg or xmx):
         return None
     g = rep["global"]
     if not g["active"] and not xmx:
         if not g["config"]["enabled"]:
-            return {"reason": "XMX is off.", "tip": "Switch on XMX for every game."}
+            return {"reason": "XMX is off.", "tip": "Switch on XMX for every game.", "owner": "xmx"}
         if (g.get("check") or {}).get("ok") is False:
-            return {"reason": "XMX could not start.", "tip": "See Advanced → Details."}
-        return {"reason": "XMX is not active yet.", "tip": "Restart Game Mode.", "action": "restart"}
+            return {"reason": "XMX could not start.", "tip": "See Advanced → Details.", "owner": "xmx"}
+        return {"reason": "XMX is not active yet.", "tip": "Restart Game Mode.", "action": "restart", "owner": "xmx"}
     pkg = conf.get("PKG", "")
     files = {"layer/libVkLayer_xess_xmx.so", "layer/VkLayer_xess_xmx.json", "tools/cm-compile.sh"}
     installed = rep["package"] if rep["package"]["dir"] == pkg else package.state(pkg or None)
     if (not os.path.isabs(pkg) or files.intersection(installed["missing"]) or not installed["compiler"]
             or (not g["active"] and (not installed["present"] or not os.access(os.path.join(pkg, "xmx-stock.sh"), os.X_OK)))):
-        return {"reason": "XMX setup files are missing.", "tip": "Set up XMX again in Advanced."}
+        return {"reason": "XMX setup files are missing.", "tip": "Set up XMX again in Advanced.", "owner": "xmx"}
     if rep["proton_hides_intel"]:
-        return {"reason": "Proton hides the Intel GPU.", "tip": "Use Proton Experimental.", "action": "experimental"}
+        return {"reason": "Proton hides the Intel GPU.", "tip": "Use Proton Experimental.", "action": "experimental",
+                "owner": "proton"}
     proton = rep["proton_files"]
     if proton and proton["igdext"] == "stock":
-        return {"reason": "Proton needs XMX setup again.", "tip": "See Advanced → Details."}
+        return {"reason": "Proton needs XMX setup again.", "tip": "See Advanced → Details.", "owner": "proton"}
     folder = conf.get("INJECT_DIR")
     if inject and (not folder or not all(os.path.isfile(os.path.join(folder, f)) for f in ("dxgi.dll", "OptiScaler.ini"))):
-        return {"reason": "Game setup files are missing.", "tip": "Switch XeSS in place of DLSS/FSR off and on again."}
+        return {"reason": "Game setup files are missing.", "tip": "Switch XeSS in place of DLSS/FSR off and on again.",
+                "owner": "upscaler"}
     return None
 
 
-def summary(rep: Dict) -> Dict:
-    """The one status line of the panel's main view: ready, active in the last run, or why not."""
-    g, s, sup, lr = rep["global"], rep["settings"], rep["support"], rep["last_run"]
-    block = rep.get("launch_block")
-    if block:
-        return {"state": "blocked", "text": "Won't start: {reason} {tip}".format(**block)}
-    chk = g.get("check") or {}
-    if g["config"]["enabled"] and chk.get("ok") is False:
-        return {"state": "blocked", "text": "XMX could not start. See Advanced → Details."}
-    if not g["active"] and not s.get("xmx"):
-        if g["config"]["enabled"]:
-            return {"state": "blocked", "text": "Restart Game Mode to switch XMX on"}
-        return {"state": "blocked", "text": "XMX is off. Switch on XMX for every game."}
-    if sup.get("ok") is False:
-        return {"state": "blocked", "text": "This graphics setup doesn't support XMX. See Advanced → Details."}
-    if rep.get("proton_hides_intel") and (rep["has_xess"] or s.get("inject") or rep["has_dlss_fsr"]):
-        return {"state": "blocked", "text": PROTON_HIDES}
-    if any(s.get(k) for k in ("xmx", "inject", "fg", "fsr_xess", "overlay")) and rep.get("route") != "plugin":
-        return {"state": "unverified", "text": "Plugin files missing from this game's launch options."}
-    if not rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess") and not s.get("fg"):
-        return {"state": "none", "text": "This game has no XeSS" +
-                (": switch on XeSS in place of DLSS/FSR" if rep["has_dlss_fsr"] and not rep["files"]["anticheat"]
-                 else "")}
-    if sup.get("ok") is not True:
-        return {"state": "unverified", "text": "XMX support not verified. See Advanced → Details."}
-    proton = rep.get("proton_files")
-    if not proton:
-        return {"state": "unverified", "text": "The selected Proton is not installed" if rep.get("compat_tool") else
-                "Not verified yet: start the game once with Proton."}
-    if proton["igdext"] != "shim":
-        return {"state": "unverified", "text": "%s needs XMX setup again." % proton["name"]}
-    st = lr.get("status")
-    if st == "fallback":
-        reason = (lr.get("fallback") or {}).get("reason")
-        # the injection this run lacked the bridge; switching XeSS in place of DLSS/FSR off and on adds it
-        if reason == "bridge" and not (s.get("inject") and rep.get("injection", {}).get("bridge")):
-            return {"state": "failed", "text": FALLBACK_STEP}
-        if reason != "bridge":
-            return {"state": "failed", "text": "XeSS didn't start. See Diagnostics."}
-    last = {
-        "no_canary": ("unverified", "XMX was not verified in the last run."),
-        "compile_failed": ("failed", "XeSS ran without XMX (slower) in the last run."),
-        "refused": ("failed", "The game didn't start last time. See Advanced → Details."),
-        "unchanged": ("unverified", "The game started without the plugin last time."),
-        "dlss_hidden": ("unverified", "DLSS may be hidden. Try GPU spoofing in Advanced."),
-        "not_used": ("unverified", "XeSS was not used. Choose DLSS or FSR in the game's menu."),
-    }
-    if st in last:
-        status, text = last[st]
-        return {"state": status, "text": text}
-    # the XMX check (the layer answers XeSS's self-test) passes when XeSS loads, also in a run that never
-    # upscales with it (Shadow of the Tomb Raider in DX11, 2026-12-21)
-    if st == "xmx":
-        log = rep.get("injection", {}).get("log", {})
-        used = lr.get("used")
-        if used is None and s.get("inject") and lr.get("start"):
-            used = log.get("upscaler") and log.get("mtime", 0) >= lr["start"]
-        out = {"state": "active", "text": "XeSS ran on Intel's XMX units in the last run." if used else
-               "XMX was available to XeSS in the last run."}
-    elif g["active"] and rep["has_xess"] and not s.get("inject") and not s.get("fsr_xess"):
-        out = {"state": "unverified", "text": "Not verified yet: start the game once."}
-    else:
-        out = {"state": "ready", "text": "XeSS on XMX: ready"}
-    if rep.get("xess_needs_dx12") and not s.get("inject"):
-        out["hint"] = DX12_HINT
-    return out
-
-
 # --- one game at a glance: the Quick Access header's value line and the Games tab's cards ---
-
-CHIPS = {"verified": "VERIFIED", "ready": "READY", "unverified": "NOT VERIFIED", "failed": "FAILED",
-         "wont_start": "WON'T START", "off": "OFF", "none": "NO XESS PATH"}
-
 
 def _short(version: Optional[str], parts: int = 3) -> str:
     return ".".join(version.split(".")[:parts]) if version else ""
@@ -477,52 +558,6 @@ def path_text(rep: Dict, inputs: Dict) -> str:
     return "%s available" % label if label else "No XeSS, DLSS or FSR"
 
 
-def card_state(rep: Dict) -> str:
-    s, g = rep["settings"], rep["global"]
-    if rep.get("launch_block"):
-        return "wont_start"
-    if not rep["has_xess"] and not any(s.get(k) for k in ("inject", "fsr_xess", "fg")) and \
-            (not rep["has_dlss_fsr"] or rep["files"]["anticheat"]):
-        return "none"
-    if not g["active"] and not s.get("xmx"):
-        return "off"
-    state_ = rep["summary"]["state"]
-    if state_ == "none":
-        return "off"   # XeSS in place of DLSS/FSR is off
-    return {"active": "verified", "ready": "ready", "failed": "failed"}.get(state_, "unverified")
-
-
-def card_facts(rep: Dict) -> List[str]:
-    s, g = rep["settings"], rep["global"]
-    facts = []
-    fallback = (rep.get("last_run") or {}).get("fallback")
-    if fallback and rep["last_run"].get("status") == "fallback" and (rep.get("summary") or {}).get("state") == "failed":
-        facts.append("%s ran, not XeSS" % fallback["label"])
-    anticheat = rep["files"]["anticheat"]
-    if anticheat:
-        facts.append("Scan incomplete" if any(a["name"] == "scan incomplete" for a in anticheat) else "Anti-cheat")
-    if rep.get("xess_needs_dx12"):
-        facts.append("DX12 only")
-    if (rep.get("compat") or {}).get("set_name"):
-        facts.append(rep["compat"]["set_name"])
-    if s.get("fg"):
-        facts.append("Frame generation %d×" % s["fg"])
-    if s.get("overlay"):
-        facts.append("Overlay on")
-    if s.get("xmx") and not g["active"]:
-        facts.append("XMX for this game")
-    if rep.get("pending_options"):
-        facts.append("Launch options pending")
-    return facts
-
-
-def card(rep: Dict) -> Dict:
-    inputs = card_inputs(rep)
-    state_ = card_state(rep)
-    return {"appid": rep["appid"], "state": state_, "chip": CHIPS[state_], "path": path_text(rep, inputs),
-            "facts": card_facts(rep), "inputs": inputs}
-
-
 def _global_sig(g: Dict) -> tuple:
     return (g["active"], g["restart_needed"], g["config"]["enabled"], g["config"].get("xess_latest", True),
             (g.get("check") or {}).get("ok"))
@@ -539,7 +574,7 @@ def _card_key(ctx: Context, g: Dict, sig: tuple) -> tuple:
     appid = g["appid"]
     return (install_key(g), sig, _stamp(f.status), _stamp(f.config), _stamp(verify.run_path(ctx.paths, appid)),
             _stamp(verify.result_path(ctx.paths, appid)), _stamp(state.game_path(ctx.paths, appid)),
-            _stamp(state.conf_path(ctx.paths, appid)), _stamp(ctx.paths.manifest))
+            _stamp(state.conf_path(ctx.paths, appid)), _stamp(ctx.paths.manifest), _start_key(ctx, appid))
 
 
 def _cached_card(ctx: Context, g: Dict, sig: tuple) -> Optional[Dict]:
@@ -563,7 +598,9 @@ def game_card(ctx: Context, appid: int, launch_options: Optional[str] = None,
         if cached:
             return cached
         launch_options = (state.load_game(ctx.paths, appid).get("options") or {}).get("applied") or ""
-    rep = game_report(ctx, appid, launch_options, False, compat_tool)
+        rep = game_report(ctx, appid, launch_options, False, compat_tool, recorded_options=True)
+    else:
+        rep = game_report(ctx, appid, launch_options, False, compat_tool)
     return rep["card"] if rep.get("found") else {"appid": appid, "error": rep.get("error") or "game not found"}
 
 

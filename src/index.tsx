@@ -10,30 +10,42 @@ import { launchNotice, runNotice } from "./notices";
 import * as steam from "./steam";
 import { Content } from "./views/content";
 
-/** Show every failure, but only the first success after a change. */
+/** One notice per run: every failure, but only the first success after a change. The start and the exit share
+ *  Steam's start time (since); the exit's time is taken before anything waits. */
 function watchRuns() {
-  const starts = new Map<number, number>();
+  const starts = new Map<number, { since: number; check: Promise<void> }>();
   let timer: ReturnType<typeof setTimeout>;
   followRunning();
   const reg = steam.onAppLifetime(async (appId, isRunning) => {
+    const now = Date.now() / 1000;
     followRunning(isRunning);
     clearTimeout(timer);
     timer = setTimeout(followRunning, 500); // The router can lag behind the event.
     operations.clearStatus();
     try {
       if (isRunning) {
-        starts.set(appId, Date.now() / 1000);
-        const opts = await steam.readLaunchOptions(appId);
-        const c = await backend.launchCheck(appId, opts ?? "");
-        const notice = launchNotice(c);
-        if (notice) toaster.toast(notice);
+        const check = (async () => {
+          const opts = await steam.readLaunchOptions(appId);
+          const notice = launchNotice(await backend.launchCheck(appId, opts, now));
+          if (notice) toaster.toast(notice);
+        })();
+        starts.set(appId, { since: now, check });
+        await check;
         return;
       }
-      const since = starts.get(appId);
+      const start = starts.get(appId);
       starts.delete(appId);
-      if (!since) return;
-      const r = await backend.runResult(appId, since);
-      const notice = runNotice(r);
+      if (!start) return;
+      operations.checking(appId, true);
+      let r: Awaited<ReturnType<typeof backend.runResult>> | undefined;
+      try {
+        // the start record first, even when its call finishes after the exit
+        await start.check.catch(() => undefined);
+        r = await backend.runResult(appId, start.since, now);
+      } finally {
+        operations.checking(appId, false); // views re-read the game before the notice shows
+      }
+      const notice = r && runNotice(r);
       if (notice) toaster.toast(notice);
     } catch (e) {
       console.error("decky-xess", e);

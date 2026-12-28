@@ -13,7 +13,8 @@ from .sysutil import locked, state_lock
 
 def _record_ids(ctx: report.Context, m: installer.Manifest) -> List[int]:
     ids = set(state.game_ids(ctx.paths))
-    for pattern in (os.path.join(ctx.paths.runs, "*.run"), os.path.join(ctx.paths.runs, "*.result.json")):
+    for pattern in (os.path.join(ctx.paths.runs, "*.run"), os.path.join(ctx.paths.runs, "*.result.json"),
+                    os.path.join(ctx.paths.runs, "*.start.json")):
         for p in glob.glob(pattern):
             name = os.path.basename(p).split(".")[0]
             if name.isdigit():
@@ -138,8 +139,8 @@ def uninstalled_games(ctx: report.Context) -> List[Dict]:
 def _remove_records(ctx, appid):
     log = []
     for p in (state.game_path(ctx.paths, appid), state.conf_path(ctx.paths, appid), verify.run_path(ctx.paths, appid),
-              verify.result_path(ctx.paths, appid), overlay.config_path(ctx.paths, appid),
-              verify.hook_log_path(ctx.paths, appid)):
+              verify.result_path(ctx.paths, appid), verify.start_path(ctx.paths, appid),
+              overlay.config_path(ctx.paths, appid), verify.hook_log_path(ctx.paths, appid)):
         if os.path.exists(p):
             os.unlink(p)
             log.append("removed " + p)

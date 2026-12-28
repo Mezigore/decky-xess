@@ -15,7 +15,7 @@ def ctx(tree):
     sysicd = tree.icd("intel_icd.x86_64.json", "usr/lib64/libvulkan_intel.so", "Mesa 26.3.2")
     os.makedirs(os.path.join(tree.root, "proc"))
     c = report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0xb082"), system_icd=sysicd,
-                       proc=os.path.join(tree.root, "proc"))
+                       proc=os.path.join(tree.root, "proc"), kernel_log=lambda start, end: [])
     tree.package(c.paths.pkg_root)
     return c
 
@@ -230,22 +230,33 @@ def test_dx11_fallback_reported_and_reapply_adds_the_bridge(ctx, injected, tree,
 
     def run(log, canary=True):
         since = time.time() - 60
+        runs.launch_check(ctx, 1182900, options, since)
         (d / "OptiScaler.log").write_text(log)
         (kdir / "anv_canary").unlink(missing_ok=True)
         if canary:   # the layer answered XeSS's self-test: XeSS loaded, used or not
             (kdir / "anv_canary").write_text("x")
-        return runs.run_result(ctx, 1182900, since)
+        return runs.run_result(ctx, 1182900, since, since + 30)
+
+    def rows():
+        return {r["id"]: r for r in report.game_report(ctx, 1182900, options)["checklist"]}
 
     r = run(ALONE_IN_THE_DARK)
     assert r["status"] == "fallback" and not r["used"]
     assert r["text"] == "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)"
     assert r["fallback"] == {"name": "fsr22", "label": "FSR 2.2", "reason": "bridge"}
+    assert (r["api"], r["planned_api"]) == ("dx11", "dx12")
+    assert r["notice"] == {"title": "FSR 2.2 ran, not XeSS", "body": "DX11 bridge missing. Repair replacement.",
+                           "critical": True}
     rep = report.game_report(ctx, 1182900, options)
     assert rep["last_run"]["status"] == "fallback"
-    assert rep["summary"] == {"state": "failed", "text": "Switch XeSS in place of DLSS/FSR off and on to reinstall."}
-    assert rep["card"]["state"] == "failed" and rep["card"]["chip"] == "FAILED"
-    assert rep["card"]["facts"][0] == "FSR 2.2 ran, not XeSS"
     assert rep["injection"]["plan"]["api_text"] == "DX12" and not rep["injection"]["bridge"]
+    # the run proved DirectX 11: the guessed DX12-only plan doesn't erase it; one repair, in the Upscaler check
+    c = {r["id"]: r for r in rep["checklist"]}
+    assert (c["upscaler"]["text"], c["upscaler"]["action"]) == ("The DirectX 11 bridge is missing from this game.",
+                                                                "repair_replacement")
+    assert c["run"] == {"id": "run", "state": "fail", "text": "OptiScaler used FSR 2.2, not XeSS.",
+                        "detail": "Game ran in DX11; setup was DX12 only.", "action": None}
+    assert rep["card"]["primary"] == "upscaler" and rep["card"]["compact"] == "DX11 bridge missing"
     r = run(XESS_DX11)
     assert r["status"] == "xmx" and r["used"] and r["fallback"] is None
     assert run(NO_FEATURE)["status"] == "xmx" and not run(NO_FEATURE)["used"]
@@ -261,12 +272,19 @@ def test_dx11_fallback_reported_and_reapply_adds_the_bridge(ctx, injected, tree,
     assert (d / "libxess_dx11.dll").read_bytes() == b"bridge"
     rep = report.game_report(ctx, 1182900, options)
     assert rep["injection"]["plan"]["api"] == "dx11+dx12" and rep["injection"]["plan"]["api_text"] == "DX11 + DX12"
-    assert rep["injection"]["bridge"] and rep["summary"]["state"] != "failed"
+    c = {r["id"]: r for r in rep["checklist"]}
+    assert rep["injection"]["bridge"] and c["upscaler"]["state"] == "pass"
+    # the failed run stays, dated, until the next one; no second repair prompt
+    assert c["run"]["state"] == "fail" and c["run"]["action"] is None
+    assert c["run"]["detail"].endswith("Setup changed. Run again to check.")
+    assert (rep["card"]["primary"], rep["card"]["compact"]) == ("run", "Changes saved. Run again to check.")
     # with the bridge in place a DX11 fallback names the bridge that did not load
     r = run(ALONE_IN_THE_DARK)
     assert r["text"] == "OptiScaler used FSR 2.2, not XeSS (the DirectX 11 bridge did not load)"
-    assert report.game_report(ctx, 1182900, options)["summary"] == {"state": "failed",
-                                                                    "text": "XeSS didn't start. See Diagnostics."}
+    assert r["notice"]["body"] == "Open XeSS to check this run."
+    c = rows()
+    assert (c["run"]["text"], c["run"]["detail"], c["run"]["action"]) == (
+        "OptiScaler used FSR 2.2, not XeSS.", "DirectX 11 bridge didn't load.", "repair_replacement")
     games.disable_inject(ctx, 1182900, options)
     assert not (d / "libxess_dx11.dll").exists()
 
@@ -354,9 +372,12 @@ def test_enable_uses_selected_proton_or_refuses(ctx, tree):
     res = games.enable(ctx, 1091500, "", {}, WRAPPER, compat_tool="proton_11")
     assert shims.is_shim(dll) and shims.proton_state(tree.proton)["igdext"] == "stock"
     rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_experimental")
-    assert rep["summary"]["state"] == "blocked" and rep["summary"]["text"].startswith("Won't start: Proton needs")
+    # the launch helper would refuse: the Proton check leads with its repair
+    assert rep["card"]["primary"] == "proton" and rep["checklist"][2]["action"] == "repair_proton"
+    assert rep["checklist"][2]["text"] == "Proton Experimental needs XMX setup again."
     rep = report.game_report(ctx, 1091500, res["options"], compat_tool="proton_99")
-    assert rep["proton_files"] is None and rep["summary"]["state"] == "unverified"
+    assert rep["proton_files"] is None and rep["checklist"][2]["state"] == "fail"
+    assert rep["checklist"][2]["action"] == "experimental" and rep["checklist"][2]["text"].endswith("isn't installed.")
     with pytest.raises(games.WriteRefused, match="not installed"):
         games.enable(ctx, 1091500, "", {"compat_tool": "proton_99"}, WRAPPER)
     assert shims.proton_state(tree.proton)["igdext"] == "stock"
@@ -382,7 +403,19 @@ def test_fsr_replacement_expects_xmx_without_native_xess(ctx, tree):
     os.unlink(os.path.join(tree.common, "Cyberpunk 2077/bin/x64/libxess.dll"))
     res = games.enable(ctx, 1091500, "", {"fg": 3, "fsr_xess": True}, WRAPPER)
     rep = report.game_report(ctx, 1091500, res["options"])
-    assert not rep["has_xess"] and rep["summary"]["state"] == "ready"
+    assert rep["checklist"][3]["text"] == "Steam hasn't confirmed the launch options."
+    games.confirm(ctx, 1091500, res["options"])
+    rep = report.game_report(ctx, 1091500, res["options"])
+    assert not rep["has_xess"]
+    # FSR 3.1.0 to 3.1.3 in one DLL: AMD's loader has to be fetched first
+    assert (rep["checklist"][3]["text"], rep["checklist"][3]["action"]) == ("The FidelityFX loader is missing.",
+                                                                            "repair:ffx")
+    loader = os.path.join(ctx.paths.pkg_dir(), "ffx", "amd_fidelityfx_loader_dx12.dll")
+    os.makedirs(os.path.dirname(loader))
+    open(loader, "w").close()
+    rep = report.game_report(ctx, 1091500, res["options"], fresh=True)
+    assert rep["checklist"][3]["state"] == "pass" and rep["checklist"][3]["text"] == \
+        "Choose FSR and frame generation in game."
     assert runs.launch_check(ctx, 1091500, res["options"])["expects"]
     assert runs.run_result(ctx, 1091500, 1.0)["expects"]
 
@@ -395,6 +428,9 @@ def test_result_persists_without_wrapper_until_next_launch(ctx, tree):
     open(canary, "w").close()
     result = runs.run_result(ctx, 1091500, time.time() - 10)
     assert result["status"] == "xmx" and result["first_after_change"]
+    # the reply also carries the notice; the record is the rest
+    assert result.pop("notice") == {"title": "XMX available", "body": "XeSS use wasn't confirmed.", "critical": False}
+    assert result.pop("offer_main") is False
     os.unlink(canary)
     assert report.game_report(ctx, 1091500, "")["last_run"] == result
     assert report.game_report(ctx, 1182900, "")["last_run"]["status"] == "never"

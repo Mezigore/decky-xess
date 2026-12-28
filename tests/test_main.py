@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sys
+import time
 import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +23,30 @@ def load_plugin(home):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.Plugin()
+
+
+def test_run_calls(tree):
+    """Steam's start and exit: the start record, then the result of exactly that run, as plain data."""
+    p = load_plugin(tree.home)
+
+    async def go():
+        await p._main()
+        p.ctx.kernel_log = lambda start, end: []
+        since = time.time() - 100
+        check = await p.launch_check(1091500, None, since)
+        unread = await p.game_report(1091500, None, True)
+        result = await p.run_result(1091500, since, since + 60)
+        return check, unread, result
+
+    check, unread, result = asyncio.run(go())
+    assert check["appid"] == 1091500 and "problems" in check
+    assert unread["driver_state"]["unread"] and unread["checklist"][0]["text"] == \
+        "Steam didn't return the launch options."
+    assert unread["running_since"] is not None and unread["checklist"][4]["state"] == "pending"
+    assert result["bound"] and result["gpu_check"] == "clear" and result["end"] is not None
+    assert "offer_main" in result and "notice" in result
+    json.dumps(result)
+    assert not p.ctx.watches
 
 
 def test_panel_calls(tree):

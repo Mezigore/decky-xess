@@ -3,715 +3,639 @@
   "active": {
    "1086940": {
     "appid": 1086940,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "DLSS or FSR available",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "1091500": {
     "appid": 1091500,
-    "chip": "VERIFIED",
-    "facts": [],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
    "1182900": {
     "appid": 1182900,
-    "chip": "READY",
-    "facts": [],
+    "compact": "Start the game and choose DLSS or FSR",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "ready"
+    "primary": "run",
+    "state": "neutral"
    },
    "1310410": {
     "appid": 1310410,
-    "chip": "FAILED",
-    "facts": [
-     "FSR 2.2 ran, not XeSS"
-    ],
+    "compact": "GPU hang {hangTime} \u00b7 Mesa 26.3.2",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "DLSS \u2192 XeSS 2.0.2",
-    "state": "failed"
+    "primary": "run",
+    "state": "fail",
+    "times": {
+     "hangTime": 1798478533.500412
+    }
    },
    "1593500": {
     "appid": 1593500,
-    "chip": "VERIFIED",
-    "facts": [
-     "Proton Experimental"
-    ],
+    "compact": "XeSS ran on XMX \u00b7 {endTime}",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
-     "xess": null
+     "xess": "unknown"
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "verified"
+    "primary": "run",
+    "state": "pass",
+    "times": {
+     "endTime": 1798032000.0
+    }
    },
    "2124490": {
     "appid": 2124490,
-    "chip": "VERIFIED",
-    "facts": [
-     "Frame generation 2\u00d7"
-    ],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "1.3.1"
     },
-    "path": "Own XeSS 1.3.1 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
    "2144740": {
     "appid": 2144740,
-    "chip": "NOT VERIFIED",
-    "facts": [],
+    "compact": "Start the game and choose XeSS",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "unverified"
+    "primary": "run",
+    "state": "neutral"
    },
    "264710": {
     "appid": 264710,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "367520": {
     "appid": 367520,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "594650": {
     "appid": 594650,
-    "chip": "NO XESS PATH",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "Anti-cheat blocks replacement",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "750920": {
     "appid": 750920,
-    "chip": "VERIFIED",
-    "facts": [
-     "DX12 only"
-    ],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": "1.1.0"
     },
-    "path": "Own XeSS 1.1.0 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
    "9000001": {
     "appid": 9000001,
-    "chip": "NOT VERIFIED",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "Start the game and choose XeSS",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "unverified"
+    "primary": "run",
+    "state": "neutral"
    },
    "990080": {
     "appid": 990080,
-    "chip": "WON'T START",
-    "facts": [],
+    "compact": "OptiScaler files missing",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "wont_start"
+    "primary": "upscaler",
+    "state": "fail"
    }
   },
   "none": {
    "1086940": {
     "appid": 1086940,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1091500": {
     "appid": 1091500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1182900": {
     "appid": 1182900,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1310410": {
     "appid": 1310410,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "DLSS available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1593500": {
     "appid": 1593500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "2124490": {
     "appid": 2124490,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "1.3.1"
     },
-    "path": "Own XeSS 1.3.1",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "2144740": {
     "appid": 2144740,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "264710": {
     "appid": 264710,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "367520": {
     "appid": 367520,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "594650": {
     "appid": 594650,
-    "chip": "NO XESS PATH",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "none"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "750920": {
     "appid": 750920,
-    "chip": "OFF",
-    "facts": [
-     "DX12 only"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": "1.1.0"
     },
-    "path": "Own XeSS 1.1.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "9000001": {
     "appid": 9000001,
-    "chip": "OFF",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "990080": {
     "appid": 990080,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    }
   },
   "off": {
    "1086940": {
     "appid": 1086940,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1091500": {
     "appid": 1091500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1182900": {
     "appid": 1182900,
-    "chip": "WON'T START",
-    "facts": [],
+    "compact": "Game needs XMX",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "wont_start"
+    "primary": "xmx",
+    "state": "fail"
    },
    "1310410": {
     "appid": 1310410,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "DLSS available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "1593500": {
     "appid": 1593500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "2124490": {
     "appid": 2124490,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "1.3.1"
     },
-    "path": "Own XeSS 1.3.1",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "2144740": {
     "appid": 2144740,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "264710": {
     "appid": 264710,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "367520": {
     "appid": 367520,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
    "594650": {
     "appid": 594650,
-    "chip": "NO XESS PATH",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "none"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "750920": {
     "appid": 750920,
-    "chip": "OFF",
-    "facts": [
-     "DX12 only"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": "1.1.0"
     },
-    "path": "Own XeSS 1.1.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "9000001": {
     "appid": 9000001,
-    "chip": "OFF",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
    "990080": {
     "appid": 990080,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    }
   },
   "restart": {
    "1086940": {
     "appid": 1086940,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "1091500": {
     "appid": 1091500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "1182900": {
     "appid": 1182900,
-    "chip": "WON'T START",
-    "facts": [],
+    "compact": "Restart Game Mode for XMX",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "wont_start"
+    "primary": "xmx",
+    "state": "pending"
    },
    "1310410": {
     "appid": 1310410,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "DLSS available",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "1593500": {
     "appid": 1593500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "2124490": {
     "appid": 2124490,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "1.3.1"
     },
-    "path": "Own XeSS 1.3.1",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "2144740": {
     "appid": 2144740,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "264710": {
     "appid": 264710,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "proton",
+    "state": "fail"
    },
    "367520": {
     "appid": 367520,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "Restart Game Mode for XMX",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "xmx",
+    "state": "pending"
    },
    "594650": {
     "appid": 594650,
-    "chip": "NO XESS PATH",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "none"
+    "primary": "proton",
+    "state": "fail"
    },
    "750920": {
     "appid": 750920,
-    "chip": "OFF",
-    "facts": [
-     "DX12 only"
-    ],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": "1.1.0"
     },
-    "path": "Own XeSS 1.1.0",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "9000001": {
     "appid": 9000001,
-    "chip": "OFF",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": "1.3.0"
     },
-    "path": "Own XeSS 1.3.0",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
    "990080": {
     "appid": 990080,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    }
   }
  },
@@ -1197,7 +1121,7 @@
     "compat_record": false,
     "last": {
      "status": "fallback",
-     "time": 1798033800.0
+     "time": 1798478585.0
     },
     "last_played": false,
     "library": "internal",
@@ -2035,19 +1959,57 @@
    "appid": 1310410,
    "card": {
     "appid": 1310410,
-    "chip": "FAILED",
-    "facts": [
-     "FSR 2.2 ran, not XeSS"
-    ],
+    "compact": "GPU hang {hangTime} \u00b7 Mesa 26.3.2",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "DLSS \u2192 XeSS 2.0.2",
-    "state": "failed"
+    "primary": "run",
+    "state": "fail",
+    "times": {
+     "hangTime": 1798478533.500412
+    }
    },
+   "checked_at": 1798478880.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Set in Steam \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": "repair_replacement",
+     "detail": null,
+     "id": "upscaler",
+     "state": "fail",
+     "text": "The DirectX 11 bridge is missing from this game."
+    },
+    {
+     "action": "use_main",
+     "detail": "OptiScaler used FSR 2.2, not XeSS.\nGame ran in DX11; setup was DX12 only.",
+     "id": "run",
+     "state": "fail",
+     "text": "The driver hung the GPU at {hangTime} (Mesa 26.3.2)."
+    }
+   ],
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1310410",
@@ -2085,7 +2047,52 @@
     },
     "session_layer": true,
     "session_source": "Steam's environment",
-    "source": "system"
+    "source": "launch options (VK_DRIVER_FILES)"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "steam",
+    "selected": "system",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -2150,18 +2157,34 @@
       "stamp": "39:1797943800000000000"
      }
     ],
-    "dir": null,
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64",
+    "dx11_upscaler": "auto",
+    "ffx_loader": true,
+    "files_ok": true,
     "log": {
-     "lines": [],
-     "log": null,
-     "xess": false
+     "api": "dx11",
+     "created": {
+      "api": "dx11",
+      "label": "FSR 2.2",
+      "name": "fsr22",
+      "reason": "bridge",
+      "xess": false
+     },
+     "lines": [
+      "[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess",
+      "[17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\\...\\Binaries\\Win64\\libxess.dll",
+      "[17:21:38.477507] [I] XeSSProxy::InitXeSSDx11 LoadResult: false",
+      "[17:22:01.054948] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr22 feature",
+      "[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2"
+     ],
+     "log": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64/OptiScaler.log",
+     "mtime": 1798478370.0,
+     "ngx_init": true,
+     "upscaler": false,
+     "xess": true
     },
     "optipatcher_listed": false,
-    "other": [
-     "OptiScaler.ini",
-     "OptiScaler.log",
-     "dxgi.dll"
-    ],
+    "other": [],
     "plan": {
      "api": "dx11+dx12",
      "api_text": "DX11 + DX12",
@@ -2181,6 +2204,7 @@
      "size": 39,
      "stamp": "39:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -2191,10 +2215,17 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark",
    "last_run": {
+    "api": "dx11",
     "appid": 1310410,
-    "canary": 1798030240.0,
-    "canary_text": "2026-12-23 12:50:40",
+    "bound": true,
+    "canary": 1798478380.0,
+    "canary_text": "2026-12-28 17:19:40",
     "compile_failed": [],
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "end": 1798478580.0,
     "expects": true,
     "fallback": {
      "label": "FSR 2.2",
@@ -2202,6 +2233,11 @@
      "reason": "bridge"
     },
     "first_after_change": true,
+    "gpu_check": "matched",
+    "gpu_hang": {
+     "lines": [],
+     "time": 1798478533.500412
+    },
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
@@ -2209,6 +2245,7 @@
     "journal": [],
     "name": "Alone in the Dark",
     "optiscaler": {
+     "api": "dx11",
      "created": {
       "api": "dx11",
       "label": "FSR 2.2",
@@ -2224,22 +2261,40 @@
       "[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2"
      ],
      "log": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64/OptiScaler.log",
-     "mtime": 1798030230.0,
+     "mtime": 1798478370.0,
      "ngx_init": true,
      "upscaler": false,
      "xess": true
     },
+    "planned_api": "dx12",
     "result": "layer",
-    "settings_updated": 1798029600.0,
-    "start": 1798030200.0,
-    "start_text": "2026-12-23 12:50:00",
+    "settings_updated": 1798477740.0,
+    "setup": {
+     "bridge": false,
+     "driver": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "dx11": false,
+     "exe": "AloneInTheDark-Win64-Shipping.exe",
+     "fg": 0,
+     "files": true,
+     "fsr_xess": false,
+     "inject": true,
+     "proton": "Proton Experimental",
+     "spoof": false,
+     "xmx": true
+    },
+    "start": 1798478340.0,
+    "start_text": "2026-12-28 17:19:00",
     "status": "fallback",
     "text": "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)",
-    "time": 1798033800.0,
+    "time": 1798478585.0,
     "used": false
    },
    "launch_block": null,
-   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "launch_options": "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json /home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Alone in the Dark",
    "options_problems": [],
@@ -2285,8 +2340,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton Experimental",
+   "recorded_options": false,
    "route": "plugin",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": "AloneInTheDark-Win64-Shipping.exe",
+    "fg": 0,
+    "files": true,
+    "fsr_xess": false,
+    "inject": true,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -2308,10 +2382,6 @@
     "pending": null,
     "removing": null
    },
-   "summary": {
-    "state": "failed",
-    "text": "Switch XeSS in place of DLSS/FSR off and on to reinstall."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -2330,17 +2400,54 @@
    "appid": 1091500,
    "card": {
     "appid": 1091500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "XMX is off",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1",
-    "state": "off"
+    "primary": "xmx",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "neutral",
+     "text": "System 26.3.2 \u00b7 XMX support unknown."
+    },
+    {
+     "action": "enable_xmx",
+     "detail": null,
+     "id": "xmx",
+     "state": "neutral",
+     "text": "XMX is off."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "neutral",
+     "text": "Proton Experimental \u00b7 Waiting for XMX setup."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "Built-in XeSS \u00b7 Choose XeSS in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -2379,6 +2486,51 @@
     "session_layer": false,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": "Unknown until xess-xmx-linux is set up",
+      "source": "Bazzite",
+      "xmx": null
+     },
+     {
+      "available": false,
+      "id": "stable",
+      "mesa": null,
+      "reason": "Not installed",
+      "source": "xess-xmx-linux",
+      "xmx": null
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": "Unknown until xess-xmx-linux is set up",
+      "source": "~/mesa-main-c3d4571",
+      "xmx": null
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": "fsr",
@@ -2455,6 +2607,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": false,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -2481,6 +2636,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": false,
     "tools": {
      "libxess": null,
      "optipatcher": null,
@@ -2491,21 +2647,31 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Cyberpunk 2077",
    "options_problems": [],
@@ -2553,8 +2719,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton - Experimental",
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": false
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -2569,10 +2754,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "state": "blocked",
-    "text": "XMX is off. Switch on XMX for every game."
-   },
    "support": {
     "ok": null,
     "reason": "xess-xmx-linux not installed: its GPU list is not known yet",
@@ -2590,17 +2771,54 @@
    "appid": 1091500,
    "card": {
     "appid": 1091500,
-    "chip": "OFF",
-    "facts": [],
+    "compact": "Proton needs XMX setup",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1",
-    "state": "off"
+    "primary": "proton",
+    "state": "fail"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": "restart",
+     "detail": null,
+     "id": "xmx",
+     "state": "pending",
+     "text": "XMX is off until Game Mode restarts."
+    },
+    {
+     "action": "repair_proton",
+     "detail": null,
+     "id": "proton",
+     "state": "fail",
+     "text": "Proton Experimental needs XMX setup again."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "Built-in XeSS \u00b7 Choose XeSS in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -2639,6 +2857,51 @@
     "session_layer": false,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": "fsr",
@@ -2715,6 +2978,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -2741,6 +3007,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -2751,21 +3018,31 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Cyberpunk 2077",
    "options_problems": [],
@@ -2804,8 +3081,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton - Experimental",
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": false
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -2820,10 +3116,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "state": "blocked",
-    "text": "Restart Game Mode to switch XMX on"
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -2842,17 +3134,54 @@
    "appid": 1091500,
    "card": {
     "appid": 1091500,
-    "chip": "VERIFIED",
-    "facts": [],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "2.0.1"
     },
-    "path": "Own XeSS 2.0.1 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "Built-in XeSS \u00b7 Choose XeSS in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "XMX was available. XeSS use wasn't confirmed."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1091500",
@@ -2891,6 +3220,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": "fsr",
@@ -2971,6 +3345,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -2997,6 +3374,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -3007,13 +3385,22 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Cyberpunk 2077",
    "last_run": {
+    "api": null,
     "appid": 1091500,
+    "bound": true,
     "canary": 1798030240.0,
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "end": 1798032000.0,
     "expects": true,
     "fallback": null,
     "first_after_change": true,
+    "gpu_check": "clear",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
@@ -3025,17 +3412,35 @@
      "log": null,
      "xess": false
     },
+    "planned_api": null,
     "result": "layer",
     "settings_updated": null,
+    "setup": {
+     "bridge": false,
+     "driver": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "dx11": false,
+     "exe": null,
+     "fg": 0,
+     "files": false,
+     "fsr_xess": false,
+     "inject": false,
+     "proton": "Proton Experimental",
+     "spoof": false,
+     "xmx": true
+    },
     "start": 1798030200.0,
     "start_text": "2026-12-23 12:50:00",
     "status": "xmx",
     "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
     "time": 1798033800.0,
-    "used": false
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Cyberpunk 2077",
    "options_problems": [],
@@ -3076,8 +3481,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton - Experimental",
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -3092,10 +3516,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "state": "active",
-    "text": "XMX was available to XeSS in the last run."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -3114,19 +3534,57 @@
    "appid": 1593500,
    "card": {
     "appid": 1593500,
-    "chip": "VERIFIED",
-    "facts": [
-     "Proton Experimental"
-    ],
+    "compact": "XeSS ran on XMX \u00b7 {endTime}",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
-     "xess": null
+     "xess": "unknown"
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "verified"
+    "primary": "run",
+    "state": "pass",
+    "times": {
+     "endTime": 1798032000.0
+    }
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "DLSS/FSR \u2192 XeSS 2.0.2 \u00b7 Choose DLSS or FSR in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "pass",
+     "text": "XeSS ran on XMX."
+    }
+   ],
    "compat": {
     "previous": "proton_11",
     "previous_name": "Proton 11.0",
@@ -3171,6 +3629,51 @@
     "session_source": "Steam's environment",
     "source": "system"
    },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
+   },
    "fg": {
     "route": null,
     "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
@@ -3193,6 +3696,14 @@
       "product_version": "2.2.0.0",
       "version": "2.2.0.0",
       "what": "FSR 2"
+     },
+     {
+      "family": "xess",
+      "name": "libxess_dx11.dll",
+      "path": "libxess_dx11.dll",
+      "product_version": null,
+      "version": null,
+      "what": "XeSS super resolution, DX11"
      }
     ],
     "optiscaler": [
@@ -3229,10 +3740,10 @@
    },
    "has_dlss_fsr": true,
    "has_fsr": true,
-   "has_xess": false,
+   "has_xess": true,
    "home": "/home/deck",
    "injection": {
-    "bridge": false,
+    "bridge": true,
     "candidates": [
      {
       "dir": "",
@@ -3242,18 +3753,30 @@
       "stamp": "85:1797943800000000000"
      }
     ],
-    "dir": null,
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
+    "dx11_upscaler": "xess",
+    "ffx_loader": true,
+    "files_ok": true,
     "log": {
-     "lines": [],
-     "log": null,
-     "xess": false
+     "api": null,
+     "created": {
+      "api": null,
+      "label": "XeSS",
+      "name": "xess",
+      "reason": null,
+      "xess": true
+     },
+     "lines": [
+      "[info] Creating new xess upscaler, render resolution 1280x800"
+     ],
+     "log": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar/OptiScaler.log",
+     "mtime": 1798030230.0,
+     "ngx_init": false,
+     "upscaler": true,
+     "xess": true
     },
     "optipatcher_listed": false,
-    "other": [
-     "OptiScaler.ini",
-     "OptiScaler.log",
-     "dxgi.dll"
-    ],
+    "other": [],
     "plan": {
      "api": "dx11",
      "api_text": "DX11",
@@ -3273,6 +3796,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -3283,13 +3807,22 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/GodOfWar",
    "last_run": {
+    "api": null,
     "appid": 1593500,
+    "bound": true,
     "canary": 1798030240.0,
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "end": 1798032000.0,
     "expects": true,
     "fallback": null,
     "first_after_change": true,
+    "gpu_check": "clear",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
@@ -3297,6 +3830,7 @@
     "journal": [],
     "name": "God of War",
     "optiscaler": {
+     "api": null,
      "created": {
       "api": null,
       "label": "XeSS",
@@ -3313,8 +3847,25 @@
      "upscaler": true,
      "xess": true
     },
+    "planned_api": "dx11+dx12",
     "result": "layer",
     "settings_updated": 1798029600.0,
+    "setup": {
+     "bridge": true,
+     "driver": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "dx11": true,
+     "exe": "GoW.exe",
+     "fg": 0,
+     "files": true,
+     "fsr_xess": false,
+     "inject": true,
+     "proton": "Proton Experimental",
+     "spoof": false,
+     "xmx": true
+    },
     "start": 1798030200.0,
     "start_text": "2026-12-23 12:50:00",
     "status": "xmx",
@@ -3324,6 +3875,7 @@
    },
    "launch_block": null,
    "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "live_fallback": null,
    "manual_script": null,
    "name": "God of War",
    "options_problems": [],
@@ -3369,8 +3921,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton Experimental",
+   "recorded_options": false,
    "route": "plugin",
+   "run_setup": {
+    "bridge": true,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": true,
+    "exe": "GoW.exe",
+    "fg": 0,
+    "files": true,
+    "fsr_xess": false,
+    "inject": true,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -3392,10 +3963,6 @@
     "pending": null,
     "removing": null
    },
-   "summary": {
-    "state": "active",
-    "text": "XeSS ran on Intel's XMX units in the last run."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -3414,17 +3981,54 @@
    "appid": 367520,
    "card": {
     "appid": 367520,
-    "chip": "NO XESS PATH",
-    "facts": [],
+    "compact": "No XeSS, DLSS or FSR",
     "inputs": {
      "dlss": false,
      "fg": null,
      "fsr": false,
      "xess": null
     },
-    "path": "No XeSS, DLSS or FSR",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "neutral",
+     "text": "Start the game once with Proton."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "neutral",
+     "text": "No XeSS, DLSS or FSR found."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": null,
@@ -3463,6 +4067,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -3509,6 +4158,9 @@
     "bridge": false,
     "candidates": [],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -3518,6 +4170,7 @@
     "other": [],
     "plan": null,
     "selected": null,
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -3528,21 +4181,31 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Hollow Knight",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Hollow Knight",
    "options_problems": [],
@@ -3565,8 +4228,27 @@
    },
    "proton_files": null,
    "proton_hides_intel": false,
+   "proton_name": null,
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": null,
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -3581,10 +4263,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "state": "none",
-    "text": "This game has no XeSS"
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -3603,19 +4281,54 @@
    "appid": 594650,
    "card": {
     "appid": 594650,
-    "chip": "NO XESS PATH",
-    "facts": [
-     "Anti-cheat"
-    ],
+    "compact": "Anti-cheat blocks replacement",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.2",
      "xess": null
     },
-    "path": "DLSS/FSR available",
-    "state": "none"
+    "primary": "upscaler",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "neutral",
+     "text": "Anti-cheat blocks replacement."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/594650",
@@ -3654,6 +4367,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -3730,6 +4488,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -3756,6 +4517,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -3766,21 +4528,31 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Hunt Showdown",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Hunt: Showdown 1896",
    "options_problems": [],
@@ -3821,8 +4593,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton - Experimental",
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -3837,10 +4628,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "state": "none",
-    "text": "This game has no XeSS"
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -3859,17 +4646,54 @@
    "appid": 1182900,
    "card": {
     "appid": 1182900,
-    "chip": "READY",
-    "facts": [],
+    "compact": "Start the game and choose DLSS or FSR",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "ready"
+    "primary": "run",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "DLSS/FSR \u2192 XeSS 2.0.2 \u00b7 Choose DLSS or FSR in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
@@ -3908,6 +4732,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -3980,17 +4849,17 @@
       "stamp": "21:1797943800000000000"
      }
     ],
-    "dir": null,
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem/x64",
+    "dx11_upscaler": "auto",
+    "ffx_loader": true,
+    "files_ok": true,
     "log": {
      "lines": [],
      "log": null,
      "xess": false
     },
     "optipatcher_listed": true,
-    "other": [
-     "OptiScaler.ini",
-     "dxgi.dll"
-    ],
+    "other": [],
     "plan": {
      "api": "dx12",
      "api_text": "DX12",
@@ -4010,6 +4879,7 @@
      "size": 21,
      "stamp": "21:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -4020,21 +4890,31 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": null,
    "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "live_fallback": null,
    "manual_script": null,
    "name": "A Plague Tale: Requiem",
    "options_problems": [],
@@ -4080,8 +4960,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton Experimental",
+   "recorded_options": false,
    "route": "plugin",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": "APlagueTaleRequiem_x64.exe",
+    "fg": 0,
+    "files": true,
+    "fsr_xess": false,
+    "inject": true,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -4103,10 +5002,6 @@
     "pending": null,
     "removing": null
    },
-   "summary": {
-    "state": "ready",
-    "text": "XeSS on XMX: ready"
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -4125,17 +5020,54 @@
    "appid": 1182900,
    "card": {
     "appid": 1182900,
-    "chip": "WON'T START",
-    "facts": [],
+    "compact": "Game needs XMX",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": null
     },
-    "path": "DLSS/FSR \u2192 XeSS 2.0.2",
-    "state": "wont_start"
+    "primary": "xmx",
+    "state": "fail"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": "enable_xmx",
+     "detail": null,
+     "id": "xmx",
+     "state": "fail",
+     "text": "This game needs XMX to start."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "neutral",
+     "text": "Proton Experimental \u00b7 Waiting for XMX setup."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "DLSS/FSR \u2192 XeSS 2.0.2 \u00b7 Choose DLSS or FSR in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "Not run yet."
+    }
+   ],
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1182900",
@@ -4174,6 +5106,51 @@
     "session_layer": false,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -4242,17 +5219,17 @@
       "stamp": "21:1797943800000000000"
      }
     ],
-    "dir": null,
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem/x64",
+    "dx11_upscaler": "auto",
+    "ffx_loader": true,
+    "files_ok": true,
     "log": {
      "lines": [],
      "log": null,
      "xess": false
     },
     "optipatcher_listed": true,
-    "other": [
-     "OptiScaler.ini",
-     "dxgi.dll"
-    ],
+    "other": [],
     "plan": {
      "api": "dx12",
      "api_text": "DX12",
@@ -4272,6 +5249,7 @@
      "size": 21,
      "stamp": "21:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -4282,24 +5260,35 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/APlagueTaleRequiem",
    "last_run": {
+    "api": null,
     "canary": null,
     "canary_text": null,
     "compile_failed": [],
+    "driver": null,
+    "end": null,
+    "fallback": null,
+    "gpu_check": "not_checked",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
     "journal": [],
+    "planned_api": null,
     "result": null,
     "start": null,
     "start_text": null,
     "status": "never",
-    "text": "no run with the layer yet"
+    "text": "no run with the layer yet",
+    "time": null,
+    "used": null
    },
    "launch_block": {
+    "owner": "xmx",
     "reason": "XMX is off.",
     "tip": "Switch on XMX for every game."
    },
    "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "live_fallback": null,
    "manual_script": null,
    "name": "A Plague Tale: Requiem",
    "options_problems": [],
@@ -4343,8 +5332,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton Experimental",
+   "recorded_options": false,
    "route": "plugin",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": "APlagueTaleRequiem_x64.exe",
+    "fg": 0,
+    "files": true,
+    "fsr_xess": false,
+    "inject": true,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": false
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -4366,10 +5374,6 @@
     "pending": null,
     "removing": null
    },
-   "summary": {
-    "state": "blocked",
-    "text": "Won't start: XMX is off. Switch on XMX for every game."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -4388,19 +5392,54 @@
    "appid": 2124490,
    "card": {
     "appid": 2124490,
-    "chip": "VERIFIED",
-    "facts": [
-     "Frame generation 2\u00d7"
-    ],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": "fsr",
      "fsr": "3.1",
      "xess": "1.3.1"
     },
-    "path": "Own XeSS 1.3.1 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "Built-in XeSS \u00b7 Choose XeSS in game."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "XMX was available. XeSS use wasn't confirmed."
+    }
+   ],
    "compat": null,
    "compat_tool": "proton_experimental",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/2124490",
@@ -4439,6 +5478,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": "fsr",
@@ -4519,6 +5603,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -4545,6 +5632,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -4555,13 +5643,22 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/SHProto",
    "last_run": {
+    "api": null,
     "appid": 2124490,
+    "bound": true,
     "canary": 1798030240.0,
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "end": 1798032000.0,
     "expects": true,
     "fallback": null,
     "first_after_change": true,
+    "gpu_check": "clear",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
@@ -4573,17 +5670,35 @@
      "log": null,
      "xess": false
     },
+    "planned_api": null,
     "result": "layer",
     "settings_updated": 1798029600.0,
+    "setup": {
+     "bridge": false,
+     "driver": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "dx11": false,
+     "exe": null,
+     "fg": 2,
+     "files": false,
+     "fsr_xess": false,
+     "inject": false,
+     "proton": "Proton Experimental",
+     "spoof": false,
+     "xmx": true
+    },
     "start": 1798030200.0,
     "start_text": "2026-12-23 12:50:00",
     "status": "xmx",
     "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
     "time": 1798033800.0,
-    "used": false
+    "used": null
    },
    "launch_block": null,
    "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "live_fallback": null,
    "manual_script": null,
    "name": "SILENT HILL 2",
    "options_problems": [],
@@ -4629,8 +5744,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton Experimental",
+   "recorded_options": false,
    "route": "plugin",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 2,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 2,
     "fsr_xess": false,
@@ -4652,10 +5786,6 @@
     "pending": null,
     "removing": null
    },
-   "summary": {
-    "state": "active",
-    "text": "XMX was available to XeSS in the last run."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -4674,19 +5804,54 @@
    "appid": 750920,
    "card": {
     "appid": 750920,
-    "chip": "VERIFIED",
-    "facts": [
-     "DX12 only"
-    ],
+    "compact": "XMX available \u00b7 Use unknown",
     "inputs": {
      "dlss": true,
      "fg": null,
      "fsr": "2.1",
      "xess": "1.1.0"
     },
-    "path": "Own XeSS 1.1.0 \u2192 2.0.2 \u00b7 Automatic",
-    "state": "verified"
+    "primary": "run",
+    "state": "neutral"
    },
+   "checked_at": 1798037400.0,
+   "checklist": [
+    {
+     "action": null,
+     "detail": null,
+     "id": "driver",
+     "state": "pass",
+     "text": "System 26.3.2 \u00b7 Default \u00b7 XMX supported."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "xmx",
+     "state": "pass",
+     "text": "Active in Game Mode."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "proton",
+     "state": "pass",
+     "text": "Proton Experimental is ready for XMX."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "upscaler",
+     "state": "pass",
+     "text": "Built-in XeSS \u00b7 Use DirectX 12."
+    },
+    {
+     "action": null,
+     "detail": null,
+     "id": "run",
+     "state": "neutral",
+     "text": "XMX was available. XeSS use wasn't confirmed."
+    }
+   ],
    "compat": null,
    "compat_tool": "",
    "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/750920",
@@ -4725,6 +5890,51 @@
     "session_layer": true,
     "session_source": "Steam's environment",
     "source": "system"
+   },
+   "driver_state": {
+    "blocked": null,
+    "choices": [
+     {
+      "available": true,
+      "id": "system",
+      "mesa": "26.3.2",
+      "reason": null,
+      "source": "Bazzite",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "stable",
+      "mesa": "26.3.3",
+      "reason": null,
+      "source": "xess-xmx-linux",
+      "xmx": true
+     },
+     {
+      "available": true,
+      "id": "main",
+      "mesa": "27.0.0-devel",
+      "reason": null,
+      "source": "~/mesa-main-c3d4571",
+      "xmx": true
+     }
+    ],
+    "defaults": {
+     "active": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "restart_needed": false,
+     "saved": false,
+     "selected": "main"
+    },
+    "effective": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "owner": "inherited",
+    "selected": "default",
+    "unread": false
    },
    "fg": {
     "route": null,
@@ -4804,6 +6014,9 @@
      }
     ],
     "dir": null,
+    "dx11_upscaler": null,
+    "ffx_loader": true,
+    "files_ok": false,
     "log": {
      "lines": [],
      "log": null,
@@ -4830,6 +6043,7 @@
      "size": 85,
      "stamp": "85:1797943800000000000"
     },
+    "shared_bridge": true,
     "tools": {
      "libxess": "2.0.2.68",
      "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
@@ -4840,13 +6054,22 @@
    },
    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Shadow of the Tomb Raider",
    "last_run": {
+    "api": null,
     "appid": 750920,
+    "bound": true,
     "canary": 1798030240.0,
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "end": 1798032000.0,
     "expects": true,
     "fallback": null,
     "first_after_change": true,
+    "gpu_check": "clear",
+    "gpu_hang": null,
     "hook_last": null,
     "hook_log": null,
     "hook_log_text": null,
@@ -4858,17 +6081,35 @@
      "log": null,
      "xess": false
     },
+    "planned_api": null,
     "result": "layer",
     "settings_updated": null,
+    "setup": {
+     "bridge": false,
+     "driver": {
+      "id": "system",
+      "mesa": "26.3.2"
+     },
+     "dx11": false,
+     "exe": null,
+     "fg": 0,
+     "files": false,
+     "fsr_xess": false,
+     "inject": false,
+     "proton": "Proton Experimental",
+     "spoof": false,
+     "xmx": true
+    },
     "start": 1798030200.0,
     "start_text": "2026-12-23 12:50:00",
     "status": "xmx",
     "text": "XMX check passed (the layer answered XeSS's self-test 2026-12-23 12:50:40)",
     "time": 1798033800.0,
-    "used": false
+    "used": null
    },
    "launch_block": null,
    "launch_options": "",
+   "live_fallback": null,
    "manual_script": null,
    "name": "Shadow of the Tomb Raider",
    "options_problems": [],
@@ -4909,8 +6150,27 @@
     "stock_backup": false
    },
    "proton_hides_intel": false,
+   "proton_name": "Proton - Experimental",
+   "recorded_options": false,
    "route": "none",
+   "run_setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": null,
+    "fg": 0,
+    "files": false,
+    "fsr_xess": false,
+    "inject": false,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
    "running": false,
+   "running_since": null,
    "settings": {
     "fg": 0,
     "fsr_xess": false,
@@ -4925,11 +6185,6 @@
     "xmx": false
    },
    "state_options": null,
-   "summary": {
-    "hint": "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its settings",
-    "state": "active",
-    "text": "XMX was available to XeSS in the last run."
-   },
    "support": {
     "generation": "xe2",
     "ok": true,
@@ -4943,6 +6198,95 @@
    },
    "xess_needs_dx12": true,
    "xess_target": "2.0.2.68"
+  }
+ },
+ "runs": {
+  "alone": {
+   "api": "dx11",
+   "appid": 1310410,
+   "bound": true,
+   "canary": 1798478380.0,
+   "canary_text": "2026-12-28 17:19:40",
+   "compile_failed": [],
+   "driver": {
+    "id": "system",
+    "mesa": "26.3.2"
+   },
+   "end": 1798478580.0,
+   "expects": true,
+   "fallback": {
+    "label": "FSR 2.2",
+    "name": "fsr22",
+    "reason": "bridge"
+   },
+   "first_after_change": true,
+   "gpu_check": "matched",
+   "gpu_hang": {
+    "lines": [
+     "1798478533.500000 bazzite kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Engine reset: engine_class=rcs, logical_mask: 0x1, guc_id=40, state=0x209",
+     "1798478533.500412 bazzite kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Timedout job: seqno=4769, lrc_seqno=4769, guc_id=40, flags=0x0 in AloneInTheDark- [129941]"
+    ],
+    "time": 1798478533.500412
+   },
+   "hook_last": null,
+   "hook_log": null,
+   "hook_log_text": null,
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark",
+   "journal": [],
+   "name": "Alone in the Dark",
+   "notice": {
+    "body": "Try Mesa main for this game.",
+    "critical": true,
+    "title": "GPU hang at {hangTime} \u00b7 Mesa 26.3.2"
+   },
+   "offer_main": true,
+   "optiscaler": {
+    "api": "dx11",
+    "created": {
+     "api": "dx11",
+     "label": "FSR 2.2",
+     "name": "fsr22",
+     "reason": "bridge",
+     "xess": false
+    },
+    "lines": [
+     "[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess",
+     "[17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\\...\\Binaries\\Win64\\libxess.dll",
+     "[17:21:38.477507] [I] XeSSProxy::InitXeSSDx11 LoadResult: false",
+     "[17:22:01.054948] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr22 feature",
+     "[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2"
+    ],
+    "log": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64/OptiScaler.log",
+    "mtime": 1798478370.0,
+    "ngx_init": true,
+    "upscaler": false,
+    "xess": true
+   },
+   "planned_api": "dx12",
+   "result": "layer",
+   "settings_updated": 1798477740.0,
+   "setup": {
+    "bridge": false,
+    "driver": {
+     "id": "system",
+     "mesa": "26.3.2"
+    },
+    "dx11": false,
+    "exe": "AloneInTheDark-Win64-Shipping.exe",
+    "fg": 0,
+    "files": true,
+    "fsr_xess": false,
+    "inject": true,
+    "proton": "Proton Experimental",
+    "spoof": false,
+    "xmx": true
+   },
+   "start": 1798478340.0,
+   "start_text": "2026-12-28 17:19:00",
+   "status": "fallback",
+   "text": "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)",
+   "time": 1798478585.0,
+   "used": false
   }
  }
 }

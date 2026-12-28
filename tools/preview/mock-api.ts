@@ -101,7 +101,9 @@ export function handlers(s: Scenario) {
     set_game_driver: (_appid: number, _choice: string, launchOptions: string) => ({ options: launchOptions, changed: false }),
     set_default_driver: () => ({ ok: true, restart_needed: true, steps: [] }),
     launch_check: (appid: number) => ({ appid, expects: false, problems: [] }),
-    run_result: (appid: number) => ({ appid, expects: false, first_after_change: false }),
+    // Alone in the Dark's exit (2026-12-28): the GPU hang and FSR 2.2, as runs.run_result answered it
+    run_result: (appid: number) => appid === fixtures.runs.alone.appid ? clone(fixtures.runs.alone)
+      : { appid, expects: false, first_after_change: false, offer_main: false, notice: null },
     uninstalled_games: () => [],
     leftover_size: () => ({ folder: null, folder_size: 0 }),
     forget_uninstalled: (appid: number) => ({ appid, done: true, log: [], options_reset: null, compat_reset: null }),

@@ -69,9 +69,10 @@ class Plugin:
     async def list_games(self):
         return await self._bg(report.list_games, self.ctx)
 
-    async def game_report(self, appid: int, launch_options: str, running: bool = False, compat_tool: str = None,
+    async def game_report(self, appid: int, launch_options: str = None, running: bool = False, compat_tool: str = None,
                           choice: dict = None):
-        return await self._bg(report.game_report, self.ctx, appid, launch_options or "", bool(running),
+        # None: Steam did not answer (the driver check says so), not empty options
+        return await self._bg(report.game_report, self.ctx, appid, launch_options, bool(running),
                               compat_tool or None, choice)
 
     async def games_overview(self):
@@ -211,17 +212,19 @@ class Plugin:
             return {}
         return await self._bg(last_played)
 
-    async def launch_check(self, appid: int, launch_options: str):
-        return await self._bg(runs.launch_check, self.ctx, appid, launch_options or "")
+    async def launch_check(self, appid: int, launch_options: str = None, since: float = None):
+        return await self._bg(runs.launch_check, self.ctx, appid, launch_options,
+                              float(since) if since else None)
 
-    async def run_result(self, appid: int, since: float):
-        return await self._bg(runs.run_result, self.ctx, appid, float(since or 0), operation="run_result")
+    async def run_result(self, appid: int, since: float, end: float = None):
+        return await self._bg(runs.run_result, self.ctx, appid, float(since or 0), float(end) if end else None,
+                              operation="run_result")
 
     # --- Decky's hooks ---
 
     async def _main(self):
         self.loop = asyncio.get_running_loop()
-        self.ctx = report.Context(decky.DECKY_USER_HOME, journal=verify.journal_lines)
+        self.ctx = report.Context(decky.DECKY_USER_HOME, journal=verify.journal_lines, watch=True)
         try:
             summary = await self.loop.run_in_executor(None, games.refresh_runtime, self.ctx)
             decky.logger.info("refresh_runtime: %s", summary)

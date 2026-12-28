@@ -676,7 +676,7 @@ def global_status(ctx: report.Context) -> Dict:
     st["package"].update(pinned=package.PACKAGE["version"],
                          outdated=bool(st["package"]["present"] and st["package"]["version"] != package.PACKAGE["version"]))
     st["choices"] = globalmode.driver_choices(ctx.home, pkg if st["package"]["present"] else None, ctx.system_icd)
-    st["defaults"] = _defaults(ctx, drivers.candidates(ctx, pkg))
+    st["defaults"] = report.driver_defaults(ctx, drivers.candidates(ctx, pkg))
     st["tools"] = optiscaler.tools_state(ctx.paths)
     return st
 
@@ -841,34 +841,13 @@ def _resolve_driver(ctx, choice) -> Dict:
     return drivers.config_driver(choice, cands)
 
 
-def _config_id(ctx, cfg, cands) -> str:
-    kind, icd = cfg["driver"]["kind"], cfg["driver"].get("icd")
-    if kind in ("system", "stable"):
-        return kind
-    if kind == "package":
-        return "stable" if icd == package.PACKAGE["stable"] else "custom"
-    return drivers.identify(icd, cands, ctx.lib_dirs)["id"] if icd else "custom"
-
-
-def _defaults(ctx, cands) -> Dict:
-    """The default for every game: the saved one (main proposed until one is saved), what Steam runs with now."""
-    f = globalmode.Files(ctx.paths)
-    cfg = globalmode.load_config(f)
-    env = session.steam_environ(ctx.proc)
-    sub = {k: env[k] for k in session.VARS if k in env} if env is not None else None
-    return {"selected": _config_id(ctx, cfg, cands) if cfg["driver_saved"] else "main",
-            "saved": cfg["driver_saved"],
-            "active": drivers.observe_env(sub, ctx, cands),
-            "restart_needed": bool(globalmode.driver_restart_needed(f, cfg, sub))}
-
-
 def driver_choices(ctx: report.Context, appid: Optional[int] = None, launch_options: Optional[str] = None) -> Dict:
     """The DriverPicker of the panel's contract: the three choices, the default for every game, and the game's own
     (launch_options: Steam's current ones; None when Steam did not answer)."""
     if launch_options is not None and not isinstance(launch_options, str):
         raise ValueError("launch options must be a string")
     pkg, cands = _driver_setup(ctx)
-    out = {"choices": drivers.options(ctx, cands, pkg), "defaults": _defaults(ctx, cands), "game": None}
+    out = {"choices": drivers.options(ctx, cands, pkg), "defaults": report.driver_defaults(ctx, cands), "game": None}
     if appid is None:
         return out
     if type(appid) is not int:
@@ -876,16 +855,8 @@ def driver_choices(ctx: report.Context, appid: Optional[int] = None, launch_opti
     g = report.installed(ctx, appid)
     if not g["found"]:
         raise WriteRefused(g["error"])
-    st = state.load_game(ctx.paths, appid)
-    a = drivers.analyze(launch_options, ctx, cands, st.get("driver"), (st.get("options") or {}).get("added"))
-    if a["owner"] in ("plugin", "steam"):
-        effective = a["pin"]
-    elif a["owner"] == "inherited":
-        effective = out["defaults"]["active"]
-    else:
-        effective = None
-    out["game"] = {"appid": appid, "selected": a["selected"], "owner": a["owner"], "effective": effective,
-                   "blocked": a["blocked"]}
+    game = report.game_driver(ctx, launch_options, state.load_game(ctx.paths, appid), cands, out["defaults"])
+    out["game"] = dict({k: game[k] for k in ("selected", "owner", "effective", "blocked")}, appid=appid)
     return out
 
 

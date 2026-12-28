@@ -148,7 +148,7 @@ def test_set_overlay_and_updater(tree):
     assert "custom_text=XeSS 2.0.1.41 · checking\n" in conf
     assert "position=bottom-right" in conf and "legacy_layout=0" in conf
     rep = report.game_report(ctx, 1091500, res["options"])
-    assert rep["settings"]["overlay"] and rep["summary"]["state"] == "blocked"
+    assert rep["settings"]["overlay"] and rep["checklist"][1]["text"] == "Couldn't check Game Mode."
     off = games.set_overlay(ctx, 1091500, res["options"], False, WRAPPER)
     assert off["options"] == opts
 

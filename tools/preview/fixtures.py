@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from conftest import make_tree  # noqa: E402
 from pe_builder import write_pe  # noqa: E402
-from decky_xess import games, globalmode, optiscaler, report, runs, shims, state, verify  # noqa: E402
+from decky_xess import games, globalmode, installer, optiscaler, report, runs, shims, state, verify  # noqa: E402
 from decky_xess.package import SHIM_MARK  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures.json")
@@ -54,6 +54,18 @@ GAMES = {
               {"AloneInTheDark/Binaries/Win64/AloneInTheDark-Win64-Shipping.exe": b"MZ D3D11CreateDevice\0D3D12CreateDevice\0",
                "AloneInTheDark/Binaries/Win64/nvngx_dlss.dll": "3.7.10.0"}, True),
 }
+# Alone in the Dark on the Atlas, 2026-12-28: started 17:19, the GPU hung at 17:22:13 on the system's Mesa 26.3.2,
+# Steam saw it exit at 17:23
+AITD_START = time.mktime((2026, 12, 28, 17, 19, 0, 0, 0, -1))
+AITD_HANG = AITD_START + 193.5
+AITD_END = AITD_START + 240
+# the kernel's lines, exactly as on the device (journalctl -k -o short-unix); the PID is Wine's game process
+AITD_KERNEL = [
+    "%.6f bazzite kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Engine reset: engine_class=rcs, logical_mask: 0x1, "
+    "guc_id=40, state=0x209" % AITD_HANG,
+    "%.6f bazzite kernel: xe 0000:00:02.0: [drm] Tile0: GT0: Timedout job: seqno=4769, lrc_seqno=4769, guc_id=40, "
+    "flags=0x0 in AloneInTheDark- [129941]" % (AITD_HANG + 0.000412),
+]
 # OptiScaler's log of Alone in the Dark on the Atlas, 2026-12-28 (injected for DX12 only, the game ran DirectX 11)
 FSR22_LOG = r"""[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess
 [17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\...\Binaries\Win64\libxess.dll
@@ -131,9 +143,9 @@ def steam_process(tree, env):
         f.write(b"".join(("%s=%s" % kv).encode() + b"\0" for kv in sorted(env.items())))
 
 
-def inject(ctx, tree, appid, exe_dir, exe, setup=True, **extra):
+def inject(ctx, tree, appid, exe_dir, exe, setup=True, dx11=False, **extra):
     """What enable_inject leaves: the settings, the launch helper's file and OptiScaler in the game folder
-    (setup=False: those files went missing since)."""
+    (setup=False: those files went missing since; dx11: with the bridge and Dx11Upscaler=xess)."""
     g = report.installed(ctx, appid)
     folder = os.path.realpath(os.path.join(g["install_path"], exe_dir))
     s = dict(state.DEFAULT_SETTINGS, inject=True, inject_dir=folder, inject_exe=exe, install_path=g["install_path"],
@@ -141,9 +153,16 @@ def inject(ctx, tree, appid, exe_dir, exe, setup=True, **extra):
     state.save_game(ctx.paths, {"appid": appid, "name": g["name"], "install_path": g["install_path"], "settings": s,
                                 "options": confirmed(ctx)})
     state.write_conf(ctx.paths, appid, s, ctx.paths.pkg_dir())
-    for name in ("dxgi.dll", "OptiScaler.ini") if setup else ():
-        with open(os.path.join(folder, name), "w") as f:
-            f.write("stand-in\n")
+    if setup:
+        # as inject() records them, so that they are the plugin's own (DirectX 12 only: Dx11Upscaler left alone)
+        m = installer.Manifest(ctx.paths.manifest)
+        sc = optiscaler.scope(appid)
+        installer.put_text("stand-in\n", os.path.join(folder, "dxgi.dll"), sc, m)
+        installer.put_text("[Upscalers]\nDx11Upscaler=%s\nDx12Upscaler=xess\n" % ("xess" if dx11 else "auto"),
+                           os.path.join(folder, "OptiScaler.ini"), sc, m)
+        if dx11:
+            installer.put_text("stand-in\n", os.path.join(folder, optiscaler.BRIDGE), sc, m)
+        installer.note_generated(os.path.join(folder, "OptiScaler.log"), sc, m)
 
 
 def settings(ctx, appid, **values):
@@ -155,30 +174,46 @@ def settings(ctx, appid, **values):
 
 
 def ran(ctx, tree, appid, log=None, text="[info] FSR inputs ready\n[info] Creating new xess upscaler, render resolution "
-                                             "1280x800\n"):
+                                             "1280x800\n", options=None, start=LAST_RUN, end=LAST_RUN + 1800,
+        process=None):
     """A run through the plugin's launch helper that passed the XMX self-test, then the plugin's check after it
-    (log: the folder of OptiScaler's log, text: what it says)."""
+    (log: the folder of OptiScaler's log, text: what it says; options: Steam's launch options at the start;
+    process: (pid, Windows path of the executable, comm) of the game as Wine ran it)."""
     verify_dir = os.path.join(tree.compatdata(appid), "pfx", "drive_c", "igdext_kernels")
     os.makedirs(verify_dir, exist_ok=True)
     os.makedirs(ctx.paths.runs, exist_ok=True)
     with open(verify.run_path(ctx.paths, appid), "w") as f:
-        f.write("START=%d\nRESULT=layer\n" % LAST_RUN)
+        f.write("START=%d\nRESULT=layer\n" % start)
     canary = os.path.join(verify_dir, "anv_canary")
     with open(canary, "w") as f:
         f.write("x")
-    os.utime(canary, (LAST_RUN + 40, LAST_RUN + 40))
+    os.utime(canary, (start + 40, start + 40))
     if log:
         with open(os.path.join(log, "OptiScaler.log"), "w") as f:
             f.write(text)
-        os.utime(os.path.join(log, "OptiScaler.log"), (LAST_RUN + 30, LAST_RUN + 30))
+        os.utime(os.path.join(log, "OptiScaler.log"), (start + 30, start + 30))
     st = state.load_game(ctx.paths, appid)
     if st.get("updated"):
-        st["updated"] = LAST_RUN - 600
+        st["updated"] = start - 600
         with open(state.game_path(ctx.paths, appid), "w") as f:
             json.dump(st, f)
-    result = runs.run_result(ctx, appid, LAST_RUN)
-    result["time"] = LAST_RUN + 3600
+    # Steam's start notification, the game's process while it ran, the exit
+    runs.launch_check(ctx, appid, ctx.paths.wrapper + " %command%" if options is None else options, start)
+    if process:
+        pid, exe, comm = process
+        d = os.path.join(ctx.proc, str(pid))
+        os.makedirs(d)
+        with open(os.path.join(d, "cmdline"), "wb") as f:
+            f.write(exe.encode() + b"\0")
+        with open(os.path.join(d, "comm"), "w") as f:
+            f.write(comm + "\n")
+        ctx.watches[appid].scan()
+        shutil.rmtree(d)
+    result = runs.run_result(ctx, appid, start, end)
+    result.pop("notice"), result.pop("offer_main")
+    result["time"] = end + 5 if start != LAST_RUN else LAST_RUN + 3600
     verify.save_result(ctx.paths, result)
+    return result
 
 
 def main():
@@ -215,15 +250,18 @@ def build(tmp):
     steam_process(tree, {"HOME": tree.home})
     ctx = report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0x64a0"), system_icd=sysicd,
                          lib_dirs=(os.path.join(tree.root, "usr", "lib64"),), proc=os.path.join(tree.root, "proc"),
-                         os_release=os_release)
+                         os_release=os_release, kernel_log=lambda start, end: [])
     f = globalmode.Files(ctx.paths)
     wrapper = ctx.paths.wrapper + " %command%"
-    out = {"games": report.list_games(ctx), "global": {}, "reports": {}, "overview": {}, "cards": {}, "drivers": {}}
+    out = {"games": report.list_games(ctx), "global": {}, "reports": {}, "overview": {}, "cards": {}, "drivers": {},
+           "runs": {}}
 
-    def rep(key, appid, options=wrapper, tool="proton_experimental"):
+    def rep(key, appid, options=wrapper, tool="proton_experimental", checked=LAST_RUN + 7200):
         """running: the preview answers with the value the panel asks with."""
         ctx.invalidate()
-        out["reports"][key] = report.game_report(ctx, appid, options, False, tool)
+        out["reports"][key] = r = report.game_report(ctx, appid, options, False, tool)
+        if r.get("found"):
+            r["checked_at"] = checked
 
     def status(key):
         """The session's state, and the Games tab in it: the overview (no card cached yet), then every card."""
@@ -241,7 +279,12 @@ def build(tmp):
     rep("cyberpunk-first", 1091500, options="", tool="")
 
     # The package and the OptiScaler tools are downloaded; XMX for every game is still off.
-    tree.package(ctx.paths.pkg_root, stable="Mesa 26.3.3")
+    pkg = tree.package(ctx.paths.pkg_root, stable="Mesa 26.3.3")
+    # the package's DirectX 11 bridge, and AMD's FidelityFX loader fetched for FSR 3.1 frame generation
+    for rel in ("dx11bridge/libxess_dx11.dll", "ffx/amd_fidelityfx_loader_dx12.dll"):
+        os.makedirs(os.path.dirname(os.path.join(pkg, rel)), exist_ok=True)
+        with open(os.path.join(pkg, rel), "w") as fh:
+            fh.write("stand-in\n")
     tools(ctx.paths)
     os.makedirs(ctx.paths.bin, exist_ok=True)
     with open(ctx.paths.wrapper, "w") as fh:
@@ -286,7 +329,7 @@ def build(tmp):
     rep("plague-inject-active", 1182900)
 
     gow = os.path.join(tree.steam, "steamapps", "common", "GodOfWar")
-    inject(ctx, tree, 1593500, "", "GoW.exe")
+    inject(ctx, tree, 1593500, "", "GoW.exe", dx11=True)
     games.remember_compat(ctx, 1593500, "proton_11", "proton_experimental")
     ran(ctx, tree, 1593500, log=gow)
     rep("gow-verified", 1593500)
@@ -303,8 +346,17 @@ def build(tmp):
     # injected for DX12 only (before both APIs), the game ran DirectX 11: OptiScaler used FSR 2.2
     alone = os.path.join("AloneInTheDark", "Binaries", "Win64")
     inject(ctx, tree, 1310410, alone, "AloneInTheDark-Win64-Shipping.exe")
-    ran(ctx, tree, 1310410, log=os.path.join(tree.common, "Alone in the Dark", alone), text=FSR22_LOG)
-    rep("alone-fallback", 1310410)
+    # the system's driver typed into Steam by hand (Mesa main is the default for every game): the GPU hung on it
+    alone_options = "VK_DRIVER_FILES=%s %s" % (sysicd, wrapper)
+    folder = os.path.join(tree.common, "Alone in the Dark")
+    ctx.kernel_log = lambda start, end: list(AITD_KERNEL)
+    reply = ran(ctx, tree, 1310410, log=os.path.join(folder, alone), text=FSR22_LOG, options=alone_options,
+                start=AITD_START, end=AITD_END,
+                process=(129941, "Z:" + os.path.join(folder, alone, "AloneInTheDark-Win64-Shipping.exe").replace("/", "\\"),
+                         "AloneInTheDark-"))
+    ctx.kernel_log = lambda start, end: []
+    out["runs"]["alone"] = runs._reply(ctx, 1310410, reply, report.start_snapshot(ctx, 1310410))
+    rep("alone-fallback", 1310410, options=alone_options, checked=AITD_END + 300)
     status("active")
     out["games"] = report.list_games(ctx)
     # driverChoices: for all games, and for Alone in the Dark with the system's driver typed into Steam by hand

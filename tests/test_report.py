@@ -5,11 +5,11 @@ import time
 from decky_xess import package, report, session, state, verify
 
 
-def ctx_for(tree, sysicd, proc=None, journal=None):
+def ctx_for(tree, sysicd, proc=None, journal=None, kernel_log=None):
     proc = proc or os.path.join(tree.root, "proc")
     os.makedirs(proc, exist_ok=True)
     return report.Context(tree.home, steam_root=tree.steam, sys_drm=tree.sysfs("0xb082"), system_icd=sysicd,
-                          proc=proc, journal=journal)
+                          proc=proc, journal=journal, kernel_log=kernel_log or (lambda start, end: []))
 
 
 def main_icd(tree):
@@ -187,7 +187,9 @@ def test_summary_names_a_proton_that_hides_intel(tree):
                                                                       "driver": {"kind": "system"}})
     rep = report.game_report(ctx, 1182900, "")   # DLSS only
     assert rep["proton_hides_intel"] is True
-    assert rep["summary"]["text"] in (report.PROTON_HIDES, "Restart Game Mode to switch XMX on")
+    # already Proton Experimental: nothing to switch to, the evidence is in Diagnostics
+    assert rep["checklist"][2] == {"id": "proton", "state": "fail", "detail": None, "action": "diagnostics",
+                                   "text": "Proton Experimental hides the Intel GPU from XeSS."}
 
 
 def test_dx12_hint_only_for_games_with_a_switch(tree, monkeypatch):
@@ -224,68 +226,23 @@ def test_auxiliary_libraries_are_not_upscalers(tree):
     assert report.game_report(ctx, 1182900, "")["has_dlss_fsr"]
 
 
-def test_summary_wording_and_hint():
-    rep = {"global": {"config": {"enabled": True}, "check": {"ok": True}, "active": True}, "settings": {},
-           "proton_files": {"igdext": "shim"},
-           "support": {"ok": True}, "last_run": {"status": "never"}, "has_xess": True, "has_dlss_fsr": False,
-           "files": {"anticheat": []}, "xess_needs_dx12": True}
-    for status in ("never", "xmx_other"):
-        rep["last_run"] = {"status": status}
-        s = report.summary(rep)
-        assert s["state"] == "unverified" and "start the game once" in s["text"] and s["hint"] == report.DX12_HINT
-    rep["last_run"] = {"status": "xmx"}
-    s = report.summary(rep)
-    assert s["state"] == "active" and s["text"] == "XMX was available to XeSS in the last run."
-    rep.update(settings={"inject": True}, route="plugin")      # OptiScaler brings its own XeSS
-    rep["last_run"]["used"] = True
-    assert report.summary(rep)["text"] == "XeSS ran on Intel's XMX units in the last run."
-    rep["last_run"] = {"status": "xmx", "start": 123}
-    rep["injection"] = {"log": {"upscaler": True, "mtime": 122}}
-    assert "available" in report.summary(rep)["text"]
-    rep["injection"]["log"]["mtime"] = 124
-    assert "XeSS ran" in report.summary(rep)["text"]
-    assert "hint" not in report.summary(rep)
-    rep["settings"], rep["xess_needs_dx12"] = {}, False
-    assert "hint" not in report.summary(rep)
-
-
-def test_unverified_even_after_a_successful_run():
-    rep = {"global": {"config": {"enabled": True}, "active": True}, "settings": {}, "support": {"ok": True},
-           "proton_files": {"igdext": "shim"}, "last_run": {"status": "xmx"}, "has_xess": True}
-    assert report.summary(dict(rep, support={"ok": None, "reason": "unknown"}))["state"] == "unverified"
-    for key in ("xmx", "inject", "fg", "overlay", "fsr_xess"):
-        s = report.summary(dict(rep, route="none", settings={key: 1}))
-        assert s == {"state": "unverified", "text": "Plugin files missing from this game's launch options."}
-    for igdext in ("stock", "none"):
-        s = report.summary(dict(rep, proton_files={"igdext": igdext, "name": "Proton 11"}))
-        assert s["state"] == "unverified" and "Proton 11" in s["text"]
-
-
-def test_player_summary_keeps_technical_last_run_text_in_details():
-    rep = {"global": {"config": {"enabled": True}, "active": True}, "settings": {}, "support": {"ok": True},
-           "proton_files": {"igdext": "shim"}, "has_xess": True}
-    for status in ("no_canary", "compile_failed", "refused", "unchanged", "dlss_hidden", "not_used"):
-        s = report.summary(dict(rep, last_run={"status": status, "text": "raw diagnostics"}))
-        assert "raw diagnostics" not in s["text"]
-        if status == "compile_failed":
-            assert s == {"state": "failed", "text": "XeSS ran without XMX (slower) in the last run."}
-
-
 def test_launch_block_only_for_an_enforced_launch(tree):
     ctx = ctx_for(tree, main_icd(tree))
     id = 1182900
     opts = ctx.paths.wrapper + " %command%"
     s = dict(state.DEFAULT_SETTINGS, inject=True)
     state.save_game(ctx.paths, {"appid": id, "settings": s})
-    def summary(options=opts):
-        return report.game_report(ctx, id, options)["summary"]["text"]
+    def xmx(options=opts):
+        rep = report.game_report(ctx, id, options)
+        return rep["launch_block"], rep["checklist"][1]["text"]
     state.write_conf(ctx.paths, id, s, ctx.paths.pkg_dir())
-    assert summary() == "Won't start: XMX is off. Switch on XMX for every game."
-    assert not summary("").startswith("Won't start")
+    assert xmx() == ({"reason": "XMX is off.", "tip": "Switch on XMX for every game.", "owner": "xmx"},
+                     "This game needs XMX to start.")
+    assert xmx("")[0] is None
     state.write_conf(ctx.paths, id, s, ctx.paths.pkg_dir(), require_xmx=False)
-    assert not summary().startswith("Won't start")
+    assert xmx()[0] is None
     state.write_conf(ctx.paths, id, dict(s, inject=False, overlay=True), ctx.paths.pkg_dir())
-    assert not summary().startswith("Won't start")
+    assert xmx()[0] is None
 
 
 def test_fsr_inside_the_executable_counts_as_fsr(tree):

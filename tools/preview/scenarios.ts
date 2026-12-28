@@ -50,7 +50,8 @@ export const scenarios: Record<string, Scenario> = {
     running: null, global: 'active', reports: { [SHADOW_OF_THE_TOMB_RAIDER]: 'sotr-verified' },
     // 2026-12-23 12:50 and a day earlier, in seconds like Steam's
     steamPlayed: { [SHADOW_OF_THE_TOMB_RAIDER]: 1798026600, [HOLLOW_KNIGHT]: 1797940200 } },
-  s12: { title: 'Alone in the Dark: OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)', running: null,
+  s12: { title: 'Alone in the Dark: GPU hang on System 26.3.2 at 17:22, and FSR 2.2 in place of XeSS (DX11, no bridge)',
+    running: null,
     lastPlayed: ALONE_IN_THE_DARK, global: 'active', reports: { [ALONE_IN_THE_DARK]: 'alone-fallback' } },
 };
 

@@ -23,12 +23,40 @@ def result_path(paths: Paths, appid: int) -> str:
     return os.path.join(paths.runs, "%d.result.json" % int(appid))
 
 
+def start_path(paths: Paths, appid: int) -> str:
+    """The plugin's snapshot of a run at Steam's start notification (runs.launch_check)."""
+    return os.path.join(paths.runs, "%d.start.json" % int(appid))
+
+
+# RunEvidence of the panel's contract: what a result file from before it lacks reads as unknown, never invented
+EVIDENCE = {"start": None, "end": None, "time": None, "driver": None, "planned_api": None, "api": None,
+            "gpu_check": "not_checked", "gpu_hang": None, "fallback": None, "used": None}
+GPU_CHECKS = ("matched", "clear", "unavailable", "ambiguous", "not_checked")
+
+
+def normalize(run: Dict) -> Dict:
+    """A run record with every RunEvidence field (older result files and the wrapper's records have only some)."""
+    out = dict(EVIDENCE, **run)
+    if out["gpu_check"] not in GPU_CHECKS:
+        out["gpu_check"] = "not_checked"
+    hang = out["gpu_hang"]
+    if not (isinstance(hang, dict) and isinstance(hang.get("time"), (int, float))) or out["gpu_check"] != "matched":
+        out["gpu_hang"] = None
+        if out["gpu_check"] == "matched":
+            out["gpu_check"] = "not_checked"
+    if out["used"] is not None and not isinstance(out["used"], bool):
+        out["used"] = None
+    if not isinstance(out["fallback"], dict):
+        out["fallback"] = None
+    return out
+
+
 def saved_result(paths: Paths, appid: int) -> Dict:
     try:
         with open(result_path(paths, appid), encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict) and data.get("appid") == appid and isinstance(data.get("time"), (float, int)):
-            return data
+            return normalize(data)
     except (OSError, ValueError):
         pass
     return {}
@@ -110,7 +138,7 @@ def last_run(appid: int, compatdata: Optional[str], paths: Paths,
         out["status"], out["text"] = "never", "no run with the layer yet"
     if journal and start:
         out["journal"] = _journal(journal, start)
-    return out
+    return normalize(out)
 
 
 def _journal(journal, start):
