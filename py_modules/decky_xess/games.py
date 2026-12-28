@@ -461,6 +461,9 @@ def _plan_inject(ctx, appid, launch_options, opts, running=False):
         raise WriteRefused("The game executable changed. Choose it again in Advanced.")
     if not rep["has_dlss_fsr"]:
         raise WriteRefused("No DLSS or FSR upscaler found for this game.")
+    if any(n.lower() == optiscaler.BRIDGE for n in inj["other"]):
+        raise WriteRefused("The game folder has its own %s: XeSS on DirectX 11 needs that name for its bridge."
+                           % optiscaler.BRIDGE)
     if inj["other"]:
         raise WriteRefused("Another tool is already in the game folder: " + ", ".join(inj["other"]))
     plan = inj["plan"]

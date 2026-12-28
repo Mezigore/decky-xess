@@ -33,9 +33,15 @@ export interface IcdInfo {
   kind: string;
 }
 
+/** The upscaler OptiScaler created in place of XeSS ("fsr22", "FSR 2.2"); reason: bridge (DirectX 11 without the
+ *  bridge), bridge_failed, libxess, init, or null when its log doesn't say */
+export interface Fallback { name: string; label: string; reason: string | null }
+
 export interface LastRun {
   used?: boolean;
-  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused" | "not_used" | "dlss_hidden";
+  status: "never" | "xmx" | "xmx_other" | "no_canary" | "compile_failed" | "unchanged" | "refused" | "not_used" | "dlss_hidden"
+    | "fallback";
+  fallback?: Fallback | null;
   text: string;
   start_text: string | null;
   canary_text: string | null;
@@ -122,16 +128,16 @@ export interface Report {
   card?: GameCard;
 }
 
-export type CardState = "verified" | "ready" | "unverified" | "wont_start" | "off" | "none";
+export type CardState = "verified" | "ready" | "unverified" | "failed" | "wont_start" | "off" | "none";
 
 export interface GameCard {
   appid: number;
   state: CardState;
-  /** VERIFIED, READY, NOT VERIFIED, WON'T START, OFF, NO XESS PATH */
+  /** VERIFIED, READY, NOT VERIFIED, FAILED, WON'T START, OFF, NO XESS PATH */
   chip: string;
   /** The upscaler path in effect: "Own XeSS 2.0.1 → 2.0.2 · Automatic", "DLSS → XeSS 2.0.2", "FSR 3.1 → XeSS-FG 2×" */
   path: string;
-  /** Short facts: "Anti-cheat", "Scan incomplete", "DX12 only", "Proton Experimental", "Frame generation 2×",
+  /** Short facts: "FSR 2.2 ran, not XeSS", "Anti-cheat", "Scan incomplete", "DX12 only", "Proton Experimental", "Frame generation 2×",
    *  "Overlay on", "XMX for this game", "Restart needed", "Launch options pending" */
   facts: string[];
   inputs: {
@@ -272,10 +278,15 @@ export interface Injection {
   tools: Tools;
   candidates: Candidate[];
   selected: Candidate | null;
-  plan: { exe: string; api: string; profile: boolean; note: string | null; fakenvapi: boolean; spoof: boolean } | null;
+  plan: {
+    exe: string; api: "dx11" | "dx12" | "dx11+dx12"; api_text: string; dx11: boolean; profile: boolean; note: string | null;
+    fakenvapi: boolean; spoof: boolean;
+  } | null;
   dir: string | null;
   optipatcher_listed: boolean;
   other: string[];
+  /** xess-xmx-linux's D3D11 bridge is in the injected folder */
+  bridge?: boolean;
   log: { log: string | null; lines: string[]; xess: boolean };
 }
 
@@ -295,6 +306,7 @@ export interface RunResult extends Result {
   status?: string;
   text?: string;
   used?: boolean;
+  fallback?: Fallback | null;
   optiscaler?: { log: string | null; lines: string[]; xess: boolean };
 }
 

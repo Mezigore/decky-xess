@@ -23,7 +23,7 @@ export interface Scenario {
 }
 
 export const CYBERPUNK = 1091500, PLAGUE_TALE = 1182900, GOD_OF_WAR = 1593500, SILENT_HILL_2 = 2124490,
-  HOLLOW_KNIGHT = 367520, HUNT = 594650, SHADOW_OF_THE_TOMB_RAIDER = 750920;
+  HOLLOW_KNIGHT = 367520, HUNT = 594650, SHADOW_OF_THE_TOMB_RAIDER = 750920, ALONE_IN_THE_DARK = 1310410;
 
 export const scenarios: Record<string, Scenario> = {
   s1: { title: 'First run: no game seen, XMX off, nothing downloaded', running: null, global: 'none', reports: {} },
@@ -50,6 +50,8 @@ export const scenarios: Record<string, Scenario> = {
     running: null, global: 'active', reports: { [SHADOW_OF_THE_TOMB_RAIDER]: 'sotr-verified' },
     // 2026-12-23 12:50 and a day earlier, in seconds like Steam's
     steamPlayed: { [SHADOW_OF_THE_TOMB_RAIDER]: 1798026600, [HOLLOW_KNIGHT]: 1797940200 } },
+  s12: { title: 'Alone in the Dark: OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)', running: null,
+    lastPlayed: ALONE_IN_THE_DARK, global: 'active', reports: { [ALONE_IN_THE_DARK]: 'alone-fallback' } },
 };
 
 /** A game without a report in the scenario: its fixture with the same session, else "not installed". */

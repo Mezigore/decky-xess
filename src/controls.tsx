@@ -12,7 +12,8 @@ export function Section({ children }: { children: ReactNode }) {
 }
 
 const tone: Record<CardState, string> = {
-  verified: "xs-ok", ready: "xs-ready", unverified: "xs-warn", wont_start: "xs-block", off: "xs-off", none: "xs-off",
+  verified: "xs-ok", ready: "xs-ready", unverified: "xs-warn", failed: "xs-block", wont_start: "xs-block", off: "xs-off",
+  none: "xs-off",
 };
 
 export function Chip({ state, chip }: Pick<GameCard, "state" | "chip">) {

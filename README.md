@@ -126,10 +126,15 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    off, a log), OptiScaler's `libxess.dll` only if the game's own is missing or known to be older, and
    `plugins/OptiPatcher.asi` for games in OptiPatcher's list; `fakenvapi.dll` and `fakenvapi.ini`
    from OptiScaler's archive when the game asks NVAPI for DLSS (OptiScaler 0.9.5 answers the game's
-   `nvapi64.dll` with it); for a DirectX 11 game `Dx11Upscaler=xess` and xess-xmx-linux's D3D11 bridge
-   as `libxess_dx11.dll`. What a game gets comes from a short list of known games (God of War: fakenvapi,
-   DX11, no spoofing) or from its executable (`NVSDK_NGX_D3D11/D3D12_Init`, `sl.interposer.dll`,
-   `nvapi64.dll`). GPU spoofing (`[Spoofing] Dxgi=true`) defaults to on for Horizon Zero Dawn, which
+   `nvapi64.dll` with it); for a game that may run DirectX 11 also `Dx11Upscaler=xess` and
+   xess-xmx-linux's D3D11 bridge as `libxess_dx11.dll` (refused when the folder has a
+   `libxess_dx11.dll` of its own). What a game gets comes from a short list of known games (God of War:
+   fakenvapi, DX11, no spoofing) or from its executable (`NVSDK_NGX_D3D11/D3D12_Init`,
+   `D3D11/D3D12CreateDevice`, `sl.interposer.dll`, `nvapi64.dll`): DirectX 12 alone when it names only
+   D3D12, otherwise DX11 + DX12 (Unreal Engine 4 executables name both and run DirectX 11 by default;
+   without the bridge OptiScaler upscales DirectX 11 with its FSR 2.2). Switching XeSS in place of
+   DLSS/FSR off and on, or changing a setting in Advanced, brings an older injection up to this plan;
+   loading the plugin never changes a game folder. GPU spoofing (`[Spoofing] Dxgi=true`) defaults to on for Horizon Zero Dawn, which
    hides DLSS without it, and off otherwise. Changing the executable, spoofing or OptiPatcher in
    Advanced reapplies the settings without changing Proton. The launch wrapper in the launch options sets
    `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
@@ -147,7 +152,8 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    OptiScaler's log gives the two resolutions and XeSS version; the input appears only when named.
    Native XeSS reports no sizes. XMX means the layer answered the self-test, not that the game
    enabled upscaling. DP4a means compilation failed or eight seconds passed after OptiScaler created
-   XeSS without a self-test answer. The FSR line shows the hook's swaps and the requested FG multiplier.
+   XeSS without a self-test answer. When OptiScaler created another upscaler the line names it, e.g.
+   `DLSS -> FSR 2.2 · not XeSS · 1279×800 -> 1920×1200`. The FSR line shows the hook's swaps and the requested FG multiplier.
    Not shown when the launch options set `MANGOHUD_CONFIG` themselves.
 
 7. **A game uninstalled since**: cleanup needs a known, available library and no game manifest.
@@ -167,7 +173,10 @@ when it finds XMX unavailable (session layer off when needed, layer or compiler 
 own `igdext64.dll` back after an update, DXVK hiding the Intel GPU, OptiScaler's files gone).
 Native XeSS in global mode needs no wrapper: the panel says it is unverified until a run. The plugin
 reports failures every time and success on the first run after a change. The XMX self-test can pass
-when a game loads XeSS without upscaling with it.
+when a game loads XeSS without upscaling with it. With XeSS in place of DLSS/FSR, OptiScaler's log of
+the run tells which upscaler it created: anything other than XeSS is a failure, named with its reason
+when the log shows one (e.g. "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)"),
+with a FAILED chip and the step to take in Quick Access.
 
 **Switching off**: switch off injection and frame generation before removing their last XMX source.
 The panel restores the original launch options when they are unchanged, otherwise it takes out only

@@ -49,9 +49,23 @@ GAMES = {
     990080: ("Hogwarts Legacy", "Hogwarts Legacy", {"Phoenix/Binaries/Win64/HogwartsLegacy.exe": None,
                                                     "Phoenix/Binaries/Win64/nvngx_dlss.dll": "3.1.13.0",
                                                     "Phoenix/Binaries/Win64/ffx_fsr2_api_x64.dll": "2.1.2.0"}, True),
+    # Unreal Engine 4: both APIs in the executable, DirectX 11 by default
+    1310410: ("Alone in the Dark", "Alone in the Dark",
+              {"AloneInTheDark/Binaries/Win64/AloneInTheDark-Win64-Shipping.exe": b"MZ D3D11CreateDevice\0D3D12CreateDevice\0",
+               "AloneInTheDark/Binaries/Win64/nvngx_dlss.dll": "3.7.10.0"}, True),
 }
+# OptiScaler's log of Alone in the Dark on the Atlas, 2026-12-28 (injected for DX12 only, the game ran DirectX 11)
+FSR22_LOG = r"""[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess
+[17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\...\Binaries\Win64\libxess.dll
+[17:21:38.477507] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[17:21:40.456856] [I] DxgiFactoryHooks::CreateSwapChainForHwnd Failed to get ID3D12CommandQueue from pDevice, creating Dx11 swapchain!
+[17:21:42.640010] [I] NVSDK_NGX_D3D11_Init_Ext SDK: 15
+[17:22:01.054940] [I] NVSDK_NGX_D3D11_CreateFeature HandleId: 1000000
+[17:22:01.054948] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr22 feature
+[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2
+"""
 # Games on the made-up Steam folder that the plugin set up through a Proton (the shim in their prefix)
-PROTON_GAMES = (1091500, 1182900, 1593500, 2124490, 594650, 2144740, 1086940, 990080, 750920)
+PROTON_GAMES = (1091500, 1182900, 1593500, 2124490, 594650, 2144740, 1086940, 990080, 750920, 1310410)
 
 
 def confirmed(ctx):
@@ -68,7 +82,10 @@ def add_game(tree, appid, name, folder, files, prefix):
     for rel, version in files.items():
         path = os.path.join(apps, "common", folder, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        if version:
+        if isinstance(version, bytes):
+            with open(path, "wb") as f:
+                f.write(version)
+        elif version:
             write_pe(path, version)
         else:
             with open(path, "wb") as f:
@@ -137,8 +154,10 @@ def settings(ctx, appid, **values):
     state.write_conf(ctx.paths, appid, s, ctx.paths.pkg_dir())
 
 
-def ran(ctx, tree, appid, log=None):
-    """A run through the plugin's launch helper that passed the XMX self-test, then the plugin's check after it."""
+def ran(ctx, tree, appid, log=None, text="[info] FSR inputs ready\n[info] Creating new xess upscaler, render resolution "
+                                             "1280x800\n"):
+    """A run through the plugin's launch helper that passed the XMX self-test, then the plugin's check after it
+    (log: the folder of OptiScaler's log, text: what it says)."""
     verify_dir = os.path.join(tree.compatdata(appid), "pfx", "drive_c", "igdext_kernels")
     os.makedirs(verify_dir, exist_ok=True)
     os.makedirs(ctx.paths.runs, exist_ok=True)
@@ -150,7 +169,7 @@ def ran(ctx, tree, appid, log=None):
     os.utime(canary, (LAST_RUN + 40, LAST_RUN + 40))
     if log:
         with open(os.path.join(log, "OptiScaler.log"), "w") as f:
-            f.write("[info] FSR inputs ready\n[info] Creating new xess upscaler, render resolution 1280x800\n")
+            f.write(text)
         os.utime(os.path.join(log, "OptiScaler.log"), (LAST_RUN + 30, LAST_RUN + 30))
     st = state.load_game(ctx.paths, appid)
     if st.get("updated"):
@@ -273,6 +292,11 @@ def build(tmp):
     ran(ctx, tree, 750920)
     rep("sotr-verified", 750920, options="", tool="")
     inject(ctx, tree, 990080, "Phoenix/Binaries/Win64", "HogwartsLegacy.exe", setup=False)
+    # injected for DX12 only (before both APIs), the game ran DirectX 11: OptiScaler used FSR 2.2
+    alone = os.path.join("AloneInTheDark", "Binaries", "Win64")
+    inject(ctx, tree, 1310410, alone, "AloneInTheDark-Win64-Shipping.exe")
+    ran(ctx, tree, 1310410, log=os.path.join(tree.common, "Alone in the Dark", alone), text=FSR22_LOG)
+    rep("alone-fallback", 1310410)
     status("active")
     out["games"] = report.list_games(ctx)
 

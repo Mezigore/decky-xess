@@ -34,7 +34,7 @@ const methods = [...backend.matchAll(/callable<[\s\S]*?>\(\s*"([a-z_]+)",?\s*\)/
 assert.ok(methods.length > 30, 'backend methods not found in src/backend.ts');
 const DETAILS = '/decky-xess/details';
 const SCALE = 2.0812;
-const SCENARIOS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11'];
+const SCENARIOS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12'];
 const only = process.env.PREVIEW_ONLY?.split(',');
 
 const host = await need('esbuild').build({
@@ -204,7 +204,7 @@ export async function preview() {
       return { order: overview.map(e => e.appid), cards: overview.filter(e => e.card).map(e => e.appid), held,
         first: first.state, second: second.state };
     });
-    assert.deepEqual(data, { order: [1182900, 1091500, 1593500, 990080, 750920, 2124490, 1086940, 9000001, 2144740,
+    assert.deepEqual(data, { order: [1182900, 1310410, 1091500, 1593500, 990080, 750920, 2124490, 1086940, 9000001, 2144740,
       367520, 594650, 264710], cards: [1182900], held: true, first: 'verified', second: 'none' });
     await games.close();
 

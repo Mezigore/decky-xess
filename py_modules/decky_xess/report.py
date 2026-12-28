@@ -200,8 +200,9 @@ def _populate(ctx, rep, g, compat_tool, choice):
         "plan": plan,
         "dir": injected,
         "optipatcher_listed": appid in optiscaler.OPTIPATCHER_GAMES,
-        "other": optiscaler.foreign(os.path.realpath(folder), [a["path"] for a in m.scoped(optiscaler.scope(appid))])
-        if folder else [],
+        "other": optiscaler.foreign(os.path.realpath(folder), [a["path"] for a in m.scoped(optiscaler.scope(appid))],
+                                    bool(plan and plan["dx11"])) if folder else [],
+        "bridge": bool(injected and os.path.isfile(os.path.join(injected, optiscaler.BRIDGE))),
         "log": optiscaler.log_summary(injected),
     }
     rep["has_fsr"], rep["dlss_evidence"] = upscaler_inputs(names, found)
@@ -285,6 +286,7 @@ def _exe_upscalers(c: Dict, found: Dict) -> List[Dict]:
 
 DX12_HINT = "This game's XeSS works in DirectX 12 only: if its XeSS option is greyed out, choose DirectX 12 in its " \
             "settings"
+FALLBACK_STEP = "Switch XeSS in place of DLSS/FSR off and on to reinstall."
 
 
 def launch_block(rep: Dict, conf: Dict) -> Optional[Dict]:
@@ -353,6 +355,13 @@ def summary(rep: Dict) -> Dict:
     if proton["igdext"] != "shim":
         return {"state": "unverified", "text": "%s needs XMX setup again." % proton["name"]}
     st = lr.get("status")
+    if st == "fallback":
+        reason = (lr.get("fallback") or {}).get("reason")
+        # the injection this run lacked the bridge; switching XeSS in place of DLSS/FSR off and on adds it
+        if reason == "bridge" and not (s.get("inject") and rep.get("injection", {}).get("bridge")):
+            return {"state": "failed", "text": FALLBACK_STEP}
+        if reason != "bridge":
+            return {"state": "failed", "text": "XeSS didn't start. See Diagnostics."}
     last = {
         "no_canary": ("unverified", "XMX was not verified in the last run."),
         "compile_failed": ("failed", "XeSS ran without XMX (slower) in the last run."),
@@ -384,8 +393,8 @@ def summary(rep: Dict) -> Dict:
 
 # --- one game at a glance: the Quick Access header's value line and the Games tab's cards ---
 
-CHIPS = {"verified": "VERIFIED", "ready": "READY", "unverified": "NOT VERIFIED", "wont_start": "WON'T START",
-         "off": "OFF", "none": "NO XESS PATH"}
+CHIPS = {"verified": "VERIFIED", "ready": "READY", "unverified": "NOT VERIFIED", "failed": "FAILED",
+         "wont_start": "WON'T START", "off": "OFF", "none": "NO XESS PATH"}
 
 
 def _short(version: Optional[str], parts: int = 3) -> str:
@@ -478,12 +487,15 @@ def card_state(rep: Dict) -> str:
     state_ = rep["summary"]["state"]
     if state_ == "none":
         return "off"   # XeSS in place of DLSS/FSR is off
-    return {"active": "verified", "ready": "ready"}.get(state_, "unverified")
+    return {"active": "verified", "ready": "ready", "failed": "failed"}.get(state_, "unverified")
 
 
 def card_facts(rep: Dict) -> List[str]:
     s, g = rep["settings"], rep["global"]
     facts = []
+    fallback = (rep.get("last_run") or {}).get("fallback")
+    if fallback and rep["last_run"].get("status") == "fallback" and (rep.get("summary") or {}).get("state") == "failed":
+        facts.append("%s ran, not XeSS" % fallback["label"])
     anticheat = rep["files"]["anticheat"]
     if anticheat:
         facts.append("Scan incomplete" if any(a["name"] == "scan incomplete" for a in anticheat) else "Anti-cheat")

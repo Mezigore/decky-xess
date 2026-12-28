@@ -18,7 +18,7 @@ import re
 import time
 from typing import Dict, List, Optional
 
-from . import gamefiles, steam
+from . import gamefiles, optiscaler, steam
 from .package import Paths
 from .sysutil import atomic_write, mtime
 
@@ -50,7 +50,6 @@ def mangohud_config(text: str) -> str:
     ])
 
 
-_CREATE = "Creating new xess upscaler"
 _INIT = re.compile(r"Render Resolution: (\d+)x(\d+), Display Resolution (\d+)x(\d+)(?:, Quality: (\d+))?")
 _INPUT = re.compile(r"\b(?:active )?input(?: api)?\s*[:=]\s*(DLSS|FSR[23]?)\b", re.I)
 _VERSION = re.compile(r"XeSS Version: v?([\d.]+)")
@@ -76,12 +75,13 @@ class OptiLog:
         self.version = None
         self.feature = None
         self.created = None
+        self.upscalers = optiscaler.Features()
 
     def feed(self, ln, now):
-        if _CREATE in ln:
+        if self.upscalers.feed(ln):
             self.feature = {}
             self.created = now  # first seen, not the timestamp of the last write to this log
-        elif _RELEASE.search(ln) or "Creating new " in ln and " upscaler" in ln:
+        elif _RELEASE.search(ln):
             self.feature = self.created = None
         version = _VERSION.search(ln)
         if version:  # DX11 can log the version only once, before creating any feature.
@@ -159,7 +159,11 @@ def line(appid: int, start: float, conf: Dict[str, str], install_path: Optional[
         if info is None:
             return "waiting for DLSS/FSR"
         source = info["input"] + " -> " if info.get("input") else ""
-        parts = [(source + "XeSS " + info.get("version", "")).strip(), _mode(compatdata, start, now, tail.created)]
+        used = tail.upscalers.result()
+        if used and not used["xess"]:
+            parts = [source + used["label"], "not XeSS"]
+        else:
+            parts = [(source + "XeSS " + info.get("version", "")).strip(), _mode(compatdata, start, now, tail.created)]
         if info.get("render"):
             parts.append("%d\u00d7%d -> %d\u00d7%d" % (info["render"] + info["display"]))
         return " \u00b7 ".join(parts)

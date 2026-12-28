@@ -12,7 +12,7 @@ const { createRequest, sharePending } = require(join(out, "request.js"));
 const { readFields } = require(join(out, "appDetails.js"));
 const { createOperations } = require(join(out, "ops.js"));
 const { createFlows } = require(join(out, "flows.js"));
-const { nextStep, injectionBlock, newerXeSS } = require(join(out, "panel.js"));
+const { nextStep, injectionBlock, newerXeSS, headline } = require(join(out, "panel.js"));
 const { launchNotice, runNotice } = require(join(out, "notices.js"));
 // subject.js reads Steam and the backend through Decky. Stand-ins for the three host modules only.
 const steamHost = { router: { MainRunningApp: null }, store: { MainRunningApp: null }, calls: [], settings: { read_only: false } };
@@ -239,6 +239,19 @@ test("the game determines the menu hint and a previous XMX self-test alone canno
   assert.deepEqual(nextStep({ ...native, summary, xess_needs_dx12: true }, active, null, false), summary);
 });
 
+test("a run on OptiScaler's FSR in place of XeSS heads Quick Access with the failure and the step", () => {
+  const summary = { state: "failed", text: "Switch XeSS in place of DLSS/FSR off and on to reinstall." };
+  const r = { ...playable, settings: { inject: true }, route: "plugin", summary, card: { state: "failed", chip: "FAILED" },
+    last_run: { status: "fallback", fallback: { name: "fsr22", label: "FSR 2.2", reason: "bridge" } } };
+  const step = nextStep(r, active, null, false);
+  assert.deepEqual(step, summary);
+  assert.deepEqual(headline(r, active, step), { title: "FSR 2.2 ran, not XeSS", state: "failed", chip: "FAILED",
+    hint: summary.text });
+  assert.equal(headline(r, active, nextStep(r, active, null, true)).title, "FSR 2.2 ran, not XeSS");
+  assert.match(injectionBlock({ ...playable, injection: { ...playable.injection, other: ["libxess_dx11.dll"] } }, active),
+    /its own libxess_dx11\.dll/);
+});
+
 test("an enforced refusal stays visible even in read-only mode; keep a usable recovery button", () => {
   const summary = { state: "blocked", text: "Won't start: XMX is off. Switch on XMX for every game." };
   const r = { ...playable, summary, launch_block: { action: "restart" } };
@@ -253,11 +266,18 @@ test("Steam notices fit a line, distinguish use from availability and suppress r
   assert.equal(runNotice({ ...r, used: false }).body, "God of War: XMX available");
   assert.equal(runNotice({ ...r, first_after_change: false }), null);
   assert.equal(runNotice({ ...r, expects: false }), null);
-  for (const status of ["xmx", "refused", "unchanged", "not_used", "dlss_hidden", "compile_failed", "no_canary"]) {
-    const notice = runNotice({ ...r, status, name: "A very long game name ".repeat(4) });
-    assert.ok(notice.body.length <= 44, status);
+  const fsr22 = { name: "fsr22", label: "FSR 2.2", reason: "bridge" };
+  for (const status of ["xmx", "refused", "unchanged", "not_used", "dlss_hidden", "compile_failed", "no_canary", "fallback"]) {
+    const notice = runNotice({ ...r, status, name: "A very long game name ".repeat(4), fallback: fsr22 });
+    assert.ok(notice.body.length <= 44 && notice.title.length <= 44, status);
   }
   assert.match(runNotice({ ...r, status: "not_used" }).body, /DLSS or FSR/);
+  // OptiScaler's FSR 2.2 in place of XeSS: a failure, shown on every run
+  const fallback = runNotice({ ...r, status: "fallback", used: false, first_after_change: false, fallback: fsr22 });
+  assert.deepEqual(fallback, { title: "FSR 2.2 ran, not XeSS", body: "Switch XeSS in place of DLSS/FSR off and on.",
+    critical: true, duration: 10000 });
+  assert.equal(runNotice({ ...r, status: "fallback", fallback: { ...fsr22, reason: "init" } }).body,
+    "XeSS didn't start. See the XeSS panel.");
   const check = { expects: true, problems: ["XMX is off.", "Secondary reason."] };
   assert.equal(launchNotice(check).title, "XMX unavailable");
   assert.equal(launchNotice({ ...check, refused: true }).body, "XMX is off.");

@@ -66,6 +66,26 @@ def test_line_optiscaler(tmp_path):
     assert read(15) == "waiting for DLSS/FSR"
 
 
+def test_line_names_an_upscaler_other_than_xess(tmp_path):
+    from test_optiscaler import ALONE_IN_THE_DARK, NO_FEATURE, XESS_DX11
+    gdir = tmp_path / "game"
+    gdir.mkdir()
+    conf = {"INJECT": "1", "INJECT_DIR": str(gdir)}
+    start = time.time() - 30
+    log = gdir / "OptiScaler.log"
+
+    def read(text):
+        log.write_text(text)
+        return overlay.line(1, start, conf, str(gdir), None, str(tmp_path), DLSS, now=start + 1)
+    assert read(NO_FEATURE) == "waiting for DLSS/FSR"
+    assert read(ALONE_IN_THE_DARK) == "FSR 2.2 · not XeSS · 1279×800 -> 1920×1200"
+    assert read(ALONE_IN_THE_DARK + "[I] Active Input: DLSS\n") == \
+        "DLSS -> FSR 2.2 · not XeSS · 1279×800 -> 1920×1200"
+    assert read(XESS_DX11) == "XeSS · checking · 1279×800 -> 1920×1200"
+    text = overlay.mangohud_config(read(ALONE_IN_THE_DARK))
+    assert "custom_text=FSR 2.2 · not XeSS" in text and text.encode("latin-1")
+
+
 def test_overlay_fits_atlas_even_with_input_version_and_resolutions():
     conf = overlay.mangohud_config("DLSS -> XeSS 2.0.2.68 · checking · 1280×800 -> 1920×1200")
     props = dict(line.split("=", 1) for line in conf.splitlines() if "=" in line)

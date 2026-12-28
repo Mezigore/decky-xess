@@ -95,7 +95,8 @@ def tools(tree, tmp_path):
 
 def plague(tree):
     d = os.path.join(tree.common, "APlagueTaleRequiem")
-    write_pe(os.path.join(d, "x64", "APlagueTaleRequiem_x64.exe"), "1.0.0.0", extra=b"\0" * 50000)
+    # DirectX 12 only, like the game
+    write_pe(os.path.join(d, "x64", "APlagueTaleRequiem_x64.exe"), "1.0.0.0", extra=b"D3D12CreateDevice\0" + b"\0" * 50000)
     write_pe(os.path.join(d, "x64", "CrashReporter.exe"), "1.0.0.0", extra=b"\0" * 90000)
     write_pe(os.path.join(d, "Launcher.exe"), "1.0.0.0")
     return d
@@ -276,6 +277,109 @@ def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
     assert sorted(os.listdir(gdir)) == before
     spoof = optiscaler.ini_for(INI, False, spoof=True)
     assert optiscaler.ini_value(spoof, "Spoofing", "Dxgi") == "true"
+
+
+# OptiScaler's log of Alone in the Dark (2024, Unreal Engine 4.27) on the Atlas, 2026-12-28: injected for DX12 only,
+# the game ran DirectX 11 and OptiScaler created its default DX11 upscaler, FSR 2.2
+ALONE_IN_THE_DARK = r"""[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess
+[17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\...\Binaries\Win64\libxess.dll
+[17:21:38.477507] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[17:21:40.456856] [I] DxgiFactoryHooks::CreateSwapChainForHwnd Failed to get ID3D12CommandQueue from pDevice, creating Dx11 swapchain!
+[17:21:42.640010] [I] NVSDK_NGX_D3D11_Init_Ext SDK: 15
+[17:22:01.054940] [I] NVSDK_NGX_D3D11_CreateFeature HandleId: 1000000
+[17:22:01.054948] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr22 feature
+[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2
+"""
+# the same game with the bridge: XeSS in DirectX 11
+XESS_DX11 = """[I] Upscalers.Dx11Upscaler: xess
+[I] XeSSProxy::InitXeSSDx11 LoadResult: true
+[I] NVSDK_NGX_D3D11_CreateFeature Creating new xess feature
+[I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2
+"""
+NO_FEATURE = "\n".join(ALONE_IN_THE_DARK.splitlines()[:5]) + "\n"
+UE4 = b"MZ D3D11CreateDevice\0D3D12CreateDevice\0"
+
+
+def test_plan_for_both_apis(tmp_path):
+    def plan(name, data):
+        (tmp_path / name).write_bytes(data)
+        return optiscaler.plan_for(str(tmp_path / name))
+    # Unreal Engine 4: both names in the executable, DirectX 11 by default
+    p = plan("AloneInTheDark-Win64-Shipping.exe", UE4)
+    assert p["api"] == "dx11+dx12" and p["api_text"] == "DX11 + DX12" and p["dx11"] and not p["profile"]
+    p = plan("Unknown.exe", b"MZ nothing to tell")
+    assert p["api"] == "dx11+dx12" and p["dx11"]
+    p = plan("Dx12Only.exe", b"MZ D3D12CreateDevice\0")
+    assert p["api"] == "dx12" and p["api_text"] == "DX12" and not p["dx11"]
+    p = plan("Dx11Only.exe", b"MZ D3D11CreateDevice\0")
+    assert p["api"] == "dx11" and p["api_text"] == "DX11" and p["dx11"]
+    # profiles stay authoritative
+    assert plan("GoW.exe", UE4)["api"] == "dx11"
+    p = plan("HorizonZeroDawn.exe", UE4)
+    assert p["api"] == "dx12" and not p["dx11"]
+
+
+def test_inject_both_apis(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    bridge = tmp_path / "libxess_dx11.dll"
+    bridge.write_bytes(b"MZ bridge")
+    d = plague(tree)
+    gdir = os.path.join(d, "x64")
+    m = installer.Manifest(paths.manifest)
+    exe = os.path.join(gdir, "AloneInTheDark-Win64-Shipping.exe")
+    with open(exe, "wb") as f:
+        f.write(UE4)
+    plan = optiscaler.plan_for(exe)
+    res = optiscaler.inject(paths, 1310410, d, "x64", [], False, m, plan, str(bridge))
+    ini = open(os.path.join(gdir, "OptiScaler.ini")).read()
+    assert optiscaler.ini_value(ini, "Upscalers", "Dx11Upscaler") == "xess"
+    assert optiscaler.ini_value(ini, "Upscalers", "Dx12Upscaler") == "xess"
+    for f in ("dxgi.dll", "OptiScaler.ini", "libxess.dll"):
+        assert os.path.isfile(os.path.join(gdir, f))
+    assert open(os.path.join(gdir, "libxess_dx11.dll"), "rb").read() == b"MZ bridge"
+    assert "libxess_dx11.dll (xess-xmx-linux's D3D11 bridge)" in res["files"]
+    # the bridge is the plugin's own: reapplying is no conflict
+    optiscaler.inject(paths, 1310410, d, "x64", [], False, m, plan, str(bridge))
+    optiscaler.uninject(m, 1310410)
+    assert not os.path.exists(os.path.join(gdir, "libxess_dx11.dll"))
+
+
+def test_refuses_a_foreign_bridge(tree, tmp_path):
+    paths = tools(tree, tmp_path)
+    bridge = tmp_path / "libxess_dx11.dll"
+    bridge.write_bytes(b"MZ bridge")
+    d = plague(tree)
+    theirs = os.path.join(d, "x64", "libxess_dx11.dll")
+    with open(theirs, "wb") as f:
+        f.write(b"the game's own")
+    m = installer.Manifest(paths.manifest)
+    assert optiscaler.foreign(os.path.join(d, "x64"), [], bridge=True) == ["libxess_dx11.dll"]
+    with pytest.raises(installer.SetupError, match="its own libxess_dx11.dll"):
+        optiscaler.inject(paths, 1310410, d, "x64", [], False, m, {"dx11": True}, str(bridge))
+    assert m.actions == [] and open(theirs, "rb").read() == b"the game's own"
+    # DirectX 12 alone leaves it alone
+    assert optiscaler.foreign(os.path.join(d, "x64"), []) == []
+    optiscaler.inject(paths, 1310410, d, "x64", [], False, m, {"dx11": False})
+    assert open(theirs, "rb").read() == b"the game's own"
+
+
+def test_created_upscaler_names_a_fallback():
+    c = optiscaler.created_upscaler(ALONE_IN_THE_DARK)
+    assert c == {"name": "fsr22", "label": "FSR 2.2", "xess": False, "api": "dx11", "reason": "bridge"}
+    assert optiscaler.fallback_text(c) == "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)"
+    assert optiscaler.created_upscaler(XESS_DX11)["xess"]
+    assert optiscaler.created_upscaler(NO_FEATURE) is None
+    # XeSS asked for, its library not loaded: GetFeature puts FSR 2.2 in place without logging it
+    silent = XESS_DX11.replace("LoadResult: true", "LoadResult: false")
+    assert optiscaler.created_upscaler(silent)["name"] == "fsr22"
+    dx12 = ("[I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n"
+            "[E] FeatureProvider_Dx12::ChangeFeature init failed with xess feature\n"
+            "[I] FeatureProvider_Dx12::ChangeFeature Creating new fsr21 upscaler\n"
+            "[I] creating new DLSSD feature\n")
+    c = optiscaler.created_upscaler(dx12)
+    assert (c["name"], c["api"], c["reason"]) == ("fsr21", "dx12", "init")
+    assert optiscaler.fallback_text(c) == "OptiScaler used FSR 2.1, not XeSS (XeSS did not start)"
+    assert optiscaler.fallback_text(dict(c, reason=None)) == "OptiScaler used FSR 2.1, not XeSS"
 
 
 def test_proton_dxvk_that_hides_intel(tmp_path):

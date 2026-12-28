@@ -16,6 +16,11 @@ export function runNotice(r: RunResult) {
     return { title: r.used ? "XeSS on XMX ✓" : "XeSS (XMX)",
       body: r.name && named.length <= 44 ? named : r.used ? "XeSS ran on XMX." : "XMX was available to XeSS." };
   }
+  if (r.status === "fallback") {
+    const f = r.fallback;
+    return { title: f ? `${f.label} ran, not XeSS` : "XeSS not used", critical: true, duration: 10000,
+      body: f?.reason === "bridge" ? "Switch XeSS in place of DLSS/FSR off and on." : "XeSS didn't start. See the XeSS panel." };
+  }
   if (r.status === "not_used") return { title: "XeSS not used", body: "Pick DLSS or FSR in the game's menu." };
   if (r.status === "dlss_hidden") return { title: "DLSS may be hidden", body: "Try GPU spoofing in Advanced." };
   const [title, body] = r.status === "compile_failed" ? ["XeSS without XMX", "XeSS used the slower fallback."]

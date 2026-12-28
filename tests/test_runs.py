@@ -37,7 +37,7 @@ def test_lifetime_answers_without_a_panel_report(ctx, appid, expects, problems, 
         m.setattr(gamefiles, "native_xess", unexpected)
         result = runs.run_result(ctx, appid, 1001)
     assert result == dict(expected, appid=appid, name=game["name"], install_path=game["install_path"], expects=expects,
-                          used=False, optiscaler=optiscaler.log_summary(None), first_after_change=True,
+                          used=False, fallback=None, optiscaler=optiscaler.log_summary(None), first_after_change=True,
                           time=result["time"], settings_updated=None)
     assert report.game_report(ctx, appid, "")["last_run"] == result
     assert journal == []

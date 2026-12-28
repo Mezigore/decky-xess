@@ -27,8 +27,8 @@ function Upscaler({ r, game, setExe, patcher, setPatcher, spoof, setSpoof, disab
   return <Card title="Upscaler">
     {inj?.candidates.length ? <>
       <Choices label="Game executable"
-        description={plan ? [plan.api.toUpperCase(), plan.profile && "Game profile", plan.fakenvapi && "fakenvapi",
-          plan.api === "dx11" && "D3D11 bridge"].filter(Boolean).join(" · ") : "Choose the game executable again."}
+        description={plan ? [plan.api_text ?? plan.api.toUpperCase(), plan.profile && "Game profile", plan.fakenvapi && "fakenvapi",
+          plan.dx11 && "D3D11 bridge"].filter(Boolean).join(" · ") : "Choose the game executable again."}
         options={inj.candidates.map((c) => c.dir && c.dir !== "." ? `${c.dir}/${c.exe}` : c.exe)}
         value={inj.candidates.findIndex((c) => c.dir === selected?.dir && c.exe === selected.exe)}
         disabled={locked} select={(i) => {

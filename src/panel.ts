@@ -27,6 +27,7 @@ function gameBlock(r: Report) {
   if (!r.has_dlss_fsr) return r.has_xess ? "The game has its own XeSS." : "No DLSS or FSR upscaler found.";
   if (!r.injection?.candidates.length) return "Game executable not found.";
   if (!r.injection.selected) return "Choose the executable in Game settings.";
+  if (r.injection.other.some((n) => n.toLowerCase() === "libxess_dx11.dll")) return "The game has its own libxess_dx11.dll.";
   if (r.injection.other.length) return "Another tool is in the game folder.";
   if (r.route === "manual" || r.options_problems?.length) return "Check launch options in Diagnostics.";
   return undefined;
@@ -99,9 +100,15 @@ export function playerResult(text: string) {
 type Headline = Pick<GameCard, "state" | "chip"> & { title: string; hint?: string };
 
 const titles: Record<CardState, string> = {
-  verified: "XeSS on XMX", ready: "Ready for XeSS on XMX", unverified: "Not verified yet",
+  verified: "XeSS on XMX", ready: "Ready for XeSS on XMX", unverified: "Not verified yet", failed: "Last run failed",
   wont_start: "Check game setup", off: "XMX is off", none: "No XeSS for this game",
 };
+
+/** "FSR 2.2 ran, not XeSS" after a run in which OptiScaler upscaled with something else */
+export function fallbackTitle(r: Report | null) {
+  const f = r?.last_run?.status === "fallback" ? r.last_run.fallback : null;
+  return f ? `${f.label} ran, not XeSS` : undefined;
+}
 
 /** Verified refers to the XMX self-test. Diagnostics distinguishes availability from actual use. */
 export function headline(r: Report | null, g: GlobalState | null, step: Step): Headline {
@@ -115,7 +122,7 @@ export function headline(r: Report | null, g: GlobalState | null, step: Step): H
     const hint = step.action === "pending" ? "Retry launch options." : tip.replace(/Advanced( → Details)?/, "Diagnostics");
     return heading(hint, cause);
   }
-  if (!g || step.reading || step.state === "failed") return heading(step.text);
+  if (!g || step.reading || step.state === "failed") return heading(step.text, state === "failed" ? fallbackTitle(r) : undefined);
   if (g.config.enabled && g.check?.ok === false) return heading("See Diagnostics.", "XMX could not start");
   if (r?.pending_options) return heading("Check launch options in Game settings.");
   if (g.restart_needed) return heading(step.action ? undefined : step.text, "Restart needed");
@@ -126,5 +133,6 @@ export function headline(r: Report | null, g: GlobalState | null, step: Step): H
   if (state === "ready" || state === "unverified") {
     return heading(step.text.replace(/^(Ready\. |Not verified yet: |XMX not verified yet\. )/i, "").replace(/^start /, "Start "));
   }
+  if (state === "failed") return heading(step.text, fallbackTitle(r));
   return heading();
 }

@@ -42,6 +42,7 @@ OPTIPATCHER_GAMES = {1182900: "A Plague Tale: Requiem"}
 PROXY_NAMES = ("dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "d3d12.dll", "wininet.dll", "winhttp.dll",
                "optiscaler.asi")
 OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll", "fakenvapi.dll")
+BRIDGE = "libxess_dx11.dll"
 
 INI_SETTINGS = [
     ("Upscalers", "Dx12Upscaler", "xess"),
@@ -259,42 +260,59 @@ def scan_exe(path: str, limit: int = 512 << 20) -> Dict[str, bool]:
     return found
 
 
+API_TEXT = {"dx11": "DX11", "dx12": "DX12", "dx11+dx12": "DX11 + DX12"}
+
+
 def plan_for(exe: str, appid: Optional[int] = None, spoof: Optional[bool] = None) -> Dict:
-    """What injection a game gets: its profile, else what its executable shows."""
+    """What injection a game gets: its profile, else what its executable shows. An executable that names both
+    APIs, or neither, gets both: Unreal Engine 4 executables hold D3D11CreateDevice and D3D12CreateDevice and run
+    DirectX 11 by default (Alone in the Dark, 2026-12-28), and DirectX 11 without Dx11Upscaler=xess and the bridge
+    is OptiScaler's FSR 2.2."""
     name = os.path.basename(exe).lower()
     found = scan_exe(exe) if os.path.isfile(exe) else {k: False for k in _NEEDLES}
     prof = PROFILES.get(name, {})
+    d3d11 = found["d3d11"] or found["ngx_d3d11"]
+    d3d12 = found["d3d12"] or found["ngx_d3d12"]
     if prof.get("api"):
         api = prof["api"]
-    elif found["ngx_d3d11"] and not found["ngx_d3d12"]:
-        api = "dx11"
-    elif found["ngx_d3d12"] or found["d3d12"]:
-        api = "dx12"
+    elif d3d11 == d3d12:
+        api = "dx11+dx12"
     else:
-        api = "dx11" if found["d3d11"] else "dx12"
+        api = "dx11" if d3d11 else "dx12"
     plan = {
-        "exe": name, "api": api, "found": found, "profile": bool(prof), "note": prof.get("note"),
+        "exe": name, "api": api, "api_text": API_TEXT[api], "found": found, "profile": bool(prof),
+        "note": prof.get("note"),
         "fakenvapi": prof.get("fakenvapi", found["nvapi"] and not found["streamline"]),
         "spoof": bool(prof.get("spoof", False) if spoof is None else spoof),
         "optipatcher": appid in OPTIPATCHER_GAMES if appid is not None else False,
         "ini": [list(x) for x in prof.get("ini", [])],
     }
-    plan["dx11"] = api == "dx11"
+    # DirectX 11 needs Dx11Upscaler=xess and the bridge; Dx12Upscaler=xess is always set
+    plan["dx11"] = api in ("dx11", "dx11+dx12")
     return plan
 
 
-def foreign(game_dir: str, ours: List[str]) -> List[str]:
-    """Files of another proxy-DLL tool (or another OptiScaler) in the game folder."""
+def foreign(game_dir: str, ours: List[str], bridge: bool = False) -> List[str]:
+    """Files of another proxy-DLL tool (or another OptiScaler) in the game folder; with bridge, also a
+    libxess_dx11.dll the plugin did not put there (the bridge would replace it)."""
     found = []
     try:
         names = os.listdir(game_dir)
     except OSError:
         return found
+    watch = PROXY_NAMES + OTHER_MARKERS + ((BRIDGE.lower(),) if bridge else ())
     for n in names:
         p = os.path.join(game_dir, n)
-        if n.lower() in PROXY_NAMES + OTHER_MARKERS and p not in ours:
+        if n.lower() in watch and p not in ours:
             found.append(n)
     return sorted(found)
+
+
+def conflict_text(other: List[str]) -> str:
+    if any(n.lower() == BRIDGE.lower() for n in other):
+        return ("the game folder has its own %s: XeSS on DirectX 11 needs that name for xess-xmx-linux's bridge; "
+                "nothing changed" % BRIDGE)
+    return "the game folder has %s already (another OptiScaler or proxy DLL tool); nothing changed" % ", ".join(other)
 
 
 @contextmanager
@@ -372,10 +390,9 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     if plan.get("dx11") and not (bridge and os.path.isfile(bridge)):
         raise installer.SetupError("a DirectX 11 game needs xess-xmx-linux's D3D11 bridge: set up xess-xmx-linux")
     ours = [a["path"] for a in m.scoped(sc)]
-    other = foreign(d, ours)
+    other = foreign(d, ours, bool(plan.get("dx11")))
     if other:
-        raise installer.SetupError("the game folder has %s already (another OptiScaler or proxy DLL tool); "
-                                   "nothing changed" % ", ".join(other))
+        raise installer.SetupError(conflict_text(other))
     src = tools["optiscaler"]
     done = []
     installer.put_file(os.path.join(src, "OptiScaler.dll"), os.path.join(d, "dxgi.dll"), sc, m)
@@ -407,8 +424,8 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     else:
         done.append("the game's libxess.dll %s kept" % (theirs or "(unknown version)"))
     if plan.get("dx11"):
-        installer.put_file(bridge, os.path.join(d, "libxess_dx11.dll"), sc, m)
-        done.append("libxess_dx11.dll (xess-xmx-linux's D3D11 bridge)")
+        installer.put_file(bridge, os.path.join(d, BRIDGE), sc, m)
+        done.append("%s (xess-xmx-linux's D3D11 bridge)" % BRIDGE)
     if plan.get("fakenvapi"):
         installer.put_file(os.path.join(src, "fakenvapi.dll"), os.path.join(d, "fakenvapi.dll"), sc, m)
         fini = os.path.join(d, "fakenvapi.ini")
@@ -436,8 +453,80 @@ def injected_dir(m: installer.Manifest, appid: int) -> Optional[str]:
     return None
 
 
+# OptiScaler 0.9.5's names for its upscalers (Dx11Upscaler, Dx12Upscaler; *_12 run through D3D11on12)
+UPSCALERS = {"xess": "XeSS", "xess_12": "XeSS", "fsr21": "FSR 2.1", "fsr21_12": "FSR 2.1", "fsr22": "FSR 2.2",
+             "fsr22_12": "FSR 2.2", "fsr31": "FSR 3.1", "fsr31_12": "FSR 3.1", "dlss": "DLSS"}
+FALLBACK_REASONS = {"bridge": "DirectX 11 without the bridge", "bridge_failed": "the DirectX 11 bridge did not load",
+                    "libxess": "libxess.dll did not load", "init": "XeSS did not start"}
+
+# NVSDK_NGX_D3D11_CreateFeature logs "Creating new <name> feature", NVSDK_NGX_D3D12_CreateFeature "Creating new <name>
+# upscaler", a backend change (FeatureProvider_Dx1x::ChangeFeature, also after a failed init) "Creating new <name>
+# upscaler"; DLSSD is ray reconstruction, not an upscaler
+_CREATED = re.compile(r"Creating new (\w+) (?:feature|upscaler)\b", re.I)
+_LOADED = re.compile(r"InitXeSS(Dx11)? LoadResult: (true|false)", re.I)
+_INIT_FAILED = re.compile(r"init failed with (\w+) feature", re.I)
+
+
+class Features:
+    """OptiScaler's log, line by line: the super-resolution upscaler it created last and, when that is not XeSS,
+    why. FeatureProvider_Dx11/Dx12::GetFeature put FSR (2.2 in DX11, 2.1 in DX12) in place of an XeSS whose library
+    did not load without logging it; only XeSSProxy's LoadResult line shows it."""
+
+    def __init__(self):
+        self.created: Optional[Dict] = None
+        self.loaded: Dict[str, bool] = {}
+        self.failed = set()
+
+    def feed(self, ln: str) -> bool:
+        """True when the line creates an upscaler."""
+        m = _CREATED.search(ln)
+        if m and m[1].lower() != "dlssd":
+            api = "dx11" if re.search(r"D3D11|Dx11", ln) else "dx12" if re.search(r"D3D12|Dx12", ln) else None
+            self.created = {"name": m[1].lower(), "api": api}
+            return True
+        m = _LOADED.search(ln)
+        if m:
+            self.loaded["dx11" if m[1] else "dx12"] = m[2].lower() == "true"
+        m = _INIT_FAILED.search(ln)
+        if m:
+            self.failed.add(m[1].lower())
+        return False
+
+    def result(self) -> Optional[Dict]:
+        if not self.created:
+            return None
+        name, api = self.created["name"], self.created["api"]
+        not_loaded = api and self.loaded.get(api) is False
+        reason = None
+        if name == "xess" and not_loaded:
+            name, reason = ("fsr22", "bridge") if api == "dx11" else ("fsr21", "libxess")
+        elif not name.startswith("xess"):
+            reason = ("bridge" if api == "dx11" else "libxess") if not_loaded else \
+                "init" if any(n.startswith("xess") for n in self.failed) else None
+        return {"name": name, "label": UPSCALERS.get(name, name.upper()), "xess": name.startswith("xess"),
+                "api": api, "reason": reason}
+
+
+def created_upscaler(text: str, game_dir: Optional[str] = None) -> Optional[Dict]:
+    """The upscaler OptiScaler created last in a log; with game_dir, "bridge" becomes "bridge_failed" when the
+    bridge is in the folder."""
+    features = Features()
+    for ln in text.splitlines():
+        features.feed(ln)
+    out = features.result()
+    if out and out["reason"] == "bridge" and game_dir and os.path.isfile(os.path.join(game_dir, BRIDGE)):
+        out["reason"] = "bridge_failed"
+    return out
+
+
+def fallback_text(created: Dict) -> str:
+    reason = FALLBACK_REASONS.get(created.get("reason") or "")
+    return "OptiScaler used %s, not XeSS%s" % (created["label"], " (%s)" % reason if reason else "")
+
+
 def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
-    """What OptiScaler's log says about the upscaler: its lines naming XeSS, the upscaler, errors."""
+    """What OptiScaler's log says about the upscaler: its lines naming XeSS, the upscaler, errors; the upscaler
+    it created (created: Features.result(), upscaler: that it is XeSS)."""
     if not game_dir:
         return {"log": None, "lines": [], "xess": False}
     p = os.path.join(game_dir, "OptiScaler.log")
@@ -450,8 +539,9 @@ def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
             text = f.read().decode("utf-8", "replace")
     except OSError:
         return {"log": p, "lines": [], "xess": False}
-    pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|error|spoof|optipatcher|"
-                                                                r"render resolution", ln, re.I)]
+    pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|creating new|error|spoof|"
+                                                                r"optipatcher|render resolution", ln, re.I)]
+    created = created_upscaler(text, game_dir)
     return {"log": p, "lines": pick[-limit:], "xess": any(re.search(r"xess", ln, re.I) for ln in pick),
-            "upscaler": any("Creating new xess upscaler" in ln for ln in pick),
+            "created": created, "upscaler": bool(created and created["xess"]),
             "ngx_init": bool(re.search(r"NVSDK_NGX_(D3D1[12]|VULKAN)_Init", text)), "mtime": os.path.getmtime(p)}

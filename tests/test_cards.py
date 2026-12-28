@@ -94,7 +94,8 @@ def test_card_states_and_chips():
     assert "DX12 only" in report.card(made_up([dll("libxess.dll", "1.3.1.0")], xess_needs_dx12=True))["facts"]
     assert state_of(made_up([DLSS], settings={"inject": True})) == "ready"
     assert state_of(made_up([dll("libxess.dll", "1.3.1.0")], summary="unverified")) == "unverified"
-    assert state_of(made_up([DLSS], settings={"inject": True}, summary="failed")) == "unverified"
+    # a failed run (XeSS on DP4a, OptiScaler's FSR in place of XeSS) shows as failed, not as unverified
+    assert state_of(made_up([DLSS], settings={"inject": True}, summary="failed")) == "failed"
     assert state_of(made_up([DLSS], summary="none")) == "off"   # replacement off
     assert state_of(made_up([dll("libxess.dll", "1.3.1.0")], g=GLOBAL_OFF, summary="blocked")) == "off"
     assert state_of(made_up([dll("libxess.dll", "1.3.1.0")], g=GLOBAL_OFF, settings={"xmx": True})) == "ready"

@@ -40,6 +40,21 @@
     "path": "DLSS/FSR \u2192 XeSS 2.0.2",
     "state": "ready"
    },
+   "1310410": {
+    "appid": 1310410,
+    "chip": "FAILED",
+    "facts": [
+     "FSR 2.2 ran, not XeSS"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "DLSS \u2192 XeSS 2.0.2",
+    "state": "failed"
+   },
    "1593500": {
     "appid": 1593500,
     "chip": "VERIFIED",
@@ -208,6 +223,19 @@
     "path": "DLSS/FSR available",
     "state": "off"
    },
+   "1310410": {
+    "appid": 1310410,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "DLSS available",
+    "state": "off"
+   },
    "1593500": {
     "appid": 1593500,
     "chip": "OFF",
@@ -371,6 +399,19 @@
     },
     "path": "DLSS/FSR \u2192 XeSS 2.0.2",
     "state": "wont_start"
+   },
+   "1310410": {
+    "appid": 1310410,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "DLSS available",
+    "state": "off"
    },
    "1593500": {
     "appid": 1593500,
@@ -536,6 +577,19 @@
     "path": "DLSS/FSR \u2192 XeSS 2.0.2",
     "state": "wont_start"
    },
+   "1310410": {
+    "appid": 1310410,
+    "chip": "OFF",
+    "facts": [],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "DLSS available",
+    "state": "off"
+   },
    "1593500": {
     "appid": 1593500,
     "chip": "OFF",
@@ -666,6 +720,12 @@
    "appid": 1182900,
    "has_prefix": true,
    "name": "A Plague Tale: Requiem",
+   "proton": "Proton - Experimental"
+  },
+  {
+   "appid": 1310410,
+   "has_prefix": true,
+   "name": "Alone in the Dark",
    "proton": "Proton - Experimental"
   },
   {
@@ -933,6 +993,25 @@
     }
    },
    {
+    "appid": 1310410,
+    "card": null,
+    "compat_record": false,
+    "last": {
+     "status": "fallback",
+     "time": 1798033800.0
+    },
+    "last_played": false,
+    "library": "internal",
+    "name": "Alone in the Dark",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 1091500,
     "card": null,
     "compat_record": false,
@@ -1139,6 +1218,22 @@
     }
    },
    {
+    "appid": 1310410,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Alone in the Dark",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 1086940,
     "card": null,
     "compat_record": false,
@@ -1328,6 +1423,22 @@
      "fg": 0,
      "fsr_xess": false,
      "inject": true,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
+    "appid": 1310410,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Alone in the Dark",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
      "overlay": false,
      "xmx": false
     }
@@ -1527,6 +1638,22 @@
     }
    },
    {
+    "appid": 1310410,
+    "card": null,
+    "compat_record": false,
+    "last": null,
+    "last_played": false,
+    "library": "internal",
+    "name": "Alone in the Dark",
+    "plugin": {
+     "fg": 0,
+     "fsr_xess": false,
+     "inject": false,
+     "overlay": false,
+     "xmx": false
+    }
+   },
+   {
     "appid": 1086940,
     "card": null,
     "compat_record": false,
@@ -1705,6 +1832,298 @@
   ]
  },
  "reports": {
+  "alone-fallback": {
+   "appid": 1310410,
+   "card": {
+    "appid": 1310410,
+    "chip": "FAILED",
+    "facts": [
+     "FSR 2.2 ran, not XeSS"
+    ],
+    "inputs": {
+     "dlss": true,
+     "fg": null,
+     "fsr": false,
+     "xess": null
+    },
+    "path": "DLSS \u2192 XeSS 2.0.2",
+    "state": "failed"
+   },
+   "compat": null,
+   "compat_tool": "proton_experimental",
+   "compatdata": "/home/deck/.local/share/Steam/steamapps/compatdata/1310410",
+   "dlss_evidence": true,
+   "driver": {
+    "icd": {
+     "arch": "64",
+     "exists": true,
+     "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+     "kind": "intel",
+     "library": "/usr/lib64/libvulkan_intel.so",
+     "library_exists": true
+    },
+    "icd_info": [
+     {
+      "arch": "64",
+      "exists": true,
+      "json": "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+      "kind": "intel",
+      "library": "/usr/lib64/libvulkan_intel.so",
+      "library_exists": true
+     }
+    ],
+    "icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "intel_icds": [
+     "/usr/share/vulkan/icd.d/intel_icd.x86_64.json"
+    ],
+    "mesa": {
+     "devel": false,
+     "git": null,
+     "series": "26.3",
+     "version": "26.3.2"
+    },
+    "session_layer": true,
+    "session_source": "Steam's environment",
+    "source": "system"
+   },
+   "fg": {
+    "route": null,
+    "text": "No frame generation XeSS-FG can take over (no XeSS-FG, no FSR 3.1 frame generation)"
+   },
+   "files": {
+    "anticheat": [],
+    "dlls": [
+     {
+      "family": "dlss",
+      "name": "nvngx_dlss.dll",
+      "path": "AloneInTheDark/Binaries/Win64/nvngx_dlss.dll",
+      "product_version": "3.7.10.0",
+      "version": "3.7.10.0",
+      "what": "DLSS super resolution"
+     }
+    ],
+    "optiscaler": [
+     "AloneInTheDark/Binaries/Win64/OptiScaler.ini"
+    ]
+   },
+   "found": true,
+   "global": {
+    "active": true,
+    "check": {
+     "ok": true,
+     "reason": "XMX check passed: the layer answered XeSS's self-test",
+     "time": 1798023000.0
+    },
+    "config": {
+     "driver": {
+      "icd": null,
+      "kind": "system"
+     },
+     "enabled": true,
+     "pkg": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+     "xess_latest": true
+    },
+    "installed": true,
+    "restart_needed": false
+   },
+   "gpu": {
+    "card": "card1",
+    "device": "0x64a0",
+    "generation": "xe2"
+   },
+   "has_dlss_fsr": true,
+   "has_fsr": false,
+   "has_xess": false,
+   "home": "/home/deck",
+   "injection": {
+    "bridge": false,
+    "candidates": [
+     {
+      "dir": "AloneInTheDark/Binaries/Win64",
+      "exe": "AloneInTheDark-Win64-Shipping.exe",
+      "shipping": true,
+      "size": 39,
+      "stamp": "39:1797943800000000000"
+     }
+    ],
+    "dir": null,
+    "log": {
+     "lines": [],
+     "log": null,
+     "xess": false
+    },
+    "optipatcher_listed": false,
+    "other": [
+     "OptiScaler.ini",
+     "OptiScaler.log",
+     "dxgi.dll"
+    ],
+    "plan": {
+     "api": "dx11+dx12",
+     "api_text": "DX11 + DX12",
+     "dx11": true,
+     "exe": "aloneinthedark-win64-shipping.exe",
+     "fakenvapi": false,
+     "ini": [],
+     "note": null,
+     "optipatcher": false,
+     "profile": false,
+     "spoof": false
+    },
+    "selected": {
+     "dir": "AloneInTheDark/Binaries/Win64",
+     "exe": "AloneInTheDark-Win64-Shipping.exe",
+     "shipping": true,
+     "size": 39,
+     "stamp": "39:1797943800000000000"
+    },
+    "tools": {
+     "libxess": "2.0.2.68",
+     "optipatcher": "/home/deck/.local/share/decky-xess/tools/OptiPatcher-v0.42/OptiPatcher.asi",
+     "optipatcher_version": "v0.42",
+     "optiscaler": "/home/deck/.local/share/decky-xess/tools/OptiScaler-0.9.5",
+     "optiscaler_version": "0.9.5"
+    }
+   },
+   "install_path": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark",
+   "last_run": {
+    "appid": 1310410,
+    "canary": 1798030240.0,
+    "canary_text": "2026-12-23 12:50:40",
+    "compile_failed": [],
+    "expects": true,
+    "fallback": {
+     "label": "FSR 2.2",
+     "name": "fsr22",
+     "reason": "bridge"
+    },
+    "first_after_change": true,
+    "hook_last": null,
+    "hook_log": null,
+    "hook_log_text": null,
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark",
+    "journal": [],
+    "name": "Alone in the Dark",
+    "optiscaler": {
+     "created": {
+      "api": "dx11",
+      "label": "FSR 2.2",
+      "name": "fsr22",
+      "reason": "bridge",
+      "xess": false
+     },
+     "lines": [
+      "[17:21:38.326905] [I] Upscalers.Dx12Upscaler: xess",
+      "[17:21:38.475848] [I] XeSSProxy::InitXeSS Loaded from G:\\...\\Binaries\\Win64\\libxess.dll",
+      "[17:21:38.477507] [I] XeSSProxy::InitXeSSDx11 LoadResult: false",
+      "[17:22:01.054948] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr22 feature",
+      "[17:22:01.055029] [I] IFeature::SetInitParameters Render Resolution: 1279x800, Display Resolution 1920x1200, Quality: 2"
+     ],
+     "log": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64/OptiScaler.log",
+     "mtime": 1798030230.0,
+     "ngx_init": true,
+     "upscaler": false,
+     "xess": true
+    },
+    "result": "layer",
+    "settings_updated": 1798029600.0,
+    "start": 1798030200.0,
+    "start_text": "2026-12-23 12:50:00",
+    "status": "fallback",
+    "text": "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)",
+    "time": 1798033800.0,
+    "used": false
+   },
+   "launch_block": null,
+   "launch_options": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+   "manual_script": null,
+   "name": "Alone in the Dark",
+   "options_problems": [],
+   "package": {
+    "compiler": true,
+    "dir": "/home/deck/.local/share/decky-xess/pkg/xess-xmx-linux-20261219",
+    "managed": true,
+    "missing": [],
+    "pinned": "20261219",
+    "present": true,
+    "ready": true,
+    "source": null,
+    "version": "20261219",
+    "xess_sdk": "v3.0.2"
+   },
+   "pending_options": null,
+   "prefix_files": {
+    "controllib": "none",
+    "dir": "/home/deck/.local/share/Steam/steamapps/compatdata/1310410",
+    "faux_dirs": [
+     "/home/deck/.local/share/Steam/steamapps/compatdata/1310410/pfx/drive_c/windows/system32/DriverStore/FileRepository/igd_faux.inf_1"
+    ],
+    "ready": true,
+    "shim": true
+   },
+   "proton": {
+    "configured": "proton_experimental",
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "name": "Proton - Experimental",
+    "selected": {
+     "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+     "name": "Proton - Experimental",
+     "tool": "proton_experimental"
+    },
+    "version": "11.0-100"
+   },
+   "proton_files": {
+    "dir": "/home/deck/.local/share/Steam/steamapps/common/Proton - Experimental",
+    "hook": "none",
+    "hook_package": null,
+    "igdext": "shim",
+    "name": "Proton - Experimental",
+    "stock_backup": false
+   },
+   "proton_hides_intel": false,
+   "route": "plugin",
+   "running": false,
+   "settings": {
+    "fg": 0,
+    "fsr_xess": false,
+    "inject": true,
+    "inject_dir": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark/AloneInTheDark/Binaries/Win64",
+    "inject_exe": "AloneInTheDark-Win64-Shipping.exe",
+    "install_path": "/home/deck/.local/share/Steam/steamapps/common/Alone in the Dark",
+    "optipatcher": false,
+    "overlay": false,
+    "spoof": false,
+    "xess_latest": false,
+    "xmx": false
+   },
+   "state_options": {
+    "added": null,
+    "applied": "/home/deck/.local/share/decky-xess/bin/decky-xess-run %command%",
+    "had_command": false,
+    "original": "",
+    "pending": null,
+    "removing": null
+   },
+   "summary": {
+    "state": "failed",
+    "text": "Switch XeSS in place of DLSS/FSR off and on to reinstall."
+   },
+   "support": {
+    "generation": "xe2",
+    "ok": true,
+    "reason": "layer: supported (xe2, Mesa 26.3.2)",
+    "route": "layer"
+   },
+   "xess_latest": {
+    "allowed": false,
+    "reason": "No replaceable XeSS version found.",
+    "version": null
+   },
+   "xess_needs_dx12": false,
+   "xess_target": "2.0.2.68"
+  },
   "cyberpunk-first": {
    "appid": 1091500,
    "card": {
@@ -1820,6 +2239,7 @@
    "has_xess": true,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "bin/x64",
@@ -1839,6 +2259,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "cyberpunk2077.exe",
      "fakenvapi": false,
@@ -2075,6 +2496,7 @@
    "has_xess": true,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "bin/x64",
@@ -2094,6 +2516,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "cyberpunk2077.exe",
      "fakenvapi": false,
@@ -2326,6 +2749,7 @@
    "has_xess": true,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "bin/x64",
@@ -2345,6 +2769,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "cyberpunk2077.exe",
      "fakenvapi": false,
@@ -2376,6 +2801,7 @@
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
     "expects": true,
+    "fallback": null,
     "first_after_change": true,
     "hook_last": null,
     "hook_log": null,
@@ -2592,6 +3018,7 @@
    "has_xess": false,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "",
@@ -2615,6 +3042,7 @@
     ],
     "plan": {
      "api": "dx11",
+     "api_text": "DX11",
      "dx11": true,
      "exe": "gow.exe",
      "fakenvapi": true,
@@ -2646,6 +3074,7 @@
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
     "expects": true,
+    "fallback": null,
     "first_after_change": true,
     "hook_last": null,
     "hook_log": null,
@@ -2654,6 +3083,13 @@
     "journal": [],
     "name": "God of War",
     "optiscaler": {
+     "created": {
+      "api": null,
+      "label": "XeSS",
+      "name": "xess",
+      "reason": null,
+      "xess": true
+     },
      "lines": [
       "[info] Creating new xess upscaler, render resolution 1280x800"
      ],
@@ -2853,6 +3289,7 @@
    "has_xess": false,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [],
     "dir": null,
     "log": {
@@ -3062,6 +3499,7 @@
    "has_xess": false,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "",
@@ -3081,6 +3519,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "huntgame.exe",
      "fakenvapi": false,
@@ -3308,6 +3747,7 @@
    "has_xess": false,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "x64",
@@ -3330,6 +3770,7 @@
     ],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "aplaguetalerequiem_x64.exe",
      "fakenvapi": false,
@@ -3565,6 +4006,7 @@
    "has_xess": false,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "x64",
@@ -3587,6 +4029,7 @@
     ],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "aplaguetalerequiem_x64.exe",
      "fakenvapi": false,
@@ -3836,6 +4279,7 @@
    "has_xess": true,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "SHProto/Binaries/Win64",
@@ -3855,6 +4299,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "shproto-win64-shipping.exe",
      "fakenvapi": false,
@@ -3886,6 +4331,7 @@
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
     "expects": true,
+    "fallback": null,
     "first_after_change": true,
     "hook_last": null,
     "hook_log": null,
@@ -4115,6 +4561,7 @@
    "has_xess": true,
    "home": "/home/deck",
    "injection": {
+    "bridge": false,
     "candidates": [
      {
       "dir": "",
@@ -4134,6 +4581,7 @@
     "other": [],
     "plan": {
      "api": "dx12",
+     "api_text": "DX12",
      "dx11": false,
      "exe": "sottr.exe",
      "fakenvapi": false,
@@ -4165,6 +4613,7 @@
     "canary_text": "2026-12-23 12:50:40",
     "compile_failed": [],
     "expects": true,
+    "fallback": null,
     "first_after_change": true,
     "hook_last": null,
     "hook_log": null,

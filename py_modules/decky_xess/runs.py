@@ -82,8 +82,15 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     start = lr["start"] or since
     opti = optiscaler.log_summary(settings.get("inject_dir") or None)
     status, text = lr["status"], lr["text"]
-    if settings["inject"] and status == "no_canary" and opti.get("log") and \
-            opti.get("mtime", 0) >= start and not opti.get("upscaler"):
+    fresh = bool(settings["inject"] and opti.get("log") and opti.get("mtime", 0) >= start)
+    created = opti.get("created") if fresh else None
+    fallback = None
+    if created and not created["xess"] and status not in ("refused", "unchanged"):
+        # OptiScaler upscaled with something else (its FSR 2.2 in DirectX 11 without the bridge: Alone in the
+        # Dark, 2026-12-28); the XMX check may still pass, from XeSS loaded but not used
+        fallback = {k: created[k] for k in ("name", "label", "reason")}
+        status, text = "fallback", optiscaler.fallback_text(created)
+    elif fresh and status == "no_canary" and not created:
         # No NGX call alone is normal in an FSR game. Even in a DLSS-only game a vendor lock is a possibility.
         if not opti.get("ngx_init") and _dlss_only(game["install_path"], settings):
             status, text = "dlss_hidden", "The game may hide DLSS on this GPU. Try GPU spoofing in Advanced."
@@ -91,7 +98,7 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
             status, text = "not_used", "XeSS was not used in this run (choose DLSS or FSR in the game's menu)"
     # the XMX check alone also passes in a run that loads XeSS without upscaling with it; OptiScaler's log of this
     # run says whether it created XeSS
-    used = bool(settings["inject"] and opti.get("upscaler") and opti.get("mtime", 0) >= start)
+    used = bool(created and created["xess"])
     if status == "xmx" and used:
         text = "XeSS ran on XMX: OptiScaler created XeSS and the layer answered its self-test"
     previous = verify.saved_result(ctx.paths, appid)
@@ -102,8 +109,8 @@ def run_result(ctx: report.Context, appid: int, since: float) -> Dict:
     first = not previous or previous.get("settings_updated") != updated
     result = dict(lr, appid=appid, name=game["name"], install_path=game["install_path"],
                   expects=expects_xmx(ctx, game, settings),
-                  status=status, text=text, used=used, optiscaler=opti, time=time.time(), settings_updated=updated,
-                  first_after_change=first)
+                  status=status, text=text, used=used, fallback=fallback, optiscaler=opti, time=time.time(),
+                  settings_updated=updated, first_after_change=first)
     if not state.load_plugin_settings(ctx.paths)["read_only"]:
         verify.save_result(ctx.paths, result)
     return result

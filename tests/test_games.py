@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from decky_xess import cleanup, games, installer, report, runs, shims, state, verify
+from decky_xess import cleanup, games, installer, optiscaler, report, runs, shims, state, verify
 from test_installer import WRAPPER
 from test_launchopts import PLAGUE
 from test_report import write_run
@@ -209,6 +209,66 @@ def test_reconfigure_rollback(ctx, injected, monkeypatch, opts):
     with pytest.raises(games.WriteRefused, match="save failed"):
         games.reconfigure_inject(ctx, 1182900, opts)
     assert snapshot() == before
+
+
+def test_dx11_fallback_reported_and_reapply_adds_the_bridge(ctx, injected, tree, monkeypatch):
+    """Alone in the Dark (2026-12-28): judged DX12 only, it ran DirectX 11 and OptiScaler used FSR 2.2."""
+    from test_optiscaler import ALONE_IN_THE_DARK, NO_FEATURE, UE4, XESS_DX11
+    d = injected / "x64"
+    exe = d / "AloneInTheDark-Win64-Shipping.exe"
+    exe.write_bytes(UE4)
+    ini = d / "OptiScaler.ini"
+    options = state.load_game(ctx.paths, 1182900)["options"]["applied"]
+    # an injection made before both APIs: DirectX 12 only
+    monkeypatch.setitem(optiscaler.PROFILES, exe.name.lower(), {"api": "dx12"})
+    games.reconfigure_inject(ctx, 1182900, {"exe_dir": "x64", "exe": exe.name, "spoof": False})
+    assert not (d / "libxess_dx11.dll").exists()
+    assert optiscaler.ini_value(ini.read_text(), "Upscalers", "Dx11Upscaler") != "xess"
+
+    kdir = Path(tree.compatdata(1182900)) / "pfx/drive_c/igdext_kernels"
+    kdir.mkdir(parents=True, exist_ok=True)
+
+    def run(log, canary=True):
+        since = time.time() - 60
+        (d / "OptiScaler.log").write_text(log)
+        (kdir / "anv_canary").unlink(missing_ok=True)
+        if canary:   # the layer answered XeSS's self-test: XeSS loaded, used or not
+            (kdir / "anv_canary").write_text("x")
+        return runs.run_result(ctx, 1182900, since)
+
+    r = run(ALONE_IN_THE_DARK)
+    assert r["status"] == "fallback" and not r["used"]
+    assert r["text"] == "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)"
+    assert r["fallback"] == {"name": "fsr22", "label": "FSR 2.2", "reason": "bridge"}
+    rep = report.game_report(ctx, 1182900, options)
+    assert rep["last_run"]["status"] == "fallback"
+    assert rep["summary"] == {"state": "failed", "text": "Switch XeSS in place of DLSS/FSR off and on to reinstall."}
+    assert rep["card"]["state"] == "failed" and rep["card"]["chip"] == "FAILED"
+    assert rep["card"]["facts"][0] == "FSR 2.2 ran, not XeSS"
+    assert rep["injection"]["plan"]["api_text"] == "DX12" and not rep["injection"]["bridge"]
+    r = run(XESS_DX11)
+    assert r["status"] == "xmx" and r["used"] and r["fallback"] is None
+    assert run(NO_FEATURE)["status"] == "xmx" and not run(NO_FEATURE)["used"]
+    assert run(NO_FEATURE, canary=False)["status"] == "not_used"
+    run(ALONE_IN_THE_DARK)
+
+    # reapplying brings it up to the plan for both APIs, the bridge included
+    monkeypatch.delitem(optiscaler.PROFILES, exe.name.lower())
+    games.reconfigure_inject(ctx, 1182900, {})
+    text = ini.read_text()
+    assert optiscaler.ini_value(text, "Upscalers", "Dx11Upscaler") == "xess"
+    assert optiscaler.ini_value(text, "Upscalers", "Dx12Upscaler") == "xess"
+    assert (d / "libxess_dx11.dll").read_bytes() == b"bridge"
+    rep = report.game_report(ctx, 1182900, options)
+    assert rep["injection"]["plan"]["api"] == "dx11+dx12" and rep["injection"]["plan"]["api_text"] == "DX11 + DX12"
+    assert rep["injection"]["bridge"] and rep["summary"]["state"] != "failed"
+    # with the bridge in place a DX11 fallback names the bridge that did not load
+    r = run(ALONE_IN_THE_DARK)
+    assert r["text"] == "OptiScaler used FSR 2.2, not XeSS (the DirectX 11 bridge did not load)"
+    assert report.game_report(ctx, 1182900, options)["summary"] == {"state": "failed",
+                                                                    "text": "XeSS didn't start. See Diagnostics."}
+    games.disable_inject(ctx, 1182900, options)
+    assert not (d / "libxess_dx11.dll").exists()
 
 
 def test_enable_refuses_a_stale_executable(ctx, tree):
