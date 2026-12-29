@@ -17,26 +17,86 @@ from a zip file).
 
 ## Status
 
-Early development; nothing here is released yet. The aim: XeSS on the XMX units in any game, also in
-games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
+Early development; the first pre-release is
+[v0.1.0](https://github.com/Mezigore/decky-xess/releases/tag/v0.1.0). Tested on one device only: an
+Acer Predator Atlas 8 (Intel Arc B390, Panther Lake) on Bazzite. The aim: XeSS on the XMX units in any
+game, also in games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
 
-- **XMX for every game** (global mode): one switch puts xess-xmx-linux's Vulkan layer under every game
-  of Game Mode, on the system's Mesa or a driver you pick.
-- **XeSS in place of DLSS or FSR** per game: OptiScaler as the game's `dxgi.dll`, set to XeSS on XMX.
-- **XMX for one game** through xess-xmx-linux's `xmx-stock.sh`, when the global mode is off.
-- **Frame generation** per game (Advanced, off by default, 2× to 4×): the game's own XeSS frame
-  generation, or XeSS-FG in place of a game's FSR 3.1 frame generation (xess-xmx-linux's `FSR=xess`;
-  for FSR 3.1.0 to 3.1.3 in one DLL its `tools/get-ffx.sh` fetches AMD's FidelityFX loader, pinned by
-  sha256). Needs the global mode (or XMX for the game); not together with OptiScaler in the game.
-- **Upscaler overlay** per game: one line in the bottom-right corner, e.g.
-  `XeSS 2.0.2 · XMX · 1280×800 -> 1920×1200`.
-- **Advanced → Details** opens a full-screen page for the selected game. It shows the driver, Proton,
-  upscaler libraries, anti-cheat, launch options, last result and logs. Use Refresh to read them again.
+## What you need
 
-Pick a game in Quick Access. The panel shows its next step, three switches (XMX for every game, XeSS in
-place of DLSS/FSR, the overlay) and an action when needed. The first global setup asks before downloading
-and shows progress. **Advanced** starts closed and holds per-game settings, downloads, uninstalled games,
-read-only mode (off by default), Remove everything and Details.
+- An Intel GPU with XMX units that xess-xmx-linux supports: Xe2 or Xe3 (Lunar Lake, Battlemage,
+  Panther Lake).
+- Mesa 26.1, 26.3 or 27.0 (the system's, or a Mesa build of your own, see "Drivers" below).
+- Bazzite's Game Mode (`gamescope-session-plus@ogui-steam`; **Restart Game Mode** restarts that
+  session) and Proton games.
+- [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) with developer mode on.
+
+## Install
+
+1. In Game Mode, open Decky's settings (the plug icon in Quick Access, then the gear) → **General** →
+   switch on **Developer mode**.
+2. **Developer** → **Install plugin from URL**, and enter
+   `https://github.com/Mezigore/decky-xess/releases/download/v0.1.0/decky-xess.zip`
+   (or download that zip and use **Install plugin from ZIP file**).
+3. Open Quick Access → Decky → **XeSS (XMX)**.
+4. Switch on **XMX for every game**. The first time it asks before downloading: xess-xmx-linux (26 MB),
+   Intel's graphics compiler (35 MB) and the XeSS SDK (77 MB), each pinned by sha256. Then press
+   **Restart Game Mode** when the panel asks: Steam and Game Mode restart (close your game first).
+5. Start a game. Afterwards the panel's **Run** check says what really ran, e.g. "XeSS ran on XMX".
+
+The plugin's backend runs as your user, not as root.
+
+## Use
+
+**Quick Access** shows the running game, or the one you played last, with one card of five checks:
+
+| Check | Means |
+|---|---|
+| Driver | the Intel driver the game gets, and whether the XMX layer supports it |
+| XMX | the layer is active in Game Mode |
+| Proton | the game's Proton lets XeSS see the Intel GPU (Proton 11.0's DXVK hides it; the plugin offers Proton Experimental) |
+| Path | how XeSS gets into the game: its own XeSS, or XeSS in place of DLSS/FSR |
+| Run | what the last run really did: XeSS on XMX, a fallback (e.g. "OptiScaler used FSR 2.2, not XeSS"), or a GPU reset in the kernel log during the run |
+
+Each check has one short reason and at most one fix button. **View checks** opens the full page:
+
+- **Games**: every installed game with its state.
+- **Game settings**: the checks with their fixes, the game's driver, and its switches:
+  - **XeSS in place of DLSS/FSR**: puts OptiScaler next to the game so that the game's DLSS or FSR runs
+    as XeSS on XMX (with xess-xmx-linux's DirectX 11 bridge for DirectX 11 games). Then pick DLSS or FSR
+    in the game's own settings.
+  - **Upscaler overlay**: one line in the corner, e.g. `DLSS -> XeSS 2.0.2 (XMX) · Quality · 1280×800 -> 1920×1200`.
+- **Installed**: every part the plugin downloaded or changed, with version, size and Update / Repair /
+  Remove; the default driver for every game; per game exactly which files and Steam settings the plugin
+  changed, with "Remove changes for this game"; **Remove everything** at the bottom.
+- **Diagnostics**: the evidence behind the checks (logs, driver lists, the last run).
+
+Every change says when it applies: now, at the next launch, or after Game Mode restarts. Games that ship
+their own XeSS need nothing per game: with XMX for every game on, they use XMX (and newer XeSS where
+it is safe).
+
+**Drivers.** Per game or as the default for every game: **System** (your distribution's Mesa),
+**Stable** (xess-xmx-linux's unpatched Mesa 26.3.3) or **Mesa main** (a build of your own in your home
+folder: `~/mesa-main*/share/vulkan/icd.d/intel_icd.x86_64.json`). A game's choice goes into its launch
+options as `VK_DRIVER_FILES=<ICD> %command%`; a path you typed yourself is recognised and kept. On the
+Atlas 8, Bazzite's Mesa 26.3.3 hung the GPU in two Unreal Engine 4.27 games (Alone in the Dark,
+Ghostrunner 2) that run fine on Mesa main.
+
+## Uninstall
+
+Use **Installed → Remove everything** first: it switches XMX off, undoes the plugin's changes in Steam
+and in game folders, and removes its downloads (games and your preferences stay). Then uninstall the
+plugin in Decky. Uninstalling in Decky alone removes only the panel (see "Removing the plugin" below).
+
+## Known limits
+
+- Games with anti-cheat: the plugin never changes their folders (no OptiScaler); the session layer
+  still applies.
+- Proton 11.0's DXVK reports the Intel GPU as AMD when a `libxess` module is loaded, so XeSS would run on
+  DP4a there: the plugin refuses it and offers Proton Experimental.
+- Frame generation is off by default (at most 4× when switched on), and not together with OptiScaler in
+  the same game.
+- Tested on one device only (above).
 
 ## Tested
 
@@ -82,11 +142,13 @@ DLSS-only games, 2026-12-20 (OptiScaler 0.9.5, fakenvapi 1.4.1.0 from its archiv
   (48.0 on DP4a; the benchmark is CPU-bound), palms and bushes unchanged between consecutive frames
   apart from camera motion.
 
-## Install
+2026-12-29, xess-xmx-linux 20261226, Mesa main as the default driver for every game:
 
-There is no release yet. To try it: build the zip (`python3 tools/package.py`, or the `decky-xess`
-artifact of a CI run), then in Decky's settings switch on developer mode and use "Install plugin
-from ZIP file". Releases built by CI will give a URL for "Install plugin from URL".
+- Alone in the Dark (Unreal Engine 4.27, DirectX 11) with XeSS in place of DLSS/FSR: OptiScaler loaded
+  xess-xmx-linux's DirectX 11 bridge and created XeSS on XMX (the layer's self-test answered); all
+  five checks passed and Quick Access showed "XeSS ran on XMX".
+- Ghostrunner 2 (Unreal Engine 4.27): 46 minutes of play with no GPU reset, where Bazzite's Mesa
+  26.3.3 had hung the GPU.
 
 ## What the plugin changes
 
@@ -126,8 +188,10 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    serves its Mesa version.
    The drivers offered: the system's (Bazzite's Mesa), Stable (the package's unpatched
    `lib/mesa-stock-26.3.3/`, through `~/.local/share/decky-xess/run/intel_icd.stable.x86_64.json`) and
-   Mesa main (`~/mesa-main-c3d4571`). A game's own choice is `VK_DRIVER_FILES=<ICD> %command%` in its
-   launch options, without the launch wrapper.
+   Mesa main (a build in the home folder, `~/mesa-main*/share/vulkan/icd.d/intel_icd.x86_64.json`). A
+   game's own choice is `VK_DRIVER_FILES=<ICD> %command%` in its launch options, without the launch
+   wrapper. A default driver for every game keeps a 32-bit Intel driver in the session's list (the
+   build's own `intel_icd.i686.json`, else the system's), so 32-bit games don't fall back to llvmpipe.
 4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler or
    proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
    (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
@@ -141,10 +205,10 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    `D3D11/D3D12CreateDevice`, `sl.interposer.dll`, `nvapi64.dll`): DirectX 12 alone when it names only
    D3D12, otherwise DX11 + DX12 (Unreal Engine 4 executables name both and run DirectX 11 by default;
    without the bridge OptiScaler upscales DirectX 11 with its FSR 2.2). Switching XeSS in place of
-   DLSS/FSR off and on, or changing a setting in Advanced, brings an older injection up to this plan;
+   DLSS/FSR off and on, or changing a setting in Game settings, brings an older injection up to this plan;
    loading the plugin never changes a game folder. GPU spoofing (`[Spoofing] Dxgi=true`) defaults to on for Horizon Zero Dawn, which
    hides DLSS without it, and off otherwise. Changing the executable, spoofing or OptiPatcher in
-   Advanced reapplies the settings without changing Proton. The launch wrapper in the launch options sets
+   Game settings reapplies the settings without changing Proton. The launch wrapper in the launch options sets
    `WINEDLLOVERRIDES=dxgi=n,b`. Example (A Plague Tale: Requiem, whose own
    options stay):
    `VK_DRIVER_FILES=<icd> intel_storage_cache_policy_wt=false VKD3D_SHADER_QUIRKS=<file> ~/.local/share/decky-xess/bin/decky-xess-run %command% -FastLaunch`.
@@ -184,7 +248,7 @@ reports failures every time and success on the first run after a change. The XMX
 when a game loads XeSS without upscaling with it. With XeSS in place of DLSS/FSR, OptiScaler's log of
 the run tells which upscaler it created: anything other than XeSS is a failure, named with its reason
 when the log shows one (e.g. "OptiScaler used FSR 2.2, not XeSS (DirectX 11 without the bridge)"),
-with a FAILED chip and the step to take in Quick Access.
+shown as a failed Run check with its fix in Quick Access.
 
 **Switching off**: switch off injection and frame generation before removing their last XMX source.
 The panel restores the original launch options when they are unchanged, otherwise it takes out only
@@ -211,7 +275,7 @@ or frame generation can refuse to start after the restart. Restore those through
 
 Defaults: frame generation at most 4× (the game's own choice unless set); global mode requests newer XeSS
 (`XESS=latest`) automatically for a known older version than 2.0.2.68 with no anti-cheat found. Outside
-global mode, Advanced saves the preference for per-game XMX. The session keeps the system's driver unless
+global mode, Game settings saves the preference for per-game XMX. The session keeps the system's driver unless
 you pick another.
 
 ## What the panel reads
@@ -230,12 +294,6 @@ you pick another.
   `~/.cache/xess-xmx/hook-<appid>.log`, and xess-xmx-linux's `xess-xmx: xmx-stock:` lines in the
   journal. The last result for each game is saved in `~/.local/share/decky-xess/runs/<appid>.result.json`
   unless read-only mode is on, including for games without a launch wrapper.
-
-## Requirements
-
-- An Intel GPU in xess-xmx-linux's list (Xe2 or Xe3) with Mesa 26.1, 26.3 or 27.0.
-- Steam installed natively (xess-xmx-linux does not support Flatpak Steam), Proton games.
-- Decky Loader with developer mode on.
 
 ## Third-party software
 

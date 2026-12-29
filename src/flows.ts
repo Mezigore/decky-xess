@@ -171,11 +171,11 @@ export function createFlows(api: Backend, steam: Steam, confirm: Confirm, runnin
   async function globalOn(g: GlobalStatus, choice: number) {
     requireClosed();
     const driver = g.choices[choice];
-    if (!driver?.supported) throw new Error("Choose a supported session driver in Advanced first.");
+    if (!driver?.supported) throw new Error("Choose a supported default driver first.");
     if (!g.config.pkg && !await confirm("Switch on XMX for every game?",
       (g.package.ready ? "The downloads are already installed." :
         "Downloads xess-xmx-linux (26 MB), Intel's graphics compiler (35 MB) and the XeSS SDK (77 MB), skipping installed parts.") +
-      " This changes shared Proton files. The setup stays until you choose Remove everything in Advanced, even if you uninstall the plugin. Restart Game Mode to apply.",
+      " This changes shared Proton files. The setup stays until you choose Remove everything in Installed, even if you uninstall the plugin. Restart Game Mode to apply.",
       "Switch on")) return null;
     requireClosed();
     if (!g.package.ready) checked(await api.setupPackage());
