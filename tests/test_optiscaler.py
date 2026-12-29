@@ -142,6 +142,30 @@ def test_inject_and_undo(tree, tmp_path):
     assert sorted(os.listdir(gdir)) == before
 
 
+def test_log_summary_finds_the_upscaler_under_loadlibrary_noise(tmp_path):
+    # Alone in the Dark, 2026-12-29: XeSS created through the DX11 bridge in the first seconds, then 13 MB of
+    # nvapi64.dll LoadLibrary lines until the game closed.
+    gdir = str(tmp_path)
+    head = ("[01:34:34.909248] [I] XeSSProxy::InitXeSSDx11 LoadResult: true\n"
+            "[01:34:38.063825] [I] NVSDK_NGX_D3D11_Init_Ext AppId: 4919\n"
+            "[01:34:38.455145] [I] NVSDK_NGX_D3D11_CreateFeature Creating new xess feature\n"
+            "[01:34:38.455239] [I] IFeature::SetInitParameters Render Resolution: 1279x800, "
+            "Display Resolution 1920x1200, Quality: 2\n"
+            # the bridge's own D3D12 upscaler, logged right after the game's D3D11 feature
+            "[01:34:38.712984] [I] NVSDK_NGX_D3D12_Init_with_ProjectID InEngineVersion: 0.9.5\n"
+            "[01:34:38.731950] [I] NVSDK_NGX_D3D12_CreateFeature Creating new xess upscaler\n")
+    noise = "[01:35:00.000000] [I] LibraryLoadHooks::LoadLibraryCheckW Overrided nvapi64.dll call!\n"
+    with open(os.path.join(gdir, "OptiScaler.log"), "w") as f:
+        f.write(head)
+        f.write(noise * 20000)
+        f.write("[01:39:09.950044] [I] Unloading OptiScaler\n")
+    assert os.path.getsize(os.path.join(gdir, "OptiScaler.log")) > 1 << 20
+    s = optiscaler.log_summary(gdir)
+    assert s["upscaler"] and s["created"]["xess"] and s["ngx_init"]
+    assert s["api"] == "dx11"
+    assert not any("Overrided" in ln for ln in s["lines"])
+
+
 def test_game_libxess_kept_or_replaced(tree, tmp_path):
     paths = tools(tree, tmp_path)
     d = plague(tree)

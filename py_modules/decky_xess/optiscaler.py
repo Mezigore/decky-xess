@@ -505,7 +505,12 @@ class Features:
         m = _CREATED.search(ln)
         if m and m[1].lower() != "dlssd":
             api = "dx11" if re.search(r"D3D11|Dx11", ln) else "dx12" if re.search(r"D3D12|Dx12", ln) else None
-            self.created = {"name": m[1].lower(), "api": api}
+            name = m[1].lower()
+            if api == "dx12" and self.created and self.created["api"] == "dx11" and self.created["name"] == name:
+                # The DX11 bridge runs XeSS through D3D12: OptiScaler logs that inner upscaler right after the
+                # game's D3D11 one (Alone in the Dark, 2026-12-29). The game still runs DX11.
+                return True
+            self.created = {"name": name, "api": api}
             return True
         m = _LOADED.search(ln)
         if m:
@@ -561,6 +566,34 @@ def fallback_text(created: Dict) -> str:
     return "OptiScaler used %s, not XeSS%s" % (created["label"], " (%s)" % reason if reason else "")
 
 
+# OptiScaler logs every LoadLibrary call it hooks. With GPU spoofing a game that keeps asking for nvapi64.dll fills
+# the log within minutes (Alone in the Dark, 2026-12-29: 154,065 of 154,298 lines in 5 minutes, 13 MB), which
+# pushed the upscaler lines from the first seconds out of a fixed window at the end.
+LOG_NOISE = re.compile(rb"LoadLibraryCheck\w* Overrided ")
+LOG_SCAN_BYTES = 64 << 20
+
+
+def _log_text(p: str) -> str:
+    """The log without the LoadLibrary noise. Logs above LOG_SCAN_BYTES are read at their start and end only: the
+    upscaler is created at the start, a fallback or recreation shows at the end."""
+    keep = []
+    with open(p, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        spans = [(0, size)] if size <= LOG_SCAN_BYTES else [(0, LOG_SCAN_BYTES // 2),
+                                                             (size - LOG_SCAN_BYTES // 2, size)]
+        for start, end in spans:
+            f.seek(start)
+            if start:
+                f.readline()
+            while f.tell() < end:
+                ln = f.readline()
+                if not ln:
+                    break
+                if not LOG_NOISE.search(ln):
+                    keep.append(ln)
+    return b"".join(keep).decode("utf-8", "replace")
+
+
 def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
     """What OptiScaler's log says about the upscaler: its lines naming XeSS, the upscaler, errors; the upscaler
     it created (created: Features.result(), upscaler: that it is XeSS)."""
@@ -570,10 +603,7 @@ def log_summary(game_dir: Optional[str], limit: int = 8) -> Dict:
     if not os.path.isfile(p):
         return {"log": None, "lines": [], "xess": False}
     try:
-        with open(p, "rb") as f:
-            f.seek(0, 2)
-            f.seek(max(0, f.tell() - (512 << 10)))
-            text = f.read().decode("utf-8", "replace")
+        text = _log_text(p)
     except OSError:
         return {"log": p, "lines": [], "xess": False}
     pick = [ln.strip() for ln in text.splitlines() if re.search(r"xess|upscaler|creating new|error|spoof|"
