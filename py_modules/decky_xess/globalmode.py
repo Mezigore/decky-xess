@@ -130,13 +130,21 @@ def driver_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_I
     other GPU's driver stays in the list."""
     if cfg["driver"]["kind"] == "system":
         return {}
-    others = []
+    chosen = intel_icds(f, cfg, pkg, system_icd)
+    own32 = [p[:-len("x86_64.json")] + "i686.json" for p in chosen if p.endswith(".x86_64.json")]
+    own32 = [p for p in own32 if os.path.isfile(p)]
+    others, system32 = [], []
     for d in icd_dirs:
         for j in sorted(glob.glob(os.path.join(d, "*.json"))):
             b = os.path.basename(j)
-            if not b.startswith("intel_icd") and "hasvk" not in b:
+            if b == "intel_icd.i686.json":
+                system32.append(j)
+            elif not b.startswith("intel_icd") and "hasvk" not in b:
                 others.append(j)
-    return {"VK_DRIVER_FILES": ":".join(intel_icds(f, cfg, pkg, system_icd) + others)}
+    # 32-bit games need a 32-bit Intel driver too, and a Mesa build in the home folder is usually 64-bit only:
+    # without the system's, 32-bit Vulkan fell back to llvmpipe (Steam's GPU bucket "anv_b082;llvmpipe" on
+    # 2026-12-29). The loader skips the ICD of the other word size in each process.
+    return {"VK_DRIVER_FILES": ":".join(chosen + (own32 or system32[:1]) + others)}
 
 
 def session_vars(f: Files, cfg: Dict, pkg: str, system_icd: str = driver.SYSTEM_ICD,

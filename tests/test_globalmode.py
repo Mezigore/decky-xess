@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from decky_xess import cleanup, games, globalmode, installer, report, runs, shims, state, verify
+from decky_xess import cleanup, driver, games, globalmode, installer, report, runs, shims, state, verify
 from decky_xess.package import Paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,6 +55,28 @@ def test_session_vars(g):
         in text
     with pytest.raises(ValueError):
         globalmode.env_file_text({"A": "it's"}, "x")
+
+
+def test_session_driver_keeps_a_32_bit_intel_driver(g, tree):
+    # 2026-12-29: with Mesa main (64-bit only) as the session driver, Steam's 32-bit side found only llvmpipe.
+    f, pkg = g["f"], g["pkg"]
+    sys32 = tree.icd("intel_icd.i686.json", "usr/lib/libvulkan_intel.so", "Mesa 26.3.2", where="usr/icd.d")
+    tree.icd("intel_hasvk_icd.i686.json", "usr/lib/libvulkan_intel_hasvk.so", where="usr/icd.d")
+    tree.icd("lvp_icd.i686.json", "usr/lib/libvulkan_lvp.so", where="usr/icd.d")
+    v = globalmode.session_vars(f, {"driver": {"kind": "icd", "icd": g["main"]}}, pkg, g["sysicd"], g["icd_dirs"])
+    files = v["VK_DRIVER_FILES"].split(":")
+    assert files[:2] == [g["main"], sys32]
+    assert g["sysicd"] not in files and not any("hasvk" in p for p in files)
+    assert any(p.endswith("lvp_icd.i686.json") for p in files)
+    # the session's driver is still the 64-bit Mesa main
+    drv = driver.detect("", v, system_icd=g["sysicd"], package_dir=None)
+    assert drv["mesa"]["version"] == "27.0.0-devel"
+    # a build with its own 32-bit ICD brings it instead of the system's
+    own32 = tree.icd("intel_icd.i686.json", "home/mesa-main-c3d4571/lib/libvulkan_intel.so",
+                     "Mesa 27.0.0-devel (git-c3d4571baa)", where="home/mesa-main-c3d4571/share/vulkan/icd.d")
+    files = globalmode.session_vars(f, {"driver": {"kind": "icd", "icd": g["main"]}}, pkg, g["sysicd"],
+                                    g["icd_dirs"])["VK_DRIVER_FILES"].split(":")
+    assert files[:2] == [g["main"], own32] and sys32 not in files
 
 
 def test_driver_choices(g, tree):
