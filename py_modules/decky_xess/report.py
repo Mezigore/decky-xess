@@ -335,8 +335,11 @@ def injected_facts(folder: Optional[str], pkg_dir: Optional[str]) -> Dict:
                 ini = f.read()
         except OSError:
             ini = None
+    # GPU spoofing without fakenvapi: injections from before 0.1.1 (optiscaler.needs_fakenvapi)
+    spoof = (optiscaler.ini_value(ini, "Spoofing", "Dxgi") or "").lower() == "true" if ini else False
     return {
-        "files_ok": bool(folder and ini is not None and os.path.isfile(os.path.join(folder, "dxgi.dll"))),
+        "files_ok": bool(folder and ini is not None and os.path.isfile(os.path.join(folder, "dxgi.dll")) and
+                         (not spoof or os.path.isfile(os.path.join(folder, "fakenvapi.dll")))),
         "dx11_upscaler": optiscaler.ini_value(ini, "Upscalers", "Dx11Upscaler") if ini else None,
         "shared_bridge": bool(pkg_dir and os.path.isfile(os.path.join(pkg_dir, "dx11bridge", optiscaler.BRIDGE))),
         "ffx_loader": bool(pkg_dir and os.path.isfile(os.path.join(pkg_dir, "ffx", "amd_fidelityfx_loader_dx12.dll"))),

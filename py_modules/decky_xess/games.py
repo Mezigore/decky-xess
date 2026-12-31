@@ -494,6 +494,7 @@ def _plan_inject(ctx, appid, launch_options, opts, running=False):
         plan["spoof"] = bool(opts["spoof"])
     elif same:
         plan["spoof"] = old["spoof"]
+    plan["fakenvapi"] = optiscaler.needs_fakenvapi(plan)
     patcher = bool(opts.get("optipatcher", old["optipatcher"] if old["inject"] else inj["optipatcher_listed"]))
     bridge = os.path.join(_pkg_dir(ctx), "dx11bridge", "libxess_dx11.dll")
     if plan["dx11"] and not os.path.isfile(bridge):

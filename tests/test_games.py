@@ -333,6 +333,45 @@ def test_repair_replacement_keeps_a_dx11_run_over_a_dx12_guess(ctx, injected, tr
     assert optiscaler.ini_value(ini.read_text(), "Upscalers", "Dx11Upscaler") == "xess"
 
 
+def test_spoofing_without_fakenvapi_is_reported_and_repaired(ctx, injected, monkeypatch):
+    """Alone in the Dark (2026-12-31): spoofed by the user's choice, its Streamline executable got no fakenvapi
+    and it loaded nvapi64.dll about 800 times a second (3.9 fps). An injection made so is a failed Upscaler check;
+    Repair replacement adds fakenvapi. A fakenvapi copied by hand (as nvapi64.dll) is another tool's."""
+    from test_optiscaler import UE4
+    d = injected / "x64"
+    exe = d / "AloneInTheDark-Win64-Shipping.exe"
+    exe.write_bytes(UE4 + b"sl.interposer.dll\0nvapi64.dll\0")
+    options = state.load_game(ctx.paths, 1182900)["options"]["applied"]
+    with monkeypatch.context() as old:   # the plugin before 0.1.1
+        old.setattr(optiscaler, "needs_fakenvapi", lambda plan: bool(plan.get("fakenvapi")))
+        games.reconfigure_inject(ctx, 1182900, {"exe_dir": "x64", "exe": exe.name, "spoof": True})
+    assert "Dxgi=true" in (d / "OptiScaler.ini").read_text() and not (d / "fakenvapi.dll").exists()
+
+    def upscaler():
+        return {r["id"]: r for r in report.game_report(ctx, 1182900, options, fresh=True)["checklist"]}["upscaler"]
+    assert (upscaler()["text"], upscaler()["action"]) == ("OptiScaler files are missing from this game.",
+                                                          "repair_replacement")
+    from decky_xess import inventory
+    game = inventory.overview(ctx, 1182900, options, None)["game"]
+    assert {(os.path.basename(f["path"]), f["state"]) for f in game["files"] if f["kind"] == "required"} == {
+        ("fakenvapi.dll", "missing"), ("fakenvapi.ini", "missing")}
+
+    (d / "nvapi64.dll").write_bytes(b"MZ fakenvapi")
+    (d / "fakenvapi.ini").write_text("[fakenvapi]\n")
+    assert upscaler()["text"] == "Another tool is using this game folder."
+    with pytest.raises(games.WriteRefused, match="Another tool.*fakenvapi.ini, nvapi64.dll"):
+        games.reconfigure_inject(ctx, 1182900, {})
+    (d / "nvapi64.dll").unlink()
+    (d / "fakenvapi.ini").unlink()
+
+    games.reconfigure_inject(ctx, 1182900, {})   # Repair replacement: spoofing kept, fakenvapi added
+    assert "Dxgi=true" in (d / "OptiScaler.ini").read_text()
+    assert (d / "fakenvapi.dll").read_bytes() == b"MZ fakenvapi" and (d / "fakenvapi.ini").exists()
+    assert upscaler()["state"] == "pass"
+    games.disable_inject(ctx, 1182900, options)
+    assert not (d / "fakenvapi.dll").exists() and not (d / "fakenvapi.ini").exists()
+
+
 def test_enable_refuses_a_stale_executable(ctx, tree):
     from test_optiscaler import plague
     d = Path(plague(tree))

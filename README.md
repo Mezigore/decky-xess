@@ -22,6 +22,9 @@ Early development; the first pre-release is
 Acer Predator Atlas 8 (Intel Arc B390, Panther Lake) on Bazzite. The aim: XeSS on the XMX units in any
 game, also in games with only DLSS or FSR, never quietly on XeSS's slower DP4a path.
 
+v0.1.1: GPU spoofing always comes with fakenvapi (without it Alone in the Dark ran at 3.9 fps); a game set
+up with spoofing and without fakenvapi shows a failed Upscaler check with **Repair replacement**.
+
 ## What you need
 
 - An Intel GPU with XMX units that xess-xmx-linux supports: Xe2 or Xe3 (Lunar Lake, Battlemage,
@@ -36,7 +39,7 @@ game, also in games with only DLSS or FSR, never quietly on XeSS's slower DP4a p
 1. In Game Mode, open Decky's settings (the plug icon in Quick Access, then the gear) → **General** →
    switch on **Developer mode**.
 2. **Developer** → **Install plugin from URL**, and enter
-   `https://github.com/Mezigore/decky-xess/releases/download/v0.1.0/decky-xess.zip`
+   `https://github.com/Mezigore/decky-xess/releases/download/v0.1.1/decky-xess.zip`
    (or download that zip and use **Install plugin from ZIP file**).
 3. Open Quick Access → Decky → **XeSS (XMX)**.
 4. Switch on **XMX for every game**. The first time it asks before downloading: xess-xmx-linux (26 MB),
@@ -192,14 +195,14 @@ still the one the plugin wrote; if a replaced file changed, its backup stays too
    game's own choice is `VK_DRIVER_FILES=<ICD> %command%` in its launch options, without the launch
    wrapper. A default driver for every game keeps a 32-bit Intel driver in the session's list (the
    build's own `intel_icd.i686.json`, else the system's), so 32-bit games don't fall back to llvmpipe.
-4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler or
-   proxy DLL in the game folder; needs XMX on): next to the game's executable `dxgi.dll`
-   (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
+4. **XeSS in place of DLSS or FSR** (refused with anti-cheat found, or with another OptiScaler, fakenvapi
+   (also as `nvapi64.dll`) or proxy DLL in the game folder; needs XMX on): next to the game's executable
+   `dxgi.dll` (OptiScaler), `OptiScaler.ini` (`Dx12Upscaler=xess`, `[Spoofing] Dxgi=false`, frame generation
    off, a log), OptiScaler's `libxess.dll` only if the game's own is missing or known to be older, and
    `plugins/OptiPatcher.asi` for games in OptiPatcher's list; `fakenvapi.dll` and `fakenvapi.ini`
-   from OptiScaler's archive when the game asks NVAPI for DLSS (OptiScaler 0.9.5 answers the game's
-   `nvapi64.dll` with it); for a game that may run DirectX 11 also `Dx11Upscaler=xess` and
-   xess-xmx-linux's D3D11 bridge as `libxess_dx11.dll` (refused when the folder has a
+   from OptiScaler's archive when the game asks NVAPI for DLSS, and always with GPU spoofing (OptiScaler
+   0.9.5 answers the game's `nvapi64.dll` with it); for a game that may run DirectX 11 also
+   `Dx11Upscaler=xess` and xess-xmx-linux's D3D11 bridge as `libxess_dx11.dll` (refused when the folder has a
    `libxess_dx11.dll` of its own). What a game gets comes from a short list of known games (God of War:
    fakenvapi, DX11, no spoofing) or from its executable (`NVSDK_NGX_D3D11/D3D12_Init`,
    `D3D11/D3D12CreateDevice`, `sl.interposer.dll`, `nvapi64.dll`): DirectX 12 alone when it names only

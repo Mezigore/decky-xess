@@ -221,7 +221,7 @@ def test_reapply_recreates_missing_recorded_ini(tree, tmp_path):
         assert open(ini).read() == original and len(m.actions) == count
 
 
-@pytest.mark.parametrize("other", ["dxgi.dll", "OptiScaler.ini", "winmm.dll"])
+@pytest.mark.parametrize("other", ["dxgi.dll", "OptiScaler.ini", "winmm.dll", "nvapi64.dll", "fakenvapi.ini"])
 def test_refuses_other_tools(tree, tmp_path, other):
     paths = tools(tree, tmp_path)
     d = plague(tree)
@@ -267,6 +267,8 @@ def test_plan_from_profile_and_exe(tmp_path):
     sl.write_bytes(b"MZ NVSDK_NGX_D3D12_Init nvapi64.dll sl.interposer.dll D3D12CreateDevice")
     p = optiscaler.plan_for(str(sl))
     assert p["api"] == "dx12" and not p["fakenvapi"] and p["ini"] == []
+    # GPU spoofing always with fakenvapi, Streamline or not (Alone in the Dark, 2026-12-31)
+    assert optiscaler.plan_for(str(sl), spoof=True)["fakenvapi"] is True
     # The Callisto Protocol: FSR 2 exported by the executable, auto exposure for XeSS (its profile)
     cp = tmp_path / "TheCallistoProtocol-Win64-Shipping.exe"
     cp.write_bytes(b"MZ D3D12CreateDevice\0ffxFsr2ContextCreate\0ffxFsr2ContextDispatch\0")
@@ -301,6 +303,25 @@ def test_inject_dx11_with_fakenvapi_and_bridge(tree, tmp_path):
     assert sorted(os.listdir(gdir)) == before
     spoof = optiscaler.ini_for(INI, False, spoof=True)
     assert optiscaler.ini_value(spoof, "Spoofing", "Dxgi") == "true"
+
+
+def test_spoofing_brings_fakenvapi_and_prune_takes_it_out(tree, tmp_path):
+    """A plan with spoofing and fakenvapi off (a Streamline game spoofed by the user's choice) still gets it."""
+    paths = tools(tree, tmp_path)
+    d = plague(tree)
+    gdir = os.path.join(d, "x64")
+    m = installer.Manifest(paths.manifest)
+    res = optiscaler.inject(paths, 1182900, d, "x64", [], False, m, {"fakenvapi": False, "spoof": True})
+    assert "fakenvapi.dll, fakenvapi.ini" in res["files"]
+    assert open(os.path.join(gdir, "fakenvapi.dll"), "rb").read() == b"MZ fakenvapi"
+    recorded = [a["path"] for a in m.scoped(optiscaler.scope(1182900))]
+    assert os.path.join(os.path.realpath(gdir), "fakenvapi.ini") in recorded
+    off = {"fakenvapi": False, "spoof": False, "dx11": False}
+    optiscaler.prune(m, 1182900, os.path.realpath(gdir), dict(off, spoof=True), False)
+    assert os.path.isfile(os.path.join(gdir, "fakenvapi.dll"))
+    optiscaler.prune(m, 1182900, os.path.realpath(gdir), off, False)
+    assert not os.path.exists(os.path.join(gdir, "fakenvapi.dll"))
+    assert not os.path.exists(os.path.join(gdir, "fakenvapi.ini"))
 
 
 # OptiScaler's log of Alone in the Dark (2024, Unreal Engine 4.27) on the Atlas, 2026-12-28: injected for DX12 only,

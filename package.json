@@ -1,6 +1,6 @@
 {
   "name": "decky-xess",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Decky plugin: XeSS on the XMX units per game (xess-xmx-linux), from Steam's Quick Access menu",
   "type": "module",
   "scripts": {

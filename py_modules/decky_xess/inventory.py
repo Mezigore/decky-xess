@@ -467,7 +467,7 @@ def _required(ctx, appid: int, st: Dict, m: installer.Manifest) -> List[str]:
     if not s["inject"] or not s["inject_dir"]:
         return []
     exe = os.path.join(s["inject_dir"], s["inject_exe"]) if s["inject_exe"] else None
-    plan = optiscaler.plan_for(exe, appid) if exe and os.path.isfile(exe) else None
+    plan = optiscaler.plan_for(exe, appid, s["spoof"]) if exe and os.path.isfile(exe) else None
     need = ["dxgi.dll", "OptiScaler.ini"]
     if _bridge_needed(ctx, appid, st, m, plan):
         need.append(optiscaler.BRIDGE)

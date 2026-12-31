@@ -41,7 +41,8 @@ OPTIPATCHER_GAMES = {1182900: "A Plague Tale: Requiem"}
 # file names OptiScaler (or another tool) loads as from a game folder; one already there means another tool
 PROXY_NAMES = ("dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "d3d12.dll", "wininet.dll", "winhttp.dll",
                "optiscaler.asi")
-OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll", "fakenvapi.dll")
+OTHER_MARKERS = ("optiscaler.ini", "optiscaler.dll", "optiscaler.log", "nvngx.dll", "fakenvapi.dll", "fakenvapi.ini",
+                 "nvapi64.dll")
 BRIDGE = "libxess_dx11.dll"
 
 INI_SETTINGS = [
@@ -219,7 +220,7 @@ def ini_for(template: str, optipatcher: bool, dx11: bool = False, spoof: bool = 
 # What a game needs, by its executable's lower-case name. fakenvapi: OptiScaler 0.9.5 answers the game's nvapi64.dll
 # with the fakenvapi.dll next to it (games ask NVAPI whether DLSS is there); spoof: GPU spoofing ([Spoofing]
 # Dxgi=true) shows DLSS in games that hide it from other vendors (only on by default for Horizon; flicker reported
-# for Horizon Zero Dawn on AMD and Intel, OptiScaler issue #38).
+# for Horizon Zero Dawn on AMD and Intel, OptiScaler issue #38), always with fakenvapi (needs_fakenvapi).
 PROFILES = {
     "gow.exe": {"fakenvapi": True, "spoof": False, "api": "dx11",
                 "note": "God of War: fakenvapi for the DLSS inputs, no spoofing (OptiScaler's wiki)"},
@@ -286,6 +287,13 @@ def scan_exe(path: str, limit: int = 512 << 20) -> Dict[str, bool]:
 API_TEXT = {"dx11": "DX11", "dx12": "DX12", "dx11+dx12": "DX11 + DX12"}
 
 
+def needs_fakenvapi(plan: Dict) -> bool:
+    """GPU spoofing always brings fakenvapi: a game that takes the GPU for NVIDIA's loads nvapi64.dll, and without
+    fakenvapi every load fails and it tries again (Alone in the Dark, 2026-12-31: about 800 a second, 3.9 fps;
+    120 fps with fakenvapi)."""
+    return bool(plan.get("fakenvapi") or plan.get("spoof"))
+
+
 def plan_for(exe: str, appid: Optional[int] = None, spoof: Optional[bool] = None) -> Dict:
     """What injection a game gets: its profile, else what its executable shows. An executable that names both
     APIs, or neither, gets both: Unreal Engine 4 executables hold D3D11CreateDevice and D3D12CreateDevice and run
@@ -310,6 +318,7 @@ def plan_for(exe: str, appid: Optional[int] = None, spoof: Optional[bool] = None
         "optipatcher": appid in OPTIPATCHER_GAMES if appid is not None else False,
         "ini": [list(x) for x in prof.get("ini", [])],
     }
+    plan["fakenvapi"] = needs_fakenvapi(plan)
     # DirectX 11 needs Dx11Upscaler=xess and the bridge; Dx12Upscaler=xess is always set
     plan["dx11"] = api in ("dx11", "dx11+dx12")
     return plan
@@ -386,7 +395,7 @@ def prune(m, appid, dest, plan, patcher):
     keep = {"dxgi.dll", "OptiScaler.ini", "OptiScaler.log", "libxess.dll"}
     if plan["dx11"]:
         keep.add("libxess_dx11.dll")
-    if plan["fakenvapi"]:
+    if needs_fakenvapi(plan):
         keep.update(("fakenvapi.dll", "fakenvapi.ini", "fakenvapi.log"))
     if patcher:
         keep.update(("plugins", "plugins/OptiPatcher.asi"))
@@ -449,7 +458,7 @@ def inject(paths: Paths, appid: int, install_path: str, exe_dir: str, anticheat:
     if plan.get("dx11"):
         installer.put_file(bridge, os.path.join(d, BRIDGE), sc, m)
         done.append("%s (xess-xmx-linux's D3D11 bridge)" % BRIDGE)
-    if plan.get("fakenvapi"):
+    if needs_fakenvapi(plan):
         installer.put_file(os.path.join(src, "fakenvapi.dll"), os.path.join(d, "fakenvapi.dll"), sc, m)
         fini = os.path.join(d, "fakenvapi.ini")
         if fini not in ours or not os.path.isfile(fini):
